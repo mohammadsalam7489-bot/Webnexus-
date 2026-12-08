@@ -68,11 +68,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.network.AppUpdateInfo
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.security.configureAppCheck
 import com.example.ui.AppTab
 import com.example.ui.WebNexusViewModel
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.MidnightAtmosphereBackground
 import com.example.ui.components.WebsiteDetailSheet
 import com.example.ui.screens.CategoryHubScreen
@@ -170,6 +172,9 @@ fun WebNexusAppRoot(
     val selectedDetail by viewModel.selectedWebsiteDetail.collectAsStateWithLifecycle()
     val linkCheckResults by viewModel.linkCheckResults.collectAsStateWithLifecycle()
     val checkingLinkIds by viewModel.checkingLinkIds.collectAsStateWithLifecycle()
+    val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val isUpdateBannerDismissed by viewModel.isUpdateBannerDismissed.collectAsStateWithLifecycle()
+    val isUpdateDialogOpen by viewModel.isUpdateDialogOpen.collectAsStateWithLifecycle()
 
     var activeTab by rememberSaveable { mutableStateOf(AppTab.DISCOVER) }
 
@@ -211,6 +216,19 @@ fun WebNexusAppRoot(
 
     val openWebsiteInBrowser: (WebsiteEntry) -> Unit = { website ->
         if (!openExternalUrl(context, website.officialUrl)) {
+            scope.launch {
+                snackbarHostState.showSnackbar(browserUnavailableMsg)
+            }
+        }
+    }
+
+    val openUpdateDownload: (AppUpdateInfo, Boolean) -> Unit = { update, forceReleasePage ->
+        val targetUrl = if (forceReleasePage) {
+            update.releasePageUrl.ifBlank { update.apkDownloadUrl.orEmpty() }
+        } else {
+            update.apkDownloadUrl ?: update.releasePageUrl
+        }
+        if (targetUrl.isBlank() || !openExternalUrl(context, targetUrl)) {
             scope.launch {
                 snackbarHostState.showSnackbar(browserUnavailableMsg)
             }
@@ -362,6 +380,13 @@ fun WebNexusAppRoot(
                                         searchQuery = searchQuery,
                                         catalogSites = catalogWebsites,
                                         isWideScreen = isWideScreen,
+                                        currentAppVersion = viewModel.currentAppVersion,
+                                        appUpdateState = appUpdateState,
+                                        isUpdateBannerDismissed = isUpdateBannerDismissed,
+                                        onCheckUpdatesClick = viewModel::openUpdateDialog,
+                                        onUpdateNowClick = { update -> openUpdateDownload(update, false) },
+                                        onOpenUpdateDetailsClick = viewModel::openUpdateDialog,
+                                        onDismissUpdateBanner = viewModel::dismissUpdateBanner,
                                         onQueryChange = viewModel::onSearchQueryChanged,
                                         onSubmitSearch = { q -> viewModel.submitSearch(q) },
                                         onVoiceSearchClick = launchVoiceSearch,
@@ -439,6 +464,17 @@ fun WebNexusAppRoot(
             onDismiss = viewModel::closeWebsiteDetails,
             onOpenWebsite = openWebsiteInBrowser,
             onVerifyLinkLive = viewModel::verifyWebsiteLinkLive
+        )
+    }
+
+    if (isUpdateDialogOpen) {
+        AppUpdateDialog(
+            currentVersion = viewModel.currentAppVersion,
+            updateState = appUpdateState,
+            onDownloadApk = { update -> openUpdateDownload(update, false) },
+            onOpenReleasePage = { update -> openUpdateDownload(update, true) },
+            onRetryCheck = { viewModel.checkForUpdates(manual = true) },
+            onDismiss = viewModel::dismissUpdateDialog
         )
     }
 }

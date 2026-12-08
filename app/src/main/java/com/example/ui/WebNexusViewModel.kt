@@ -3,9 +3,12 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.SearchOutcome
 import com.example.data.WebsiteDiscoveryRepository
 import com.example.data.local.WebNexusDatabase
+import com.example.data.network.AppUpdateChecker
+import com.example.data.network.AppUpdateState
 import com.example.data.network.LinkCheckResult
 import com.example.model.DiscoverySearchResult
 import com.example.model.PricingFilter
@@ -53,6 +56,18 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
 
     private val database = WebNexusDatabase.getInstance(application)
     private val repository = WebsiteDiscoveryRepository(database.dao())
+    private val appUpdateChecker = AppUpdateChecker()
+
+    val currentAppVersion: String = BuildConfig.VERSION_NAME
+
+    private val _appUpdateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
+    val appUpdateState: StateFlow<AppUpdateState> = _appUpdateState.asStateFlow()
+
+    private val _isUpdateBannerDismissed = MutableStateFlow(false)
+    val isUpdateBannerDismissed: StateFlow<Boolean> = _isUpdateBannerDismissed.asStateFlow()
+
+    private val _isUpdateDialogOpen = MutableStateFlow(false)
+    val isUpdateDialogOpen: StateFlow<Boolean> = _isUpdateDialogOpen.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -113,6 +128,41 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.ensureCatalogSeeded()
         }
+        checkForUpdates(manual = false)
+    }
+
+    fun checkForUpdates(manual: Boolean = true) {
+        if (_appUpdateState.value is AppUpdateState.Checking) return
+        if (manual) {
+            _isUpdateDialogOpen.value = true
+            _isUpdateBannerDismissed.value = false
+        }
+        viewModelScope.launch {
+            _appUpdateState.value = AppUpdateState.Checking
+            val result = appUpdateChecker.checkForUpdate()
+            // Keep background startup silent if offline/rate-limited
+            _appUpdateState.value = if (!manual && result is AppUpdateState.Error) {
+                AppUpdateState.Idle
+            } else {
+                result
+            }
+        }
+    }
+
+    fun openUpdateDialog() {
+        _isUpdateDialogOpen.value = true
+        val state = _appUpdateState.value
+        if (state is AppUpdateState.Idle || state is AppUpdateState.Error) {
+            checkForUpdates(manual = true)
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _isUpdateDialogOpen.value = false
+    }
+
+    fun dismissUpdateBanner() {
+        _isUpdateBannerDismissed.value = true
     }
 
     fun onSearchQueryChanged(newQuery: String) {

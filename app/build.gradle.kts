@@ -16,8 +16,16 @@ android {
     applicationId = "com.aistudio.webnexus.qvxkrm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    val ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+    val ciTagVersion = System.getenv("GITHUB_REF_NAME")
+      ?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" && it.startsWith("v", ignoreCase = true) }
+      ?.removePrefix("v")
+      ?.removePrefix("V")
+    versionCode = 1 + ciBuildNumber
+    versionName = ciTagVersion ?: if (ciBuildNumber > 0) "1.0.$ciBuildNumber" else "1.0.0"
+
+    buildConfigField("String", "GITHUB_OWNER", "\"mohammadsalam7489-bot\"")
+    buildConfigField("String", "GITHUB_REPO", "\"WebNexus\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

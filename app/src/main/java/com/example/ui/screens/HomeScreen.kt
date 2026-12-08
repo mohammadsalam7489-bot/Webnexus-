@@ -1,11 +1,16 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,6 +43,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,9 +76,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.CatalogSeedData
+import com.example.data.network.AppUpdateInfo
+import com.example.data.network.AppUpdateState
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.ui.components.GlassCard
+import com.example.ui.components.InAppUpdateBanner
 import com.example.ui.components.categoryAccentColor
 import com.example.ui.components.categoryIcon
 import com.example.ui.theme.ElectricCyan
@@ -92,6 +101,13 @@ fun HomeScreen(
     searchQuery: String,
     catalogSites: List<WebsiteEntry>,
     isWideScreen: Boolean,
+    currentAppVersion: String,
+    appUpdateState: AppUpdateState,
+    isUpdateBannerDismissed: Boolean,
+    onCheckUpdatesClick: () -> Unit,
+    onUpdateNowClick: (AppUpdateInfo) -> Unit,
+    onOpenUpdateDetailsClick: () -> Unit,
+    onDismissUpdateBanner: () -> Unit,
     onQueryChange: (String) -> Unit,
     onSubmitSearch: (String?) -> Unit,
     onVoiceSearchClick: () -> Unit,
@@ -193,26 +209,34 @@ fun HomeScreen(
                                 }
                             }
 
+                            val hasUpdate = appUpdateState is AppUpdateState.UpdateAvailable
                             Surface(
+                                onClick = onCheckUpdatesClick,
                                 shape = RoundedCornerShape(50),
                                 color = ElectricCyanContainer,
-                                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f))
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (hasUpdate) SoftViolet.copy(alpha = 0.7f) else ElectricCyan.copy(alpha = 0.35f)
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("check_update_button")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = ElectricCyan,
+                                        imageVector = Icons.Rounded.SystemUpdate,
+                                        contentDescription = stringResource(R.string.check_updates_cd),
+                                        tint = if (hasUpdate) SoftViolet else ElectricCyan,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = "No History",
+                                        text = if (hasUpdate) "Update" else "v$currentAppVersion",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = ElectricCyan
+                                        color = if (hasUpdate) SoftViolet else ElectricCyan
                                     )
                                 }
                             }
@@ -228,6 +252,26 @@ fun HomeScreen(
                             text = stringResource(R.string.home_subheadline),
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
+                        )
+                    }
+                }
+            }
+
+            // 1b. In-App Update Notification Banner (when a newer GitHub Release exists)
+            item {
+                val updateAvailable = appUpdateState as? AppUpdateState.UpdateAvailable
+                AnimatedVisibility(
+                    visible = updateAvailable != null && !isUpdateBannerDismissed,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    if (updateAvailable != null) {
+                        InAppUpdateBanner(
+                            currentVersion = currentAppVersion,
+                            update = updateAvailable.update,
+                            onUpdateNow = { onUpdateNowClick(updateAvailable.update) },
+                            onViewDetails = onOpenUpdateDetailsClick,
+                            onDismiss = onDismissUpdateBanner
                         )
                     }
                 }
