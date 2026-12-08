@@ -1,0 +1,456 @@
+package com.example
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.model.WebsiteCategory
+import com.example.model.WebsiteEntry
+import com.example.security.configureAppCheck
+import com.example.ui.AppTab
+import com.example.ui.WebNexusViewModel
+import com.example.ui.components.MidnightAtmosphereBackground
+import com.example.ui.components.WebsiteDetailSheet
+import com.example.ui.screens.CategoryHubScreen
+import com.example.ui.screens.DirectoryScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.SearchResultsScreen
+import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.ElectricCyanContainer
+import com.example.ui.theme.MidnightSurface
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.WebNexusTheme
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // Configure App Check with launch intent before any UI or Firebase operations
+        configureAppCheck(this, intent)
+
+        enableEdgeToEdge()
+        setContent {
+            WebNexusTheme {
+                WebNexusAppRoot()
+            }
+        }
+    }
+}
+
+private data class TabNavMeta(
+    val tab: AppTab,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+)
+
+private val mainTabs = listOf(
+    TabNavMeta(
+        tab = AppTab.DISCOVER,
+        labelRes = R.string.nav_discover,
+        selectedIcon = Icons.Rounded.AutoAwesome,
+        unselectedIcon = Icons.Outlined.AutoAwesome,
+        testTag = "nav_discover"
+    ),
+    TabNavMeta(
+        tab = AppTab.ENTERTAINMENT,
+        labelRes = R.string.nav_entertainment,
+        selectedIcon = Icons.Rounded.Movie,
+        unselectedIcon = Icons.Outlined.Movie,
+        testTag = "nav_entertainment"
+    ),
+    TabNavMeta(
+        tab = AppTab.GOVERNMENT,
+        labelRes = R.string.nav_government,
+        selectedIcon = Icons.Rounded.AccountBalance,
+        unselectedIcon = Icons.Outlined.AccountBalance,
+        testTag = "nav_government"
+    ),
+    TabNavMeta(
+        tab = AppTab.GAMING,
+        labelRes = R.string.nav_gaming,
+        selectedIcon = Icons.Rounded.SportsEsports,
+        unselectedIcon = Icons.Outlined.SportsEsports,
+        testTag = "nav_gaming"
+    ),
+    TabNavMeta(
+        tab = AppTab.EDUCATION,
+        labelRes = R.string.nav_education,
+        selectedIcon = Icons.Rounded.School,
+        unselectedIcon = Icons.Outlined.School,
+        testTag = "nav_education"
+    )
+)
+
+@Composable
+fun WebNexusAppRoot(
+    viewModel: WebNexusViewModel = viewModel()
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchUiState by viewModel.searchUiState.collectAsStateWithLifecycle()
+    val isShowingResults by viewModel.isShowingResultsScreen.collectAsStateWithLifecycle()
+    val isShowingDirectory by viewModel.isShowingDirectoryOverlay.collectAsStateWithLifecycle()
+    val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
+    val pricingFilter by viewModel.pricingFilter.collectAsStateWithLifecycle()
+    val catalogWebsites by viewModel.catalogWebsites.collectAsStateWithLifecycle()
+    val filteredDirectory by viewModel.filteredCatalogWebsites.collectAsStateWithLifecycle()
+    val selectedDirCategory by viewModel.selectedDirectoryCategory.collectAsStateWithLifecycle()
+    val directoryFilterQuery by viewModel.directorySearchFilter.collectAsStateWithLifecycle()
+    val selectedDetail by viewModel.selectedWebsiteDetail.collectAsStateWithLifecycle()
+    val linkCheckResults by viewModel.linkCheckResults.collectAsStateWithLifecycle()
+    val checkingLinkIds by viewModel.checkingLinkIds.collectAsStateWithLifecycle()
+
+    var activeTab by rememberSaveable { mutableStateOf(AppTab.DISCOVER) }
+
+    val voiceUnavailableMsg = stringResource(R.string.voice_unavailable)
+    val browserUnavailableMsg = stringResource(R.string.browser_unavailable)
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrBlank()) {
+                activeTab = AppTab.DISCOVER
+                viewModel.submitSearch(spoken)
+            }
+        }
+    }
+
+    val launchVoiceSearch: () -> Unit = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Describe the task you want to do")
+        }
+        try {
+            voiceLauncher.launch(intent)
+        } catch (_: Exception) {
+            scope.launch {
+                snackbarHostState.showSnackbar(voiceUnavailableMsg)
+            }
+        }
+    }
+
+    val openWebsiteInBrowser: (WebsiteEntry) -> Unit = { website ->
+        if (!openExternalUrl(context, website.officialUrl)) {
+            scope.launch {
+                snackbarHostState.showSnackbar(browserUnavailableMsg)
+            }
+        }
+    }
+
+    if (activeTab != AppTab.DISCOVER && !isShowingResults && !isShowingDirectory) {
+        BackHandler {
+            activeTab = AppTab.DISCOVER
+        }
+    }
+
+    val showNavigationChrome = !isShowingResults && !isShowingDirectory
+
+    MidnightAtmosphereBackground {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isWideScreen = maxWidth >= 640.dp
+
+            Scaffold(
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                bottomBar = {
+                    if (!isWideScreen && showNavigationChrome) {
+                        NavigationBar(
+                            containerColor = MidnightSurface.copy(alpha = 0.94f),
+                            tonalElevation = 0.dp
+                        ) {
+                            mainTabs.forEach { item ->
+                                val selected = activeTab == item.tab
+                                val label = stringResource(item.labelRes)
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { activeTab = item.tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                            contentDescription = label
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = ElectricCyan,
+                                        selectedTextColor = ElectricCyan,
+                                        indicatorColor = ElectricCyanContainer,
+                                        unselectedIconColor = TextMuted,
+                                        unselectedTextColor = TextMuted
+                                    ),
+                                    modifier = Modifier.testTag(item.testTag)
+                                )
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (isWideScreen && showNavigationChrome) {
+                        NavigationRail(
+                            containerColor = MidnightSurface.copy(alpha = 0.9f),
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .statusBarsPadding()
+                        ) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            mainTabs.forEach { item ->
+                                val selected = activeTab == item.tab
+                                val label = stringResource(item.labelRes)
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { activeTab = item.tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                            contentDescription = label
+                                        )
+                                    },
+                                    label = { Text(label) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = ElectricCyan,
+                                        selectedTextColor = ElectricCyan,
+                                        indicatorColor = ElectricCyanContainer,
+                                        unselectedIconColor = TextMuted,
+                                        unselectedTextColor = TextMuted
+                                    ),
+                                    modifier = Modifier.testTag("rail_${item.testTag}")
+                                )
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                        AnimatedContent(
+                            targetState = Triple(isShowingResults, isShowingDirectory, activeTab),
+                            transitionSpec = {
+                                fadeIn(animationSpec = tween(220)) togetherWith
+                                    fadeOut(animationSpec = tween(180))
+                            },
+                            label = "main_navigation"
+                        ) { (showingResults, showingDirectory, tab) ->
+                            when {
+                                showingResults -> {
+                                    SearchResultsScreen(
+                                        searchQuery = searchQuery,
+                                        uiState = searchUiState,
+                                        sortOption = sortOption,
+                                        pricingFilter = pricingFilter,
+                                        applySortAndFilter = viewModel::applySortAndFilter,
+                                        onQueryChange = viewModel::onSearchQueryChanged,
+                                        onSubmitSearch = { q, force -> viewModel.submitSearch(q, force) },
+                                        onSortChange = viewModel::onSortOptionSelected,
+                                        onPricingFilterChange = viewModel::onPricingFilterSelected,
+                                        onOpenWebsite = openWebsiteInBrowser,
+                                        onShowDetails = viewModel::openWebsiteDetails,
+                                        onBack = viewModel::returnToHomeSearch,
+                                        onBrowseDirectory = {
+                                            viewModel.returnToHomeSearch()
+                                            viewModel.openDirectoryForCategory(null)
+                                        }
+                                    )
+                                }
+
+                                showingDirectory -> {
+                                    DirectoryScreen(
+                                        websites = filteredDirectory,
+                                        selectedCategory = selectedDirCategory,
+                                        filterQuery = directoryFilterQuery,
+                                        onSelectCategory = viewModel::selectDirectoryCategory,
+                                        onFilterQueryChange = viewModel::updateDirectoryFilter,
+                                        onOpenWebsite = openWebsiteInBrowser,
+                                        onShowDetails = viewModel::openWebsiteDetails,
+                                        onBack = viewModel::closeDirectoryOverlay
+                                    )
+                                }
+
+                                else -> when (tab) {
+                                    AppTab.DISCOVER -> HomeScreen(
+                                        searchQuery = searchQuery,
+                                        catalogSites = catalogWebsites,
+                                        isWideScreen = isWideScreen,
+                                        onQueryChange = viewModel::onSearchQueryChanged,
+                                        onSubmitSearch = { q -> viewModel.submitSearch(q) },
+                                        onVoiceSearchClick = launchVoiceSearch,
+                                        onCategoryClick = { category ->
+                                            when (category) {
+                                                WebsiteCategory.ENTERTAINMENT -> activeTab = AppTab.ENTERTAINMENT
+                                                WebsiteCategory.GOVERNMENT_SERVICES -> activeTab = AppTab.GOVERNMENT
+                                                WebsiteCategory.GAMING -> activeTab = AppTab.GAMING
+                                                WebsiteCategory.EDUCATION -> activeTab = AppTab.EDUCATION
+                                                else -> viewModel.openDirectoryForCategory(category)
+                                            }
+                                        },
+                                        onOpenAllDirectory = {
+                                            viewModel.openDirectoryForCategory(null)
+                                        }
+                                    )
+
+                                    AppTab.ENTERTAINMENT -> CategoryHubScreen(
+                                        category = WebsiteCategory.ENTERTAINMENT,
+                                        allSites = catalogWebsites,
+                                        onOpenWebsite = openWebsiteInBrowser,
+                                        onShowDetails = viewModel::openWebsiteDetails,
+                                        onAskAiTask = { prompt ->
+                                            activeTab = AppTab.DISCOVER
+                                            viewModel.submitSearch(prompt)
+                                        }
+                                    )
+
+                                    AppTab.GOVERNMENT -> CategoryHubScreen(
+                                        category = WebsiteCategory.GOVERNMENT_SERVICES,
+                                        allSites = catalogWebsites,
+                                        onOpenWebsite = openWebsiteInBrowser,
+                                        onShowDetails = viewModel::openWebsiteDetails,
+                                        onAskAiTask = { prompt ->
+                                            activeTab = AppTab.DISCOVER
+                                            viewModel.submitSearch(prompt)
+                                        }
+                                    )
+
+                                    AppTab.GAMING -> CategoryHubScreen(
+                                        category = WebsiteCategory.GAMING,
+                                        allSites = catalogWebsites,
+                                        onOpenWebsite = openWebsiteInBrowser,
+                                        onShowDetails = viewModel::openWebsiteDetails,
+                                        onAskAiTask = { prompt ->
+                                            activeTab = AppTab.DISCOVER
+                                            viewModel.submitSearch(prompt)
+                                        }
+                                    )
+
+                                    AppTab.EDUCATION -> CategoryHubScreen(
+                                        category = WebsiteCategory.EDUCATION,
+                                        allSites = catalogWebsites,
+                                        onOpenWebsite = openWebsiteInBrowser,
+                                        onShowDetails = viewModel::openWebsiteDetails,
+                                        onAskAiTask = { prompt ->
+                                            activeTab = AppTab.DISCOVER
+                                            viewModel.submitSearch(prompt)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    selectedDetail?.let { website ->
+        WebsiteDetailSheet(
+            website = website,
+            liveCheckResult = linkCheckResults[website.id],
+            isCheckingLink = website.id in checkingLinkIds,
+            onDismiss = viewModel::closeWebsiteDetails,
+            onOpenWebsite = openWebsiteInBrowser,
+            onVerifyLinkLive = viewModel::verifyWebsiteLinkLive
+        )
+    }
+}
+
+private fun openExternalUrl(context: Context, url: String): Boolean {
+    return try {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        true
+    } catch (_: Exception) {
+        false
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "WebNexus",
+  "description": "AI-powered website discovery app that understands natural language tasks and directs you to verified online tools and official services.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

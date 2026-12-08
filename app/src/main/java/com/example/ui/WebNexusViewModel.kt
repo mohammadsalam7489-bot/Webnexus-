@@ -1,0 +1,258 @@
+package com.example.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.SearchOutcome
+import com.example.data.WebsiteDiscoveryRepository
+import com.example.data.local.WebNexusDatabase
+import com.example.data.network.LinkCheckResult
+import com.example.model.DiscoverySearchResult
+import com.example.model.PricingFilter
+import com.example.model.PricingTier
+import com.example.model.SortOption
+import com.example.model.TrustStatus
+import com.example.model.WebsiteCategory
+import com.example.model.WebsiteEntry
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+sealed interface SearchUiState {
+    data object Idle : SearchUiState
+    data class Loading(
+        val query: String,
+        val instantLocalPreview: List<WebsiteEntry> = emptyList()
+    ) : SearchUiState
+
+    data class Results(
+        val data: DiscoverySearchResult,
+        val warningBanner: String? = null
+    ) : SearchUiState
+
+    data class Error(
+        val query: String,
+        val message: String
+    ) : SearchUiState
+}
+
+enum class AppTab(val route: String) {
+    DISCOVER("discover"),
+    ENTERTAINMENT("entertainment"),
+    GOVERNMENT("government"),
+    GAMING("gaming"),
+    EDUCATION("education")
+}
+
+class WebNexusViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val database = WebNexusDatabase.getInstance(application)
+    private val repository = WebsiteDiscoveryRepository(database.dao())
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _searchUiState = MutableStateFlow<SearchUiState>(SearchUiState.Idle)
+    val searchUiState: StateFlow<SearchUiState> = _searchUiState.asStateFlow()
+
+    private val _isShowingResultsScreen = MutableStateFlow(false)
+    val isShowingResultsScreen: StateFlow<Boolean> = _isShowingResultsScreen.asStateFlow()
+
+    private val _isShowingDirectoryOverlay = MutableStateFlow(false)
+    val isShowingDirectoryOverlay: StateFlow<Boolean> = _isShowingDirectoryOverlay.asStateFlow()
+
+    private val _sortOption = MutableStateFlow(SortOption.RELEVANCE)
+    val sortOption: StateFlow<SortOption> = _sortOption.asStateFlow()
+
+    private val _pricingFilter = MutableStateFlow(PricingFilter.ALL)
+    val pricingFilter: StateFlow<PricingFilter> = _pricingFilter.asStateFlow()
+
+    private val _selectedDirectoryCategory = MutableStateFlow<WebsiteCategory?>(null)
+    val selectedDirectoryCategory: StateFlow<WebsiteCategory?> = _selectedDirectoryCategory.asStateFlow()
+
+    private val _directorySearchFilter = MutableStateFlow("")
+    val directorySearchFilter: StateFlow<String> = _directorySearchFilter.asStateFlow()
+
+    private val _selectedWebsiteDetail = MutableStateFlow<WebsiteEntry?>(null)
+    val selectedWebsiteDetail: StateFlow<WebsiteEntry?> = _selectedWebsiteDetail.asStateFlow()
+
+    private val _linkCheckResults = MutableStateFlow<Map<String, LinkCheckResult>>(emptyMap())
+    val linkCheckResults: StateFlow<Map<String, LinkCheckResult>> = _linkCheckResults.asStateFlow()
+
+    private val _checkingLinkIds = MutableStateFlow<Set<String>>(emptySet())
+    val checkingLinkIds: StateFlow<Set<String>> = _checkingLinkIds.asStateFlow()
+
+    val catalogWebsites: StateFlow<List<WebsiteEntry>> = repository.observeCatalog()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val filteredCatalogWebsites: StateFlow<List<WebsiteEntry>> = combine(
+        catalogWebsites,
+        _selectedDirectoryCategory,
+        _directorySearchFilter
+    ) { sites, category, query ->
+        sites.filter { site ->
+            val catOk = category == null || site.category == category
+            val q = query.trim().lowercase()
+            val queryOk = q.isBlank() ||
+                site.name.lowercase().contains(q) ||
+                site.subcategory.lowercase().contains(q) ||
+                site.description.lowercase().contains(q) ||
+                site.keywords.any { it.lowercase().contains(q) }
+            catOk && queryOk
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private var activeSearchJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            repository.ensureCatalogSeeded()
+        }
+    }
+
+    fun onSearchQueryChanged(newQuery: String) {
+        _searchQuery.value = newQuery
+    }
+
+    fun onSortOptionSelected(option: SortOption) {
+        _sortOption.value = option
+    }
+
+    fun onPricingFilterSelected(filter: PricingFilter) {
+        _pricingFilter.value = filter
+    }
+
+    fun submitSearch(queryOverride: String? = null, forceRefresh: Boolean = false) {
+        val query = (queryOverride ?: _searchQuery.value).trim()
+        if (query.isBlank()) return
+
+        _searchQuery.value = query
+        _sortOption.value = SortOption.RELEVANCE
+        _pricingFilter.value = PricingFilter.ALL
+        _isShowingDirectoryOverlay.value = false
+        _isShowingResultsScreen.value = true
+
+        activeSearchJob?.cancel()
+        activeSearchJob = viewModelScope.launch {
+            val currentCatalog = catalogWebsites.value
+            val instantPreview = if (currentCatalog.isNotEmpty()) {
+                repository.matchLocalCatalog(query, currentCatalog)
+            } else emptyList()
+
+            _searchUiState.value = SearchUiState.Loading(
+                query = query,
+                instantLocalPreview = instantPreview
+            )
+
+            when (val outcome = repository.search(query, forceRefresh)) {
+                is SearchOutcome.Success -> {
+                    _searchUiState.value = SearchUiState.Results(data = outcome.data)
+                }
+                is SearchOutcome.ErrorWithLocalFallback -> {
+                    if (outcome.localMatches != null) {
+                        _searchUiState.value = SearchUiState.Results(
+                            data = outcome.localMatches,
+                            warningBanner = outcome.errorMessage
+                        )
+                    } else {
+                        _searchUiState.value = SearchUiState.Error(
+                            query = query,
+                            message = outcome.errorMessage
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun returnToHomeSearch() {
+        _isShowingResultsScreen.value = false
+    }
+
+    fun openDirectoryForCategory(category: WebsiteCategory?) {
+        _selectedDirectoryCategory.value = category
+        _directorySearchFilter.value = ""
+        _isShowingDirectoryOverlay.value = true
+    }
+
+    fun closeDirectoryOverlay() {
+        _isShowingDirectoryOverlay.value = false
+    }
+
+    fun selectDirectoryCategory(category: WebsiteCategory?) {
+        _selectedDirectoryCategory.value = category
+    }
+
+    fun updateDirectoryFilter(query: String) {
+        _directorySearchFilter.value = query
+    }
+
+    fun openWebsiteDetails(website: WebsiteEntry) {
+        _selectedWebsiteDetail.value = website
+    }
+
+    fun closeWebsiteDetails() {
+        _selectedWebsiteDetail.value = null
+    }
+
+    fun verifyWebsiteLinkLive(website: WebsiteEntry) {
+        if (website.id in _checkingLinkIds.value) return
+        viewModelScope.launch {
+            _checkingLinkIds.value = _checkingLinkIds.value + website.id
+            try {
+                val result = repository.verifySingleLink(website.officialUrl)
+                _linkCheckResults.value = _linkCheckResults.value + (website.id to result)
+            } finally {
+                _checkingLinkIds.value = _checkingLinkIds.value - website.id
+            }
+        }
+    }
+
+    fun applySortAndFilter(
+        items: List<WebsiteEntry>,
+        sort: SortOption,
+        pricingFilter: PricingFilter
+    ): List<WebsiteEntry> {
+        val filtered = when (pricingFilter) {
+            PricingFilter.ALL -> items
+            PricingFilter.FREE_ONLY -> items.filter {
+                it.pricing == PricingTier.FREE || it.pricing == PricingTier.OFFICIAL_FREE
+            }
+            PricingFilter.FREEMIUM -> items.filter {
+                it.pricing == PricingTier.FREE ||
+                    it.pricing == PricingTier.OFFICIAL_FREE ||
+                    it.pricing == PricingTier.FREEMIUM
+            }
+        }
+        return when (sort) {
+            SortOption.RELEVANCE -> filtered.sortedByDescending { it.relevanceScore }
+            SortOption.TRUST -> filtered.sortedBy { trustPriority(it.trustStatus) }
+            SortOption.FREE_FIRST -> filtered.sortedWith(
+                compareBy<WebsiteEntry> { pricingPriority(it.pricing) }
+                    .thenByDescending { it.relevanceScore }
+            )
+            SortOption.NAME -> filtered.sortedBy { it.name.lowercase() }
+        }
+    }
+
+    private fun trustPriority(status: TrustStatus): Int = when (status) {
+        TrustStatus.OFFICIAL -> 0
+        TrustStatus.VERIFIED -> 1
+        TrustStatus.AI_DISCOVERED_REACHABLE -> 2
+        TrustStatus.UNVERIFIED -> 3
+    }
+
+    private fun pricingPriority(pricing: PricingTier): Int = when (pricing) {
+        PricingTier.OFFICIAL_FREE -> 0
+        PricingTier.FREE -> 1
+        PricingTier.FREEMIUM -> 2
+        PricingTier.FREE_TRIAL -> 3
+        PricingTier.PAID -> 4
+        PricingTier.UNKNOWN -> 5
+    }
+}
