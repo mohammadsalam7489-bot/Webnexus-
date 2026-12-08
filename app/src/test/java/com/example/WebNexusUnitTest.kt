@@ -1,14 +1,31 @@
 package com.example
 
+import com.example.data.WebsiteDiscoveryRepository
 import com.example.data.local.CatalogSeedData
+import com.example.data.local.WebNexusDao
+import com.example.data.local.WebsiteEntity
+import com.example.data.network.LinkVerifier
 import com.example.model.TrustStatus
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class WebNexusUnitTest {
+
+    private class FakeWebNexusDao : WebNexusDao {
+        override fun observeAllWebsites(): Flow<List<WebsiteEntity>> = flowOf(emptyList())
+        override suspend fun getAllWebsitesOnce(): List<WebsiteEntity> = emptyList()
+        override suspend fun getWebsiteCount(): Int = 0
+        override suspend fun insertWebsites(websites: List<WebsiteEntity>) {}
+        override suspend fun updateWebsiteStatus(id: String, enabled: Boolean, checkedDate: String) {}
+        override suspend fun clearAllWebsites() {}
+    }
 
     @Test
     fun `curated catalog covers all twelve categories with valid https URLs and unique IDs`() {
@@ -36,12 +53,105 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `government services portals are marked OFFICIAL`() {
-        val govSites = CatalogSeedData.curatedWebsites.filter {
-            it.category == WebsiteCategory.GOVERNMENT_SERVICES
-        }
-        assertTrue(govSites.size >= 8)
+    fun `approved government services match exact 20 PDF portals with no legacy or fake URLs`() {
+        val expectedOfficialUrls = listOf(
+            "https://www.india.gov.in/services/",
+            "https://web.umang.gov.in/",
+            "https://uidai.gov.in/",
+            "https://www.digilocker.gov.in/",
+            "https://www.incometax.gov.in/",
+            "https://www.passportindia.gov.in/",
+            "https://voters.eci.gov.in/",
+            "https://parivahan.gov.in/",
+            "https://www.epfindia.gov.in/",
+            "https://www.eshram.gov.in/",
+            "https://pmkisan.gov.in/",
+            "https://scholarships.gov.in/",
+            "https://pgportal.gov.in/",
+            "https://consumerhelpline.gov.in/",
+            "https://cybercrime.gov.in/",
+            "https://rtionline.gov.in/",
+            "https://www.gst.gov.in/",
+            "https://www.indiapost.gov.in/",
+            "https://www.irctc.co.in/",
+            "https://www.myscheme.gov.in/"
+        )
+
+        val govSites = CatalogSeedData.approvedGovernmentServices
+        assertEquals(20, govSites.size)
         assertTrue(govSites.all { it.trustStatus == TrustStatus.OFFICIAL })
+        assertTrue(govSites.all { it.isEnabled })
+        assertTrue(govSites.all { it.verificationSource.isNotBlank() })
+        assertTrue(govSites.all { it.departmentOrAgency.isNotBlank() })
+        assertTrue(govSites.all { it.lastVerifiedDate.isNotBlank() })
+        assertTrue(govSites.all { it.reviewer.isNotBlank() })
+
+        val actualUrls = govSites.map { it.officialUrl }
+        expectedOfficialUrls.forEach { expectedUrl ->
+            assertTrue("Missing official PDF URL: $expectedUrl", expectedUrl in actualUrls)
+        }
+
+        val forbiddenLegacyUrls = listOf(
+            "onlineservices.nsdl.com",
+            "pan.utiitsl.com",
+            "myaadhaar.uidai.gov.in",
+            "unifiedportal-mem.epfindia.gov.in",
+            "bit.ly",
+            "tinyurl.com"
+        )
+        forbiddenLegacyUrls.forEach { badHost ->
+            assertFalse(
+                "Legacy or shortener host must not exist in government catalog: $badHost",
+                actualUrls.any { it.contains(badHost, ignoreCase = true) }
+            )
+        }
+
+        // Confirm bundled editable JSON asset contains all 20 official PDF URLs too
+        val jsonFile = listOf(
+            File("src/main/assets/government_services.json"),
+            File("app/src/main/assets/government_services.json")
+        ).firstOrNull { it.exists() }
+        assertTrue("Editable government_services.json asset must exist", jsonFile != null)
+        val jsonText = jsonFile!!.readText()
+        expectedOfficialUrls.forEach { expectedUrl ->
+            assertTrue("JSON asset missing PDF URL: $expectedUrl", jsonText.contains(expectedUrl))
+        }
+        forbiddenLegacyUrls.forEach { badHost ->
+            assertFalse("JSON asset contains removed/unapproved host: $badHost", jsonText.contains(badHost))
+        }
+    }
+
+    @Test
+    fun `natural language government directory search matches exact PDF records and returns empty for unrelated queries`() {
+        val repo = WebsiteDiscoveryRepository(dao = FakeWebNexusDao())
+        val approvedGovt = CatalogSeedData.approvedGovernmentServices
+
+        val panHits = repo.matchApprovedGovtLocally("I want to apply for a PAN card.", approvedGovt)
+        assertEquals("https://www.incometax.gov.in/", panHits.firstOrNull()?.officialUrl)
+
+        val aadhaarHits = repo.matchApprovedGovtLocally("I need to update my Aadhaar.", approvedGovt)
+        assertEquals("https://uidai.gov.in/", aadhaarHits.firstOrNull()?.officialUrl)
+
+        val passportHits = repo.matchApprovedGovtLocally("Where can I apply for a passport?", approvedGovt)
+        assertEquals("https://www.passportindia.gov.in/", passportHits.firstOrNull()?.officialUrl)
+
+        val scholarshipHits = repo.matchApprovedGovtLocally("I want to check my scholarship.", approvedGovt)
+        assertEquals("https://scholarships.gov.in/", scholarshipHits.firstOrNull()?.officialUrl)
+
+        val voterHits = repo.matchApprovedGovtLocally("voter card", approvedGovt)
+        assertEquals("https://voters.eci.gov.in/", voterHits.firstOrNull()?.officialUrl)
+
+        val unmatchedHits = repo.matchApprovedGovtLocally("order pizza and burgers tonight", approvedGovt)
+        assertTrue("Unrelated search must return empty without inventing links", unmatchedHits.isEmpty())
+    }
+
+    @Test
+    fun `link verifier detects unexpected cross-domain redirects vs official subdomain redirects`() {
+        val verifier = LinkVerifier()
+        assertTrue(verifier.isSameOrganizationHost("uidai.gov.in", "myaadhaar.uidai.gov.in"))
+        assertTrue(verifier.isSameOrganizationHost("incometax.gov.in", "eportal.incometax.gov.in"))
+        assertFalse(verifier.isSameOrganizationHost("incometax.gov.in", "unverified-agent-pan.com"))
+        assertFalse(verifier.isSameOrganizationHost("uidai.gov.in", "bit.ly"))
     }
 
     @Test
@@ -53,7 +163,7 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `local keyword matching handles vocal removal, PAN card, gaming, and Hinglish tasks`() {
+    fun `local keyword matching handles vocal removal, gaming, and Hinglish tasks`() {
         val sites = CatalogSeedData.curatedWebsites
 
         val vocalMatch = findBestLocalMatch("remove singer voice from song", sites)
@@ -61,9 +171,6 @@ class WebNexusUnitTest {
 
         val hinglishBgMatch = findBestLocalMatch("photo background hataye", sites)
         assertEquals("removebg", hinglishBgMatch.firstOrNull()?.id)
-
-        val panMatch = findBestLocalMatch("update my pan card", sites)
-        assertTrue(panMatch.any { it.id == "protean_pan" || it.id == "utiitsl_pan" })
 
         val gameMatch = findBestLocalMatch("play chess online free", sites)
         assertTrue(gameMatch.any { it.id == "lichess_org" || it.id == "chess_com" })

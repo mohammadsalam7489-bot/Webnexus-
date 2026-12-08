@@ -75,10 +75,12 @@ import com.example.security.configureAppCheck
 import com.example.ui.AppTab
 import com.example.ui.WebNexusViewModel
 import com.example.ui.components.AppUpdateDialog
+import com.example.ui.components.GovPortalRedirectDialog
 import com.example.ui.components.MidnightAtmosphereBackground
 import com.example.ui.components.WebsiteDetailSheet
 import com.example.ui.screens.CategoryHubScreen
 import com.example.ui.screens.DirectoryScreen
+import com.example.ui.screens.GovtServicesScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SearchResultsScreen
 import com.example.ui.theme.ElectricCyan
@@ -175,6 +177,9 @@ fun WebNexusAppRoot(
     val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
     val isUpdateBannerDismissed by viewModel.isUpdateBannerDismissed.collectAsStateWithLifecycle()
     val isUpdateDialogOpen by viewModel.isUpdateDialogOpen.collectAsStateWithLifecycle()
+    val govtSearchQuery by viewModel.govtSearchQuery.collectAsStateWithLifecycle()
+    val govtSearchUiState by viewModel.govtSearchUiState.collectAsStateWithLifecycle()
+    val pendingGovPortalRedirect by viewModel.pendingGovPortalRedirect.collectAsStateWithLifecycle()
 
     var activeTab by rememberSaveable { mutableStateOf(AppTab.DISCOVER) }
 
@@ -214,11 +219,23 @@ fun WebNexusAppRoot(
         }
     }
 
-    val openWebsiteInBrowser: (WebsiteEntry) -> Unit = { website ->
+    val launchUrlDirectly: (WebsiteEntry) -> Unit = { website ->
         if (!openExternalUrl(context, website.officialUrl)) {
             scope.launch {
                 snackbarHostState.showSnackbar(browserUnavailableMsg)
             }
+        }
+    }
+
+    val openWebsiteInBrowser: (WebsiteEntry) -> Unit = { website ->
+        if (!website.isEnabled) {
+            scope.launch {
+                snackbarHostState.showSnackbar("This service link is currently disabled pending verification.")
+            }
+        } else if (website.category == WebsiteCategory.GOVERNMENT_SERVICES) {
+            viewModel.requestGovPortalRedirect(website)
+        } else {
+            launchUrlDirectly(website)
         }
     }
 
@@ -415,15 +432,16 @@ fun WebNexusAppRoot(
                                         }
                                     )
 
-                                    AppTab.GOVERNMENT -> CategoryHubScreen(
-                                        category = WebsiteCategory.GOVERNMENT_SERVICES,
+                                    AppTab.GOVERNMENT -> GovtServicesScreen(
                                         allSites = catalogWebsites,
+                                        searchQuery = govtSearchQuery,
+                                        searchUiState = govtSearchUiState,
+                                        matchInline = viewModel::matchApprovedGovtInline,
+                                        onSearchQueryChange = viewModel::onGovtSearchQueryChanged,
+                                        onSubmitSearch = viewModel::submitGovtSearch,
+                                        onClearSearch = viewModel::clearGovtSearch,
                                         onOpenWebsite = openWebsiteInBrowser,
-                                        onShowDetails = viewModel::openWebsiteDetails,
-                                        onAskAiTask = { prompt ->
-                                            activeTab = AppTab.DISCOVER
-                                            viewModel.submitSearch(prompt)
-                                        }
+                                        onShowDetails = viewModel::openWebsiteDetails
                                     )
 
                                     AppTab.GAMING -> CategoryHubScreen(
@@ -464,6 +482,18 @@ fun WebNexusAppRoot(
             onDismiss = viewModel::closeWebsiteDetails,
             onOpenWebsite = openWebsiteInBrowser,
             onVerifyLinkLive = viewModel::verifyWebsiteLinkLive
+        )
+    }
+
+    pendingGovPortalRedirect?.let { govWebsite ->
+        GovPortalRedirectDialog(
+            website = govWebsite,
+            onConfirmOpen = {
+                viewModel.dismissGovRedirectDialog()
+                viewModel.closeWebsiteDetails()
+                launchUrlDirectly(govWebsite)
+            },
+            onDismiss = viewModel::dismissGovRedirectDialog
         )
     }
 

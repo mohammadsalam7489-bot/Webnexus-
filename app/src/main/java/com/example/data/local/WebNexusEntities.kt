@@ -19,5 +19,10 @@ data class WebsiteEntity(
     val trustStatusName: String,
     val lastVerifiedDate: String,
     val keywordsDelimited: String,
-    val accentHex: Long
+    val accentHex: Long,
+    val verificationSource: String = "Curated Directory",
+    val departmentOrAgency: String = "",
+    val reviewer: String = "WebNexus Review",
+    val iconKey: String = "",
+    val isEnabled: Boolean = true
 )

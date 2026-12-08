@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.network.LinkCheckResult
+import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBorder
@@ -99,7 +100,8 @@ fun WebsiteDetailSheet(
                     name = website.name,
                     accentHex = website.accentHex,
                     trustStatus = website.trustStatus,
-                    size = 54.dp
+                    size = 54.dp,
+                    iconKey = website.iconKey
                 )
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -113,6 +115,13 @@ fun WebsiteDetailSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = ElectricCyan
                     )
+                    if (website.departmentOrAgency.isNotBlank()) {
+                        Text(
+                            text = website.departmentOrAgency,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
                 }
             }
 
@@ -170,7 +179,8 @@ fun WebsiteDetailSheet(
                         if (liveCheckResult != null) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
                                     imageVector = if (liveCheckResult.isReachable) {
@@ -183,10 +193,13 @@ fun WebsiteDetailSheet(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = if (liveCheckResult.isReachable) {
-                                        "Live & Reachable (HTTP ${liveCheckResult.httpCode})"
-                                    } else {
-                                        "Could not verify reachability"
+                                    text = when {
+                                        liveCheckResult.unexpectedRedirect ->
+                                            "Unexpected redirect to ${liveCheckResult.finalHost}"
+                                        liveCheckResult.isReachable ->
+                                            "Live & Reachable (HTTP ${liveCheckResult.httpCode})"
+                                        else ->
+                                            "Could not verify reachability"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (liveCheckResult.isReachable) VerifiedGreen else UnverifiedAmber
@@ -328,33 +341,80 @@ fun WebsiteDetailSheet(
                 }
             }
 
+            // Verification Source & Reviewer Metadata
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MidnightSurfaceElevated,
+                border = BorderStroke(1.dp, MidnightBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Verification Record",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextMuted
+                    )
+                    Text(
+                        text = "Source: ${website.verificationSource} • Reviewer: ${website.reviewer}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    Text(
+                        text = "Status: ${website.trustStatus.label} • Last checked: ${website.lastVerifiedDate}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+            }
+
             // Primary Open Website CTA
+            val isGov = website.category == WebsiteCategory.GOVERNMENT_SERVICES
             Button(
                 onClick = { onOpenWebsite(website) },
+                enabled = website.isEnabled,
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
-                    contentColor = TextOnAccent
+                    contentColor = TextOnAccent,
+                    disabledContainerColor = MidnightSurfaceHigh,
+                    disabledContentColor = TextMuted
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Brush.linearGradient(listOf(ElectricCyan, SoftViolet)))
+                    .background(
+                        if (website.isEnabled) {
+                            Brush.linearGradient(listOf(ElectricCyan, SoftViolet))
+                        } else {
+                            Brush.linearGradient(listOf(MidnightSurfaceHigh, MidnightSurfaceHigh))
+                        }
+                    )
                     .testTag("sheet_open_website_button")
             ) {
                 Text(
-                    text = stringResource(R.string.open_website),
+                    text = if (!website.isEnabled) {
+                        "Link Temporarily Disabled"
+                    } else if (isGov) {
+                        stringResource(R.string.open_official_website)
+                    } else {
+                        stringResource(R.string.open_website)
+                    },
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextOnAccent
+                    color = if (website.isEnabled) TextOnAccent else TextMuted
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                    contentDescription = null,
-                    tint = TextOnAccent,
-                    modifier = Modifier.size(18.dp)
-                )
+                if (website.isEnabled) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        tint = TextOnAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

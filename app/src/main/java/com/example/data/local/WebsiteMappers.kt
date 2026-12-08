@@ -22,7 +22,12 @@ fun WebsiteEntity.toDomain(): WebsiteEntry = WebsiteEntry(
     trustStatus = TrustStatus.fromString(trustStatusName),
     lastVerifiedDate = lastVerifiedDate,
     keywords = keywordsDelimited.split(DELIM).filter { it.isNotBlank() },
-    accentHex = accentHex
+    accentHex = accentHex,
+    verificationSource = verificationSource,
+    departmentOrAgency = departmentOrAgency,
+    reviewer = reviewer,
+    iconKey = iconKey,
+    isEnabled = isEnabled
 )
 
 fun WebsiteEntry.toEntity(): WebsiteEntity = WebsiteEntity(
@@ -40,5 +45,10 @@ fun WebsiteEntry.toEntity(): WebsiteEntity = WebsiteEntity(
     trustStatusName = trustStatus.name,
     lastVerifiedDate = lastVerifiedDate,
     keywordsDelimited = keywords.joinToString(DELIM),
-    accentHex = accentHex
+    accentHex = accentHex,
+    verificationSource = verificationSource,
+    departmentOrAgency = departmentOrAgency,
+    reviewer = reviewer,
+    iconKey = iconKey,
+    isEnabled = isEnabled
 )

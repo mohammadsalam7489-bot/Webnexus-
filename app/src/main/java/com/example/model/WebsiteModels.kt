@@ -76,7 +76,12 @@ data class WebsiteEntry(
     val keywords: List<String> = emptyList(),
     val accentHex: Long = 0xFF00E5FF,
     val matchReason: String = "",
-    val relevanceScore: Int = 100
+    val relevanceScore: Int = 100,
+    val verificationSource: String = "Curated Directory",
+    val departmentOrAgency: String = "",
+    val reviewer: String = "WebNexus Review",
+    val iconKey: String = "",
+    val isEnabled: Boolean = true
 )
 
 enum class SortOption(val label: String) {

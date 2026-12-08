@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [WebsiteEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class WebNexusDatabase : RoomDatabase() {

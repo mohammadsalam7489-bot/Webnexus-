@@ -26,18 +26,36 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Agriculture
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Engineering
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.FindInPage
+import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LocalPostOffice
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -145,9 +163,11 @@ fun WebsiteMonogramBadge(
     accentHex: Long,
     trustStatus: TrustStatus,
     modifier: Modifier = Modifier,
-    size: Dp = 46.dp
+    size: Dp = 46.dp,
+    iconKey: String = ""
 ) {
     val accentColor = Color(accentHex)
+    val serviceIcon = serviceIconForKey(iconKey)
     val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "W"
     Box(
         modifier = modifier
@@ -168,11 +188,20 @@ fun WebsiteMonogramBadge(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = initial,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            color = TextPrimary
-        )
+        if (serviceIcon != null) {
+            Icon(
+                imageVector = serviceIcon,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(size * 0.52f)
+            )
+        } else {
+            Text(
+                text = initial,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary
+            )
+        }
         if (trustStatus == TrustStatus.OFFICIAL || trustStatus == TrustStatus.VERIFIED) {
             Box(
                 modifier = Modifier
@@ -184,6 +213,30 @@ fun WebsiteMonogramBadge(
             )
         }
     }
+}
+
+fun serviceIconForKey(iconKey: String): ImageVector? = when (iconKey.trim().lowercase()) {
+    "govt_portal" -> Icons.Rounded.Public
+    "umang" -> Icons.Rounded.Apps
+    "aadhaar" -> Icons.Rounded.Badge
+    "digilocker" -> Icons.Rounded.AccountBalanceWallet
+    "pan_tax" -> Icons.Rounded.ReceiptLong
+    "passport" -> Icons.Rounded.FlightTakeoff
+    "voter" -> Icons.Rounded.HowToVote
+    "parivahan" -> Icons.Rounded.DirectionsCar
+    "epfo" -> Icons.Rounded.Savings
+    "eshram" -> Icons.Rounded.Engineering
+    "pmkisan" -> Icons.Rounded.Agriculture
+    "scholarship" -> Icons.Rounded.School
+    "grievance" -> Icons.Rounded.SupportAgent
+    "consumer" -> Icons.Rounded.ShoppingBag
+    "cyber" -> Icons.Rounded.Shield
+    "rti" -> Icons.Rounded.FindInPage
+    "gst" -> Icons.Rounded.Payments
+    "post" -> Icons.Rounded.LocalPostOffice
+    "irctc" -> Icons.Rounded.Train
+    "scheme" -> Icons.Rounded.Explore
+    else -> null
 }
 
 @Composable

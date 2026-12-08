@@ -44,6 +44,23 @@ sealed interface SearchUiState {
     ) : SearchUiState
 }
 
+sealed interface GovtSearchUiState {
+    data object Idle : GovtSearchUiState
+    data class Searching(
+        val query: String,
+        val instantLocalMatches: List<WebsiteEntry> = emptyList()
+    ) : GovtSearchUiState
+
+    data class Results(
+        val query: String,
+        val understoodIntent: String,
+        val matches: List<WebsiteEntry>,
+        val usedAiMatcher: Boolean
+    ) : GovtSearchUiState
+
+    data class Empty(val query: String) : GovtSearchUiState
+}
+
 enum class AppTab(val route: String) {
     DISCOVER("discover"),
     ENTERTAINMENT("entertainment"),
@@ -55,7 +72,10 @@ enum class AppTab(val route: String) {
 class WebNexusViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = WebNexusDatabase.getInstance(application)
-    private val repository = WebsiteDiscoveryRepository(database.dao())
+    private val repository = WebsiteDiscoveryRepository(
+        dao = database.dao(),
+        appContext = application
+    )
     private val appUpdateChecker = AppUpdateChecker()
 
     val currentAppVersion: String = BuildConfig.VERSION_NAME
@@ -74,6 +94,15 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
 
     private val _searchUiState = MutableStateFlow<SearchUiState>(SearchUiState.Idle)
     val searchUiState: StateFlow<SearchUiState> = _searchUiState.asStateFlow()
+
+    private val _govtSearchQuery = MutableStateFlow("")
+    val govtSearchQuery: StateFlow<String> = _govtSearchQuery.asStateFlow()
+
+    private val _govtSearchUiState = MutableStateFlow<GovtSearchUiState>(GovtSearchUiState.Idle)
+    val govtSearchUiState: StateFlow<GovtSearchUiState> = _govtSearchUiState.asStateFlow()
+
+    private val _pendingGovPortalRedirect = MutableStateFlow<WebsiteEntry?>(null)
+    val pendingGovPortalRedirect: StateFlow<WebsiteEntry?> = _pendingGovPortalRedirect.asStateFlow()
 
     private val _isShowingResultsScreen = MutableStateFlow(false)
     val isShowingResultsScreen: StateFlow<Boolean> = _isShowingResultsScreen.asStateFlow()
@@ -117,12 +146,14 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
                 site.name.lowercase().contains(q) ||
                 site.subcategory.lowercase().contains(q) ||
                 site.description.lowercase().contains(q) ||
+                site.departmentOrAgency.lowercase().contains(q) ||
                 site.keywords.any { it.lowercase().contains(q) }
             catOk && queryOk
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var activeSearchJob: Job? = null
+    private var activeGovtSearchJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -167,6 +198,63 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
 
     fun onSearchQueryChanged(newQuery: String) {
         _searchQuery.value = newQuery
+    }
+
+    fun onGovtSearchQueryChanged(newQuery: String) {
+        _govtSearchQuery.value = newQuery
+        if (newQuery.isBlank()) {
+            activeGovtSearchJob?.cancel()
+            _govtSearchUiState.value = GovtSearchUiState.Idle
+        }
+    }
+
+    fun submitGovtSearch(queryOverride: String? = null) {
+        val query = (queryOverride ?: _govtSearchQuery.value).trim()
+        if (query.isBlank()) {
+            clearGovtSearch()
+            return
+        }
+        _govtSearchQuery.value = query
+        activeGovtSearchJob?.cancel()
+        activeGovtSearchJob = viewModelScope.launch {
+            val approvedGovt = catalogWebsites.value.filter {
+                it.category == WebsiteCategory.GOVERNMENT_SERVICES && it.isEnabled
+            }
+            val instantLocal = repository.matchApprovedGovtLocally(query, approvedGovt)
+            _govtSearchUiState.value = GovtSearchUiState.Searching(
+                query = query,
+                instantLocalMatches = instantLocal
+            )
+
+            val outcome = repository.searchApprovedGovtDirectory(query)
+            _govtSearchUiState.value = if (outcome.matches.isEmpty()) {
+                GovtSearchUiState.Empty(query = query)
+            } else {
+                GovtSearchUiState.Results(
+                    query = query,
+                    understoodIntent = outcome.understoodIntent,
+                    matches = outcome.matches,
+                    usedAiMatcher = outcome.usedAiMatcher
+                )
+            }
+        }
+    }
+
+    fun clearGovtSearch() {
+        activeGovtSearchJob?.cancel()
+        _govtSearchQuery.value = ""
+        _govtSearchUiState.value = GovtSearchUiState.Idle
+    }
+
+    fun matchApprovedGovtInline(query: String, approvedGovt: List<WebsiteEntry>): List<WebsiteEntry> =
+        repository.matchApprovedGovtLocally(query, approvedGovt)
+
+    fun requestGovPortalRedirect(website: WebsiteEntry) {
+        _pendingGovPortalRedirect.value = website
+    }
+
+    fun dismissGovRedirectDialog() {
+        _pendingGovPortalRedirect.value = null
     }
 
     fun onSortOptionSelected(option: SortOption) {
@@ -255,7 +343,7 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             _checkingLinkIds.value = _checkingLinkIds.value + website.id
             try {
-                val result = repository.verifySingleLink(website.officialUrl)
+                val result = repository.verifySingleLink(website)
                 _linkCheckResults.value = _linkCheckResults.value + (website.id to result)
             } finally {
                 _checkingLinkIds.value = _checkingLinkIds.value - website.id

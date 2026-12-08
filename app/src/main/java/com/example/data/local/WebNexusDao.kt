@@ -20,6 +20,9 @@ interface WebNexusDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWebsites(websites: List<WebsiteEntity>)
 
+    @Query("UPDATE websites SET isEnabled = :enabled, lastVerifiedDate = :checkedDate WHERE id = :id")
+    suspend fun updateWebsiteStatus(id: String, enabled: Boolean, checkedDate: String)
+
     @Query("DELETE FROM websites")
     suspend fun clearAllWebsites()
 }

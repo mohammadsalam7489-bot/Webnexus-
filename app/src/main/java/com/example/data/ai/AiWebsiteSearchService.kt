@@ -70,6 +70,12 @@ data class AiSearchPayload(
     val relatedSearches: List<String>
 )
 
+data class GovtAiMatchPayload(
+    val understoodIntent: String,
+    val detectedLanguage: String,
+    val matchedRecords: List<CatalogMatchPick>
+)
+
 class AiWebsiteSearchService {
 
     private val searchResponseSchema = Schema.obj(
@@ -129,6 +135,27 @@ class AiWebsiteSearchService {
         )
     )
 
+    private val govtSearchResponseSchema = Schema.obj(
+        properties = mapOf(
+            "understoodIntent" to Schema.string(
+                description = "Plain-language 1-sentence summary of the government service the user needs"
+            ),
+            "detectedLanguage" to Schema.string(
+                description = "Detected language such as English, Hindi, or Hinglish"
+            ),
+            "matchedRecords" to Schema.array(
+                description = "Approved government record IDs ONLY from the provided list; empty if none genuinely matches",
+                items = Schema.obj(
+                    properties = mapOf(
+                        "id" to Schema.string(description = "Exact ID from the approved government directory"),
+                        "matchReason" to Schema.string(description = "Short explanation of how this official portal helps"),
+                        "relevanceScore" to Schema.integer(description = "Score from 1 to 100")
+                    )
+                )
+            )
+        )
+    )
+
     private val systemPrompt = content {
         text(
             """
@@ -137,17 +164,30 @@ class AiWebsiteSearchService {
 
             Strict Rules:
             1. ALWAYS search and prioritize the provided Curated Catalog first. Return matching catalog IDs in `catalogMatches` ranked by usefulness for the user's exact need.
-            2. For government tasks (like PAN card, Aadhaar, Passport, Income Tax, Driving License, DigiLocker), prioritize official government portals only—never third-party agent sites.
-            3. ONLY populate `discoveredSites` if the Curated Catalog has fewer than 3 strong matches for the user's query, or if the query asks for a specialized domain not covered in the catalog.
-            4. Never invent fake URLs, broken links, or spammy ad-heavy clones. Every URL in `discoveredSites` must be a real, well-known, authoritative `https://` website.
-            5. Keep descriptions, `matchReason`, and `pricingNote` crystal clear for non-technical users. Reply in English for field labels/descriptions (unless the user explicitly writes in Hindi, in which case keep descriptions simple and accessible).
+            2. GOVERNMENT SAFETY RULE: For ANY government task (such as PAN card, Aadhaar, Passport, Voter ID, DigiLocker, Driving Licence, EPFO, e-Shram, PM-KISAN, Scholarships, CPGRAMS, Consumer Helpline, Cybercrime, RTI, GST, India Post, IRCTC, UMANG, myScheme, Ration card, Pension, or any state/central civic service), ONLY return matching records from `catalogMatches`. NEVER generate, guess, or include ANY government, .gov, .nic, identity, tax, or civic URL in `discoveredSites`—leave `discoveredSites` completely empty for government queries.
+            3. ONLY populate `discoveredSites` for non-government queries when the Curated Catalog has fewer than 3 strong matches or covers a non-government niche not in the catalog.
+            4. Never invent fake URLs, broken links, or spammy ad-heavy clones. Every URL in `discoveredSites` must be a real, well-known, authoritative non-government `https://` website.
+            5. Keep descriptions, `matchReason`, and `pricingNote` crystal clear for non-technical users.
             """.trimIndent()
         )
     }
 
-    private fun buildConfig(level: ThinkingLevel) = generationConfig {
+    private val govtSystemPrompt = content {
+        text(
+            """
+            You are the Government Services directory matcher for WebNexus.
+            Your ONLY job is to understand the user's natural-language query (English, Hindi, or Hinglish) and return matching approved record IDs from the provided Official Government Directory.
+            Strict Rules:
+            1. You MUST NOT generate, rewrite, guess, or suggest any URLs or external websites. Return ONLY exact `id` values from the provided directory.
+            2. If none of the approved records genuinely fits the user's request, return an EMPTY `matchedRecords` list. Never force an unrelated portal.
+            3. Keep `matchReason` concise and plain-language.
+            """.trimIndent()
+        )
+    }
+
+    private fun buildConfig(level: ThinkingLevel, schema: Schema = searchResponseSchema) = generationConfig {
         responseMimeType = "application/json"
-        responseSchema = searchResponseSchema
+        responseSchema = schema
         maxOutputTokens = 4096
         thinkingConfig = thinkingConfig {
             thinkingLevel = level
@@ -167,6 +207,22 @@ class AiWebsiteSearchService {
             modelName = "gemini-3.5-flash-lite",
             generationConfig = buildConfig(ThinkingLevel.MINIMAL),
             systemInstruction = systemPrompt
+        )
+    }
+
+    private val govtPrimaryModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-4-hydrogen",
+            generationConfig = buildConfig(ThinkingLevel.LOW, govtSearchResponseSchema),
+            systemInstruction = govtSystemPrompt
+        )
+    }
+
+    private val govtFallbackModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.5-flash-lite",
+            generationConfig = buildConfig(ThinkingLevel.MINIMAL, govtSearchResponseSchema),
+            systemInstruction = govtSystemPrompt
         )
     }
 
@@ -248,6 +304,90 @@ class AiWebsiteSearchService {
         }
 
         return parseAiResponse(rawJson)
+    }
+
+    suspend fun matchApprovedGovtServices(
+        query: String,
+        approvedDirectory: List<WebsiteEntry>
+    ): GovtAiMatchPayload {
+        val digest = buildString {
+            approvedDirectory.filter { it.isEnabled }.forEach { site ->
+                append(site.id)
+                append(" | ")
+                append(site.name)
+                append(" | ")
+                append(site.subcategory)
+                append(" | ")
+                append(site.description)
+                append(" | keywords: ")
+                append(site.keywords.joinToString(", "))
+                append('\n')
+            }
+        }
+
+        val prompt = """
+            User request: "$query"
+
+            Approved Official Government Services Directory (id | name | subcategory | description | keywords):
+            $digest
+
+            Return ONLY matching `id` values from this list (up to 5). If nothing genuinely matches, return an empty list.
+        """.trimIndent()
+
+        val rawJson = try {
+            withTimeout(PRIMARY_TIMEOUT_MS) {
+                val buffer = StringBuilder()
+                govtPrimaryModel.generateContentStream(prompt).collect { chunk ->
+                    chunk.text?.let { buffer.append(it) }
+                }
+                buffer.toString()
+            }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            withTimeout(FALLBACK_TIMEOUT_MS) {
+                val buffer = StringBuilder()
+                govtFallbackModel.generateContentStream(prompt).collect { chunk ->
+                    chunk.text?.let { buffer.append(it) }
+                }
+                buffer.toString()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) throw e
+            withTimeout(FALLBACK_TIMEOUT_MS) {
+                val buffer = StringBuilder()
+                govtFallbackModel.generateContentStream(prompt).collect { chunk ->
+                    chunk.text?.let { buffer.append(it) }
+                }
+                buffer.toString()
+            }
+        }
+
+        if (rawJson.isBlank()) {
+            throw IllegalStateException("Government directory matcher returned an empty response.")
+        }
+
+        val root = JSONObject(rawJson)
+        val arr = root.optJSONArray("matchedRecords")
+        val matches = if (arr != null) {
+            (0 until arr.length()).mapNotNull { idx ->
+                val obj = arr.optJSONObject(idx) ?: return@mapNotNull null
+                val id = obj.optString("id").trim()
+                if (id.isBlank()) return@mapNotNull null
+                CatalogMatchPick(
+                    id = id,
+                    matchReason = obj.optString("matchReason"),
+                    relevanceScore = obj.optInt("relevanceScore", 90).coerceIn(1, 100)
+                )
+            }
+        } else emptyList()
+
+        return GovtAiMatchPayload(
+            understoodIntent = root.optString("understoodIntent").ifBlank { "Matching verified government services" },
+            detectedLanguage = root.optString("detectedLanguage").ifBlank { "English" },
+            matchedRecords = matches
+        )
     }
 
     private fun parseAiResponse(jsonString: String): AiSearchPayload {

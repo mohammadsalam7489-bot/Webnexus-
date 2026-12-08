@@ -35,4 +35,7 @@
     <string name="up_to_date_subtitle">You are running the latest version (v%1$s).</string>
     <string name="download_update_apk_button">Download &amp; Update APK</string>
     <string name="check_updates_cd">Check for app updates</string>
+    <string name="open_official_website">Open Official Website</string>
+    <string name="govt_independent_note">WebNexus is an independent directory, not a government website.</string>
+    <string name="govt_no_match">No verified government service link was found for your search.</string>
 </resources>

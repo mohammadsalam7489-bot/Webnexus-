@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.TrustStatus
+import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBorder
@@ -89,7 +90,8 @@ fun WebsiteResultCard(
                 WebsiteMonogramBadge(
                     name = website.name,
                     accentHex = website.accentHex,
-                    trustStatus = website.trustStatus
+                    trustStatus = website.trustStatus,
+                    iconKey = website.iconKey
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -107,6 +109,15 @@ fun WebsiteResultCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (website.departmentOrAgency.isNotBlank()) {
+                        Text(
+                            text = website.departmentOrAgency,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -193,8 +204,49 @@ fun WebsiteResultCard(
                 )
             }
 
-            // Unverified advisory banner
-            if (website.trustStatus == TrustStatus.UNVERIFIED) {
+            // Destination URL preview for Govt services before navigation
+            if (website.category == WebsiteCategory.GOVERNMENT_SERVICES) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MidnightSurfaceHigh,
+                    border = BorderStroke(0.75.dp, Color(0x40FFC857)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Official destination: ${website.officialUrl}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFFFD57E),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
+            // Disabled / Unverified advisory banner
+            if (!website.isEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(UnverifiedAmberBg)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = UnverifiedAmber,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Link temporarily disabled because destination verification failed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = UnverifiedAmber
+                    )
+                }
+            } else if (website.trustStatus == TrustStatus.UNVERIFIED) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -246,34 +298,52 @@ fun WebsiteResultCard(
                     )
                 }
 
+                val isGov = website.category == WebsiteCategory.GOVERNMENT_SERVICES
                 Button(
                     onClick = { onOpenWebsite(website) },
+                    enabled = website.isEnabled,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.Transparent,
-                        contentColor = TextOnAccent
+                        contentColor = TextOnAccent,
+                        disabledContainerColor = MidnightSurfaceHigh,
+                        disabledContentColor = TextMuted
                     ),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(
-                            Brush.linearGradient(listOf(ElectricCyan, SoftViolet))
+                            if (website.isEnabled) {
+                                Brush.linearGradient(listOf(ElectricCyan, SoftViolet))
+                            } else {
+                                Brush.linearGradient(listOf(MidnightSurfaceHigh, MidnightSurfaceHigh))
+                            }
                         )
                         .testTag("open_website_button_${website.id}")
                 ) {
                     Text(
-                        text = stringResource(R.string.open_website),
+                        text = if (!website.isEnabled) {
+                            "Link Disabled"
+                        } else if (isGov) {
+                            stringResource(R.string.open_official_website)
+                        } else {
+                            stringResource(R.string.open_website)
+                        },
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = TextOnAccent
+                        color = if (website.isEnabled) TextOnAccent else TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = null,
-                        tint = TextOnAccent,
-                        modifier = Modifier.size(17.dp)
-                    )
+                    if (website.isEnabled) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            tint = TextOnAccent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
                 }
             }
         }
