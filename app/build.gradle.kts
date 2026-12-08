@@ -25,7 +25,7 @@ android {
     versionName = ciTagVersion ?: if (ciBuildNumber > 0) "1.0.$ciBuildNumber" else "1.0.0"
 
     buildConfigField("String", "GITHUB_OWNER", "\"mohammadsalam7489-bot\"")
-    buildConfigField("String", "GITHUB_REPO", "\"WebNexus\"")
+    buildConfigField("String", "GITHUB_REPO", "\"Webnexus-\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
