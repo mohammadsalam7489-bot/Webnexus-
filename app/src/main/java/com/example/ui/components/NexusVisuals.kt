@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -30,26 +31,33 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Agriculture
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Engineering
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.FlightTakeoff
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocalPostOffice
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShoppingBag
@@ -71,14 +79,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.annotation.DrawableRes
+import com.example.R
 import com.example.model.PricingTier
 import com.example.model.TrustStatus
 import com.example.model.WebsiteCategory
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.MidnightBorder
@@ -96,43 +112,197 @@ import com.example.ui.theme.UnverifiedAmberBg
 import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.VerifiedGreenBg
 
+private data class WindRibbonSpec(
+    val baseYRatio: Float,
+    val waveAmpRatio: Float,
+    val phaseOffset: Float,
+    val speedMultiplier: Float,
+    val strokeDp: Float,
+    val color: Color
+)
+
+private val WindRibbons = listOf(
+    WindRibbonSpec(0.14f, 0.032f, 0.0f, 1.0f, 1.4f, ElectricCyan),
+    WindRibbonSpec(0.28f, 0.042f, 0.35f, 1.3f, 1.1f, SoftViolet),
+    WindRibbonSpec(0.49f, 0.036f, 0.68f, 0.9f, 1.6f, ElectricCyan),
+    WindRibbonSpec(0.69f, 0.045f, 0.22f, 1.2f, 1.2f, SoftViolet),
+    WindRibbonSpec(0.86f, 0.030f, 0.55f, 1.1f, 1.3f, ElectricCyan)
+)
+
 @Composable
 fun MidnightAtmosphereBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val infiniteTransition = rememberInfiniteTransition(label = "ambient_breeze")
+    val windPhase = infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "wind_phase"
+    )
+    val glowPulse = infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6_500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "glow_pulse"
+    )
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MidnightBg)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            // Subtle top-right electric cyan radial glow
+            val w = size.width
+            val h = size.height
+            val phase = windPhase.value
+            val pulse = glowPulse.value
+            val twoPi = (2.0 * PI).toFloat()
+
+            // 1. Breathing luminous theme aurora glows
+            val cyanCenter = Offset(
+                x = w * (0.82f + 0.05f * sin(phase * twoPi)),
+                y = h * (0.09f + 0.03f * cos(phase * twoPi))
+            )
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        ElectricCyan.copy(alpha = 0.14f),
+                        ElectricCyan.copy(alpha = 0.14f + 0.07f * pulse),
                         Color.Transparent
                     ),
-                    center = Offset(size.width * 0.85f, size.height * 0.08f),
-                    radius = size.width * 0.72f
+                    center = cyanCenter,
+                    radius = w * (0.74f + 0.06f * pulse)
                 ),
-                radius = size.width * 0.72f,
-                center = Offset(size.width * 0.85f, size.height * 0.08f)
+                radius = w * (0.74f + 0.06f * pulse),
+                center = cyanCenter
             )
-            // Subtle mid-left soft violet radial glow
+
+            val violetCenter = Offset(
+                x = w * (0.14f + 0.05f * cos(phase * twoPi)),
+                y = h * (0.38f + 0.04f * sin(phase * twoPi))
+            )
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        SoftViolet.copy(alpha = 0.13f),
+                        SoftViolet.copy(alpha = 0.13f + 0.07f * (1f - pulse)),
                         Color.Transparent
                     ),
-                    center = Offset(size.width * 0.12f, size.height * 0.36f),
-                    radius = size.width * 0.65f
+                    center = violetCenter,
+                    radius = w * (0.68f + 0.05f * (1f - pulse))
                 ),
-                radius = size.width * 0.65f,
-                center = Offset(size.width * 0.12f, size.height * 0.36f)
+                radius = w * (0.68f + 0.05f * (1f - pulse)),
+                center = violetCenter
             )
+
+            val lowerGlowCenter = Offset(
+                x = w * (0.76f - 0.04f * sin(phase * twoPi)),
+                y = h * (0.82f + 0.03f * cos(phase * twoPi))
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        ElectricCyan.copy(alpha = 0.09f + 0.05f * pulse),
+                        SoftViolet.copy(alpha = 0.06f + 0.04f * pulse),
+                        Color.Transparent
+                    ),
+                    center = lowerGlowCenter,
+                    radius = w * 0.62f
+                ),
+                radius = w * 0.62f,
+                center = lowerGlowCenter
+            )
+
+            // 2. Gentle flowing air / breeze ribbons drifting smoothly left-to-right
+            val ribbonPath = Path()
+            WindRibbons.forEachIndexed { idx, spec ->
+                val baseY = h * spec.baseYRatio
+                val amp = h * spec.waveAmpRatio
+                val angleShift = (phase * spec.speedMultiplier + spec.phaseOffset) * twoPi
+                val y0 = baseY + amp * sin(angleShift)
+                val y1 = baseY - amp * cos(angleShift + 1.1f)
+                val y2 = baseY + amp * sin(angleShift + 2.3f)
+                val y3 = baseY - amp * cos(angleShift + 3.4f)
+
+                ribbonPath.reset()
+                ribbonPath.moveTo(-w * 0.08f, y0)
+                ribbonPath.cubicTo(
+                    w * 0.28f, y1,
+                    w * 0.66f, y2,
+                    w * 1.08f, y3
+                )
+
+                val sweepX = (((phase * spec.speedMultiplier + spec.phaseOffset) % 1f) * 1.5f - 0.25f) * w
+                val ribbonBrush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        spec.color.copy(alpha = 0.07f),
+                        spec.color.copy(alpha = 0.22f + 0.06f * pulse),
+                        spec.color.copy(alpha = 0.07f),
+                        Color.Transparent
+                    ),
+                    startX = (sweepX - w * 0.45f),
+                    endX = (sweepX + w * 0.45f)
+                )
+
+                drawPath(
+                    path = ribbonPath,
+                    brush = ribbonBrush,
+                    style = Stroke(width = spec.strokeDp.dp.toPx(), cap = StrokeCap.Round)
+                )
+
+                // Soft glowing air aura underneath ribbon
+                drawPath(
+                    path = ribbonPath,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            spec.color.copy(alpha = 0.045f + 0.02f * pulse),
+                            Color.Transparent
+                        ),
+                        startX = (sweepX - w * 0.45f),
+                        endX = (sweepX + w * 0.45f)
+                    ),
+                    style = Stroke(width = (spec.strokeDp * 6.5f).dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+
+            // 3. Soft luminous breeze motes floating along the air currents
+            for (i in 0 until 14) {
+                val speed = 0.7f + (i % 4) * 0.22f
+                val seedX = (i * 0.137f) % 1f
+                val normX = (seedX + phase * speed) % 1f
+                val edgeFade = sin(normX * PI).toFloat().coerceIn(0f, 1f)
+                val baseY = h * (0.08f + ((i * 0.173f) % 0.84f))
+                val driftY = h * 0.024f * sin(phase * twoPi + i * 0.9f)
+                val motePos = Offset(normX * w, baseY + driftY)
+                val moteColor = if (i % 2 == 0) ElectricCyan else SoftViolet
+                val moteRadius = (1.6f + (i % 3) * 0.9f).dp.toPx()
+
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            moteColor.copy(alpha = 0.45f * edgeFade),
+                            Color.Transparent
+                        ),
+                        center = motePos,
+                        radius = moteRadius * 4.2f
+                    ),
+                    radius = moteRadius * 4.2f,
+                    center = motePos
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.36f * edgeFade),
+                    radius = moteRadius * 0.65f,
+                    center = motePos
+                )
+            }
         }
         content()
     }
@@ -163,56 +333,89 @@ fun WebsiteMonogramBadge(
     accentHex: Long,
     trustStatus: TrustStatus,
     modifier: Modifier = Modifier,
-    size: Dp = 46.dp,
-    iconKey: String = ""
+    size: Dp = 44.dp,
+    iconKey: String = "",
+    category: WebsiteCategory = WebsiteCategory.OTHER_SERVICES,
+    subcategory: String = ""
 ) {
     val accentColor = Color(accentHex)
-    val serviceIcon = serviceIconForKey(iconKey)
-    val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "W"
+    val resolvedIcon = serviceIconForKey(iconKey)
+        ?: subcategoryIconFor(subcategory)
+        ?: categoryIcon(category)
+
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(13.dp))
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        accentColor.copy(alpha = 0.28f),
-                        MidnightSurfaceHigh
+                        accentColor.copy(alpha = 0.26f),
+                        MidnightSurfaceHigh.copy(alpha = 0.92f)
                     )
                 )
             )
             .border(
                 width = 1.dp,
-                color = accentColor.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(14.dp)
+                color = accentColor.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(13.dp)
             ),
         contentAlignment = Alignment.Center
     ) {
-        if (serviceIcon != null) {
-            Icon(
-                imageVector = serviceIcon,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(size * 0.52f)
-            )
-        } else {
-            Text(
-                text = initial,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary
-            )
-        }
+        Icon(
+            imageVector = resolvedIcon,
+            contentDescription = name,
+            tint = accentColor,
+            modifier = Modifier.size(size * 0.54f)
+        )
         if (trustStatus == TrustStatus.OFFICIAL || trustStatus == TrustStatus.VERIFIED) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(3.dp)
-                    .size(10.dp)
+                    .size(9.dp)
                     .clip(CircleShape)
                     .background(if (trustStatus == TrustStatus.OFFICIAL) OfficialGold else VerifiedGreen)
             )
         }
     }
+}
+
+fun subcategoryIconFor(subcategory: String): ImageVector? {
+    val s = subcategory.trim().lowercase()
+    return when {
+        s.contains("music") || s.contains("audio") -> Icons.Rounded.MusicNote
+        s.contains("radio") -> Icons.Rounded.Radio
+        s.contains("movie") || s.contains("stream") || s.contains("cinema") -> Icons.Rounded.Movie
+        s.contains("manga") || s.contains("comic") || s.contains("anime") -> Icons.Rounded.AutoStories
+        s.contains("chess") || s.contains("board") || s.contains("puzzle") -> Icons.Rounded.Extension
+        s.contains("game") || s.contains("esport") || s.contains("arcade") -> Icons.Rounded.SportsEsports
+        s.contains("code") || s.contains("dev") || s.contains("program") -> Icons.Rounded.Code
+        s.contains("physics") || s.contains("science") || s.contains("lab") -> Icons.Rounded.Science
+        s.contains("math") || s.contains("calc") -> Icons.Rounded.Calculate
+        s.contains("book") || s.contains("ncert") || s.contains("school") -> Icons.Rounded.MenuBook
+        s.contains("mooc") || s.contains("college") || s.contains("learn") -> Icons.Rounded.School
+        s.contains("pdf") || s.contains("doc") -> Icons.Rounded.Description
+        s.contains("design") || s.contains("photo") || s.contains("image") -> Icons.Rounded.Palette
+        s.contains("video") -> Icons.Rounded.Videocam
+        else -> null
+    }
+}
+
+@DrawableRes
+fun categoryBannerDrawable(category: WebsiteCategory): Int = when (category) {
+    WebsiteCategory.ENTERTAINMENT -> R.drawable.img_banner_entertainment_1796743948933
+    WebsiteCategory.GAMING -> R.drawable.img_banner_gaming_1796743949639
+    WebsiteCategory.EDUCATION -> R.drawable.img_banner_education_1796743951517
+    WebsiteCategory.GOVERNMENT_SERVICES -> R.drawable.img_banner_govt_1796743950319
+    WebsiteCategory.AI_TOOLS,
+    WebsiteCategory.IMAGE_DESIGN,
+    WebsiteCategory.AUDIO_MUSIC,
+    WebsiteCategory.VIDEO_EDITING,
+    WebsiteCategory.DOCUMENTS_PDF,
+    WebsiteCategory.WEB_APP_DEV,
+    WebsiteCategory.PRODUCTIVITY,
+    WebsiteCategory.OTHER_SERVICES -> R.drawable.img_banner_tools_1796743950381
 }
 
 fun serviceIconForKey(iconKey: String): ImageVector? = when (iconKey.trim().lowercase()) {

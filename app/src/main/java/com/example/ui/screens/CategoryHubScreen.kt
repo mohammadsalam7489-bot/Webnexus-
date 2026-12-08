@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,11 +45,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +61,7 @@ import com.example.model.WebsiteEntry
 import com.example.ui.components.GlassCard
 import com.example.ui.components.WebsiteResultCard
 import com.example.ui.components.categoryAccentColor
+import com.example.ui.components.categoryBannerDrawable
 import com.example.ui.components.categoryIcon
 import com.example.ui.theme.MidnightBorder
 import com.example.ui.theme.MidnightSurfaceElevated
@@ -79,7 +84,7 @@ private fun hubMetadataFor(category: WebsiteCategory): HubMetadata = when (categ
     WebsiteCategory.ENTERTAINMENT -> HubMetadata(
         title = "Entertainment Hub",
         badgeText = "Movies • Music • Radio • Comics",
-        subtitle = "Stream movies legally, find where any web series is available, tune into live world radio, or read comics.",
+        subtitle = "Verified platforms to stream movies, music, radio, and comics.",
         safetyNote = null,
         quickPrompts = listOf(
             "Find where a movie is streaming",
@@ -91,8 +96,8 @@ private fun hubMetadataFor(category: WebsiteCategory): HubMetadata = when (categ
     WebsiteCategory.GOVERNMENT_SERVICES -> HubMetadata(
         title = "Government Portals",
         badgeText = "Official .gov.in & Authorized Only",
-        subtitle = "Direct official portals for PAN, Aadhaar, Passport, Voter ID, PF Balance, Income Tax, Driving License, and Rail.",
-        safetyNote = "Always verify the .gov.in or authorized portal URL before entering Aadhaar, PAN, or payment details.",
+        subtitle = "Official portals for Aadhaar, PAN, Passport, and civic services.",
+        safetyNote = "Verify the official .gov.in domain before entering personal details.",
         quickPrompts = listOf(
             "Apply or update PAN card",
             "Download e-Aadhaar PDF",
@@ -103,7 +108,7 @@ private fun hubMetadataFor(category: WebsiteCategory): HubMetadata = when (categ
     WebsiteCategory.GAMING -> HubMetadata(
         title = "Gaming Hub",
         badgeText = "Browser • Chess • Indie • PC",
-        subtitle = "Play instant zero-download browser games, challenge friends at chess or board games, or discover free weekly PC titles.",
+        subtitle = "Play instant browser games, chess, and multiplayer board games.",
         safetyNote = null,
         quickPrompts = listOf(
             "Play free browser games no download",
@@ -115,7 +120,7 @@ private fun hubMetadataFor(category: WebsiteCategory): HubMetadata = when (categ
     WebsiteCategory.EDUCATION -> HubMetadata(
         title = "Education & Learning",
         badgeText = "NCERT • STEM • Coding • MOOCs",
-        subtitle = "Access free NCERT school lessons, interactive science labs, coding certifications, MIT lectures, and math solvers.",
+        subtitle = "Free NCERT books, coding platforms, science labs, and math tools.",
         safetyNote = null,
         quickPrompts = listOf(
             "Learn Python coding for free",
@@ -185,20 +190,31 @@ fun CategoryHubScreen(
                     borderColor = accent.copy(alpha = 0.42f),
                     cornerRadius = 24.dp
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        accent.copy(alpha = 0.16f),
-                                        Color.Transparent
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Image(
+                            painter = painterResource(id = categoryBannerDrawable(category)),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .alpha(0.32f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color(0x99050914),
+                                            Color(0xEE080E1E)
+                                        )
                                     )
                                 )
-                            )
-                            .padding(18.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        )
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)

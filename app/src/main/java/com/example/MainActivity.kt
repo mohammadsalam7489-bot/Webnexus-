@@ -52,6 +52,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,6 +60,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -77,6 +79,7 @@ import com.example.ui.WebNexusViewModel
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.GovPortalRedirectDialog
 import com.example.ui.components.MidnightAtmosphereBackground
+import com.example.ui.components.WebNexusSplashOverlay
 import com.example.ui.components.WebsiteDetailSheet
 import com.example.ui.screens.CategoryHubScreen
 import com.example.ui.screens.DirectoryScreen
@@ -182,6 +185,8 @@ fun WebNexusAppRoot(
     val pendingGovPortalRedirect by viewModel.pendingGovPortalRedirect.collectAsStateWithLifecycle()
 
     var activeTab by rememberSaveable { mutableStateOf(AppTab.DISCOVER) }
+    var splashFinished by rememberSaveable { mutableStateOf(false) }
+    var revealProgress by remember { mutableFloatStateOf(if (splashFinished) 1f else 0f) }
 
     val voiceUnavailableMsg = stringResource(R.string.voice_unavailable)
     val browserUnavailableMsg = stringResource(R.string.browser_unavailable)
@@ -260,8 +265,18 @@ fun WebNexusAppRoot(
 
     val showNavigationChrome = !isShowingResults && !isShowingDirectory
 
-    MidnightAtmosphereBackground {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val contentScale = if (splashFinished) 1f else 0.94f + 0.06f * revealProgress
+    val contentAlpha = if (splashFinished) 1f else revealProgress.coerceIn(0f, 1f)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        MidnightAtmosphereBackground(
+            modifier = Modifier.graphicsLayer {
+                scaleX = contentScale
+                scaleY = contentScale
+                alpha = contentAlpha
+            }
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isWideScreen = maxWidth >= 640.dp
 
             Scaffold(
@@ -506,6 +521,17 @@ fun WebNexusAppRoot(
             onRetryCheck = { viewModel.checkForUpdates(manual = true) },
             onDismiss = viewModel::dismissUpdateDialog
         )
+    }
+
+        if (!splashFinished) {
+            WebNexusSplashOverlay(
+                onRevealProgressChanged = { progress -> revealProgress = progress },
+                onFinished = {
+                    revealProgress = 1f
+                    splashFinished = true
+                }
+            )
+        }
     }
 }
 

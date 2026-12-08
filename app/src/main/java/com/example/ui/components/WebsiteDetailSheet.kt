@@ -101,7 +101,9 @@ fun WebsiteDetailSheet(
                     accentHex = website.accentHex,
                     trustStatus = website.trustStatus,
                     size = 54.dp,
-                    iconKey = website.iconKey
+                    iconKey = website.iconKey,
+                    category = website.category,
+                    subcategory = website.subcategory
                 )
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {

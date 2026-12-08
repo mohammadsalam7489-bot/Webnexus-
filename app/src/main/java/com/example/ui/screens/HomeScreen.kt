@@ -177,68 +177,33 @@ fun HomeScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.ic_launcher_art),
-                                    contentDescription = stringResource(R.string.app_name),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .border(
-                                            1.dp,
-                                            ElectricCyan.copy(alpha = 0.45f),
-                                            RoundedCornerShape(14.dp)
-                                        )
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.app_name),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = TextPrimary
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.app_tagline),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = ElectricCyan
-                                    )
-                                }
-                            }
-
-                            val hasUpdate = appUpdateState is AppUpdateState.UpdateAvailable
-                            Surface(
-                                onClick = onCheckUpdatesClick,
-                                shape = RoundedCornerShape(50),
-                                color = ElectricCyanContainer,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (hasUpdate) SoftViolet.copy(alpha = 0.7f) else ElectricCyan.copy(alpha = 0.35f)
-                                ),
+                            Image(
+                                painter = painterResource(id = R.drawable.webnexus_icon_art_1796744469529),
+                                contentDescription = stringResource(R.string.app_name),
+                                contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("check_update_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.SystemUpdate,
-                                        contentDescription = stringResource(R.string.check_updates_cd),
-                                        tint = if (hasUpdate) SoftViolet else ElectricCyan,
-                                        modifier = Modifier.size(14.dp)
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(
+                                        1.dp,
+                                        ElectricCyan.copy(alpha = 0.45f),
+                                        RoundedCornerShape(14.dp)
                                     )
-                                    Text(
-                                        text = if (hasUpdate) "Update" else "v$currentAppVersion",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (hasUpdate) SoftViolet else ElectricCyan
-                                    )
-                                }
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.app_name),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = stringResource(R.string.app_tagline),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ElectricCyan
+                                )
                             }
                         }
 

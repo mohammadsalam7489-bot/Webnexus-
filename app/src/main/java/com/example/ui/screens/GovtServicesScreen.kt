@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,12 +54,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -70,6 +74,7 @@ import com.example.model.WebsiteEntry
 import com.example.ui.GovtSearchUiState
 import com.example.ui.components.GlassCard
 import com.example.ui.components.WebsiteResultCard
+import com.example.ui.components.categoryBannerDrawable
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBorder
 import com.example.ui.theme.MidnightBorderBright
@@ -150,29 +155,41 @@ fun GovtServicesScreen(
                     borderColor = OfficialGold.copy(alpha = 0.45f),
                     cornerRadius = 24.dp
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        OfficialGold.copy(alpha = 0.14f),
-                                        ElectricCyan.copy(alpha = 0.06f),
-                                        Color.Transparent
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Image(
+                            painter = painterResource(
+                                id = categoryBannerDrawable(WebsiteCategory.GOVERNMENT_SERVICES)
+                            ),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .alpha(0.30f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color(0x99050914),
+                                            Color(0xEE080E1E)
+                                        )
                                     )
                                 )
-                            )
-                            .padding(18.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        )
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(13.dp))
                                         .background(OfficialGoldBg),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -180,7 +197,7 @@ fun GovtServicesScreen(
                                         imageVector = Icons.Rounded.AccountBalance,
                                         contentDescription = null,
                                         tint = OfficialGold,
-                                        modifier = Modifier.size(24.dp)
+                                        modifier = Modifier.size(23.dp)
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
@@ -190,7 +207,7 @@ fun GovtServicesScreen(
                                         color = TextPrimary
                                     )
                                     Text(
-                                        text = "Approved Official Directory • Verified HTTPS Portals",
+                                        text = "Verified Official Portals",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = OfficialGold
                                     )
@@ -198,33 +215,41 @@ fun GovtServicesScreen(
                             }
 
                             Text(
-                                text = "Find official Indian government portals for Aadhaar, PAN, Passport, Voter ID, DigiLocker, Parivahan, EPFO, Scholarships, and more.",
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = "Quick access to Aadhaar, PAN, Passport, DigiLocker, Voter ID, Scholarships & more.",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
                             )
 
-                            // Required visible disclaimer
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(OfficialGoldBg)
-                                    .padding(horizontal = 12.dp, vertical = 9.dp)
-                                    .testTag("govt_independent_disclaimer"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.VerifiedUser,
-                                    contentDescription = null,
-                                    tint = OfficialGold,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "${stringResource(R.string.govt_independent_note)} Always confirm the official .gov.in or authorized URL before entering personal details.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = OfficialGold
-                                )
+                                listOf(
+                                    "Direct .gov.in Links",
+                                    "Smart Task Search",
+                                    "Domain Verification"
+                                ).forEach { feature ->
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(OfficialGoldBg)
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.VerifiedUser,
+                                            contentDescription = null,
+                                            tint = OfficialGold,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = feature,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = OfficialGold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -583,40 +608,26 @@ fun GovtServicesScreen(
                 }
             }
 
-            // Starter Coverage & Reference Gateways Footer
+            // Concise Gateways Note
             item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MidnightSurfaceElevated,
-                    border = BorderStroke(1.dp, MidnightBorder),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = null,
-                            tint = SoftViolet,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(18.dp)
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "National Starter Set (${govtSites.size} Approved Portals)",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = "For state, district, or specialized department services not listed here, browse National Portal of India (india.gov.in/services/) or UMANG (web.umang.gov.in/).",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = SoftViolet,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "More services via india.gov.in/services/ or web.umang.gov.in/",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted
+                    )
                 }
             }
 

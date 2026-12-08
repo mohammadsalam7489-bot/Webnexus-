@@ -8,6 +8,8 @@ import com.example.data.network.LinkVerifier
 import com.example.model.TrustStatus
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
+import com.example.security.AppCheckMode
+import com.example.security.resolveAppCheckMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -174,6 +176,54 @@ class WebNexusUnitTest {
 
         val gameMatch = findBestLocalMatch("play chess online free", sites)
         assertTrue(gameMatch.any { it.id == "lichess_org" || it.id == "chess_com" })
+    }
+
+    @Test
+    fun `resolveAppCheckMode picks reCAPTCHA for real-device GitHub APKs without injected debug token`() {
+        val configFile = listOf(
+            File("src/main/res/values/firebase_applet_config.xml"),
+            File("app/src/main/res/values/firebase_applet_config.xml")
+        ).firstOrNull { it.exists() }
+        assertTrue("firebase_applet_config.xml must exist", configFile != null)
+        assertTrue(
+            "recaptcha_site_key must be present in firebase_applet_config.xml",
+            configFile!!.readText().contains("recaptcha_site_key")
+        )
+
+        val siteKey = "6LcrK0IuAAAAACOODM3mQN0cbWcVB_UlIJ1PIJ2a"
+
+        assertEquals(
+            AppCheckMode.RECAPTCHA_PROVIDER,
+            resolveAppCheckMode(
+                isDebugBuild = true,
+                intentDebugToken = null,
+                hasPreviouslyInjectedDebugToken = false,
+                storedDebugSecret = "stale-random-uuid",
+                recaptchaSiteKey = siteKey
+            )
+        )
+
+        assertEquals(
+            AppCheckMode.DEBUG_PROVIDER,
+            resolveAppCheckMode(
+                isDebugBuild = true,
+                intentDebugToken = "injected-emulator-token",
+                hasPreviouslyInjectedDebugToken = false,
+                storedDebugSecret = null,
+                recaptchaSiteKey = siteKey
+            )
+        )
+
+        assertEquals(
+            AppCheckMode.DEBUG_PROVIDER,
+            resolveAppCheckMode(
+                isDebugBuild = true,
+                intentDebugToken = null,
+                hasPreviouslyInjectedDebugToken = true,
+                storedDebugSecret = "injected-emulator-token",
+                recaptchaSiteKey = siteKey
+            )
+        )
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {
