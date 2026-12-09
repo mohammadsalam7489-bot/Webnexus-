@@ -22,11 +22,9 @@ data class PremiumMovieEntry(
     val genre: String,
     val languages: List<String>,
     val durationOrSeasons: String,
-    val rating: String,
     val qualityOptions: List<String>,
     @param:DrawableRes val posterResId: Int,
-    val synopsis: String,
-    val licensedLinkPlaceholder: String,
-    val officialTrailerSearchUrl: String,
+    val features: List<String>,
+    val directRedirectUrl: String,
     val isNewRelease: Boolean = true
 )

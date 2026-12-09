@@ -511,8 +511,7 @@ fun WebNexusAppRoot(
 
                                     AppTab.PREMIUM -> PremiumScreen(
                                         movies = viewModel.premiumMovies,
-                                        isWideScreen = isWideScreen,
-                                        onOpenTrailerUrl = { url ->
+                                        onOpenMovieUrl = { url ->
                                             if (!openExternalUrl(context, url)) {
                                                 scope.launch {
                                                     snackbarHostState.showSnackbar(browserUnavailableMsg)

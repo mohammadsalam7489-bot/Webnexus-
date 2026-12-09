@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,28 +33,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,8 +79,8 @@ import com.example.model.PremiumMediaCategory
 import com.example.model.PremiumMovieEntry
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBorder
-import com.example.ui.theme.MidnightSurface
 import com.example.ui.theme.MidnightSurfaceElevated
 import com.example.ui.theme.MidnightSurfaceHigh
 import com.example.ui.theme.OfficialGold
@@ -94,18 +92,15 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.VerifiedGreenBg
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PremiumScreen(
     movies: List<PremiumMovieEntry>,
-    isWideScreen: Boolean,
-    onOpenTrailerUrl: (String) -> Unit,
+    onOpenMovieUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedCategory by rememberSaveable { mutableStateOf(PremiumMediaCategory.ALL) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var selectedMovie by remember { mutableStateOf<PremiumMovieEntry?>(null) }
-    var redirectPreviewMovie by remember { mutableStateOf<Pair<PremiumMovieEntry, String>?>(null) }
     val searchFocusRequester = remember { FocusRequester() }
 
     val filteredMovies = remember(movies, selectedCategory, searchQuery) {
@@ -122,14 +117,10 @@ fun PremiumScreen(
                 item.title.lowercase().contains(q) ||
                     item.category.label.lowercase().contains(q) ||
                     item.genre.lowercase().contains(q) ||
-                    item.languages.any { it.lowercase().contains(q) }
+                    item.languages.any { it.lowercase().contains(q) } ||
+                    item.features.any { it.lowercase().contains(q) }
             }
         }
-    }
-
-    val columns = if (isWideScreen) 3 else 2
-    val movieRows = remember(filteredMovies, columns) {
-        filteredMovies.chunked(columns)
     }
 
     Box(
@@ -138,12 +129,12 @@ fun PremiumScreen(
     ) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 900.dp)
+                .widthIn(max = 860.dp)
                 .fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Luxury Premium Cinema Hero Card
+            // 1. Free Movies Hero Header
             item {
                 Box(
                     modifier = Modifier
@@ -153,11 +144,11 @@ fun PremiumScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_banner_premium_1796808477884),
-                        contentDescription = "Premium cinema banner",
+                        contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .matchParentSize()
-                            .alpha(0.38f)
+                            .alpha(0.32f)
                     )
                     Box(
                         modifier = Modifier
@@ -194,24 +185,19 @@ fun PremiumScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.WorkspacePremium,
-                                        contentDescription = "Premium",
+                                        contentDescription = "Free Movies Hub",
                                         tint = OfficialGold,
                                         modifier = Modifier.size(26.dp)
                                     )
                                 }
                                 Column {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = "WebNexus Premium",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            color = TextPrimary
-                                        )
-                                    }
                                     Text(
-                                        text = "New Releases • 100% Free",
+                                        text = "WebNexus Free Cinema",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = TextPrimary
+                                    )
+                                    Text(
+                                        text = "South Movies • 100% Free",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = VerifiedGreen
                                     )
@@ -235,15 +221,8 @@ fun PremiumScreen(
                             }
                         }
 
-                        Text(
-                            text = "Latest Hollywood, Bollywood, South & Series — every movie and series is free with instant preview & demo links.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-
-                        // Free Access Info Banner (No Payment or Unlock Required)
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = VerifiedGreenBg,
                             border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
@@ -251,35 +230,28 @@ fun PremiumScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
+                                    imageVector = Icons.Rounded.Verified,
                                     contentDescription = null,
                                     tint = VerifiedGreen,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "100% Free Access • No Payment Needed",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = VerifiedGreen
-                                    )
-                                    Text(
-                                        text = "All new release movies & series open directly",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary
-                                    )
-                                }
+                                Text(
+                                    text = "100% Free • Tap the movie image below to open direct safe link",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = VerifiedGreen
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // 2. Movie Search Bar with Search Icon
+            // 2. Movie Search Bar
             item {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -306,7 +278,7 @@ fun PremiumScreen(
                         Box(modifier = Modifier.weight(1f)) {
                             if (searchQuery.isEmpty()) {
                                 Text(
-                                    text = "Search new movies, South, Bollywood, series…",
+                                    text = "Search movies (e.g. Scene, South)…",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextMuted,
                                     maxLines = 1,
@@ -346,7 +318,7 @@ fun PremiumScreen(
                 }
             }
 
-            // 3. Category Chips (All, Hollywood, Bollywood, South, Series)
+            // 3. Category Chips
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(PremiumMediaCategory.entries) { cat ->
@@ -383,31 +355,7 @@ fun PremiumScreen(
                 }
             }
 
-            // 4. Section Title
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (selectedCategory == PremiumMediaCategory.ALL) {
-                            "New Releases (${filteredMovies.size})"
-                        } else {
-                            "New ${selectedCategory.label} Releases (${filteredMovies.size})"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = "4K • HD Demo",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = OfficialGold
-                    )
-                }
-            }
-
-            // 5. Empty State or Poster Grid
+            // 4. Featured Movie Image + Features below (Direct Redirect on Tap)
             if (filteredMovies.isEmpty()) {
                 item {
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -425,301 +373,67 @@ fun PremiumScreen(
                                 modifier = Modifier.size(36.dp)
                             )
                             Text(
-                                text = "No matching movies or series",
+                                text = "No movies in this filter yet",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
                             Text(
-                                text = "Try searching another title or switch back to All categories.",
+                                text = "Switch to All or South to view the featured free South movie.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
                             )
+                            TextButton(
+                                onClick = {
+                                    selectedCategory = PremiumMediaCategory.ALL
+                                    searchQuery = ""
+                                }
+                            ) {
+                                Text("Show Featured South Movie", color = OfficialGold)
+                            }
                         }
                     }
                 }
             } else {
-                items(movieRows) { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        rowItems.forEach { movie ->
-                            PremiumMoviePosterCard(
-                                movie = movie,
-                                onClick = { selectedMovie = movie },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        repeat(columns - rowItems.size) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
+                items(filteredMovies, key = { it.id }) { movie ->
+                    FeaturedSouthMovieCard(
+                        movie = movie,
+                        onImageOrCardClick = { onOpenMovieUrl(movie.directRedirectUrl) }
+                    )
                 }
             }
 
             item { Spacer(modifier = Modifier.height(16.dp)) }
         }
     }
-
-    // Movie Details & Demo Download / Redirect Bottom Sheet
-    selectedMovie?.let { movie ->
-        var selectedQuality by remember(movie.id) { mutableStateOf(movie.qualityOptions.first()) }
-        ModalBottomSheet(
-            onDismissRequest = { selectedMovie = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MidnightSurface,
-            contentColor = TextPrimary
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Image(
-                        painter = painterResource(id = movie.posterResId),
-                        contentDescription = movie.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .width(96.dp)
-                            .aspectRatio(3f / 4f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(1.dp, OfficialGold.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = OfficialGoldBg
-                        ) {
-                            Text(
-                                text = "${movie.category.label.uppercase()} • ${movie.releaseYear}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = OfficialGold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                        Text(
-                            text = movie.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = "${movie.genre} • ${movie.durationOrSeasons}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                        Text(
-                            text = "Audio: ${movie.languages.joinToString(", ")}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = ElectricCyan
-                        )
-                    }
-                }
-
-                Text(
-                    text = movie.synopsis,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Select Quality (Demo)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TextPrimary
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        movie.qualityOptions.forEach { q ->
-                            val picked = selectedQuality == q
-                            FilterChip(
-                                selected = picked,
-                                onClick = { selectedQuality = q },
-                                label = { Text(q) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = OfficialGoldBg,
-                                    selectedLabelColor = OfficialGold,
-                                    containerColor = MidnightSurfaceElevated,
-                                    labelColor = TextSecondary
-                                )
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            val target = movie
-                            selectedMovie = null
-                            redirectPreviewMovie = target to selectedQuality
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = OfficialGold,
-                            contentColor = TextOnAccent
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("demo_redirect_download_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Free Download ($selectedQuality)",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = { onOpenTrailerUrl(movie.officialTrailerSearchUrl) },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, MidnightBorder),
-                        modifier = Modifier.height(50.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = "Open trailer preview",
-                            tint = ElectricCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Trailer",
-                            color = ElectricCyan
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-        }
-    }
-
-    // Demo Redirect Link Preview Dialog
-    redirectPreviewMovie?.let { (movie, quality) ->
-        AlertDialog(
-            onDismissRequest = { redirectPreviewMovie = null },
-            containerColor = MidnightSurfaceElevated,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary,
-            icon = {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = VerifiedGreen,
-                    modifier = Modifier.size(32.dp)
-                )
-            },
-            title = {
-                Text(text = "Demo Redirect Ready")
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "${movie.title} ($quality)",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary
-                    )
-                    LinearProgressIndicator(
-                        progress = { 1f },
-                        color = OfficialGold,
-                        trackColor = MidnightSurfaceHigh,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MidnightSurface,
-                        border = BorderStroke(1.dp, MidnightBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "Demo Link Slot:",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = OfficialGold
-                            )
-                            Text(
-                                text = movie.licensedLinkPlaceholder,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ElectricCyan
-                            )
-                        }
-                    }
-                    Text(
-                        text = "This is a demo placeholder. Replace with your purchased/licensed movie link before publishing, or preview the official trailer below.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        redirectPreviewMovie = null
-                        onOpenTrailerUrl(movie.officialTrailerSearchUrl)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = OfficialGold,
-                        contentColor = TextOnAccent
-                    )
-                ) {
-                    Text("Open Trailer Redirect")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { redirectPreviewMovie = null }) {
-                    Text("Close", color = TextSecondary)
-                }
-            }
-        )
-    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PremiumMoviePosterCard(
+private fun FeaturedSouthMovieCard(
     movie: PremiumMovieEntry,
-    onClick: () -> Unit,
+    onImageOrCardClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(22.dp),
         color = MidnightSurfaceElevated,
-        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.28f)),
-        modifier = modifier.testTag("premium_movie_card_${movie.id}")
+        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.42f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("premium_movie_card_${movie.id}")
     ) {
-        Column {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Clickable 16:9 Movie Image -> Redirects directly to user's link
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(3f / 4f)
+                    .aspectRatio(16f / 9f)
+                    .clickable(onClick = onImageOrCardClick)
+                    .testTag("premium_movie_image_${movie.id}")
             ) {
                 Image(
                     painter = painterResource(id = movie.posterResId),
-                    contentDescription = movie.title,
+                    contentDescription = "${movie.title} South movie poster — tap to open link",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -730,114 +444,208 @@ private fun PremiumMoviePosterCard(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color(0x33050914),
+                                    Color(0x44050914),
                                     Color.Transparent,
-                                    Color(0xE8050914)
+                                    Color(0xD8050914)
                                 )
                             )
                         )
                 )
 
-                // New Release badge (top-left)
+                // Top-left South Movie badge
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = OfficialGold,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(8.dp)
+                        .padding(12.dp)
                 ) {
                     Text(
                         text = movie.releaseBadge,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = TextOnAccent,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
 
-                // Rating pill (top-right)
+                // Top-right Tap to Open badge
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = Color(0xCC050914),
+                    border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.65f)),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(8.dp)
+                        .padding(12.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Star,
+                            imageVector = Icons.Rounded.TouchApp,
                             contentDescription = null,
-                            tint = OfficialGold,
-                            modifier = Modifier.size(12.dp)
+                            tint = VerifiedGreen,
+                            modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = movie.rating,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextPrimary
+                            text = "Tap Image to Open",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = VerifiedGreen
                         )
                     }
                 }
 
-                // Title & meta overlay (bottom)
+                // Bottom title overlay
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(10.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = movie.title,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
                     )
                     Text(
-                        text = "${movie.category.label} • ${movie.releaseYear}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = OfficialGold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = "${movie.category.label} Movie • ${movie.genre}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = OfficialGold
                     )
                 }
             }
 
-            // Card footer CTA
-            Row(
+            // Features section strictly below the image
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MidnightSurfaceHigh)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = movie.languages.firstOrNull().orEmpty(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Movie Features",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = VerifiedGreenBg
+                    ) {
+                        Text(
+                            text = "100% Free",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = VerifiedGreen,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                // Quick meta pills (Audio & Quality)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ElectricCyanContainer,
+                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Language,
+                                contentDescription = null,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = movie.languages.joinToString(" • "),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ElectricCyan
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = OfficialGoldBg,
+                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.HighQuality,
+                                contentDescription = null,
+                                tint = OfficialGold,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = movie.qualityOptions.joinToString(" / "),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = OfficialGold
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MidnightBorder)
+
+                // Key features list
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    movie.features.forEach { feature ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = VerifiedGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = feature,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = onImageOrCardClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = OfficialGold,
+                        contentColor = TextOnAccent
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("open_south_movie_link_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Download,
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                         contentDescription = null,
-                        tint = VerifiedGreen,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(18.dp)
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Free",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = VerifiedGreen
+                        text = "Open ${movie.title} (Safe Direct Link)",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 }
             }

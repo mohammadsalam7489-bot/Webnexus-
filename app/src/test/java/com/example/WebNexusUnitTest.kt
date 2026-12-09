@@ -229,22 +229,15 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `premium demo catalog covers hollywood, bollywood, south, and series new releases`() {
+    fun `premium catalog contains only the featured South movie with features and direct safe redirect`() {
         val releases = PremiumCatalogData.newReleases
-        assertEquals(releases.size, releases.map { it.id }.toSet().size)
-        assertTrue(releases.all { it.isNewRelease })
-        assertTrue(releases.all { it.officialTrailerSearchUrl.startsWith("https://") })
-        listOf(
-            PremiumMediaCategory.HOLLYWOOD,
-            PremiumMediaCategory.BOLLYWOOD,
-            PremiumMediaCategory.SOUTH,
-            PremiumMediaCategory.SERIES
-        ).forEach { cat ->
-            assertTrue(
-                "Missing new releases for ${cat.label}",
-                releases.count { it.category == cat } >= 3
-            )
-        }
+        assertEquals(1, releases.size)
+        val southMovie = releases.first()
+        assertEquals("south_scene_movie", southMovie.id)
+        assertEquals("Scene", southMovie.title)
+        assertEquals(PremiumMediaCategory.SOUTH, southMovie.category)
+        assertEquals("https://new6.filesdl.top/cloud/LdraUCQelV", southMovie.directRedirectUrl)
+        assertTrue(southMovie.features.isNotEmpty())
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {
