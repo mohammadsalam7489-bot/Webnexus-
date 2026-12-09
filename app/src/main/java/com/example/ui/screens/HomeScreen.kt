@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -89,6 +90,8 @@ import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBorder
 import com.example.ui.theme.MidnightSurfaceElevated
 import com.example.ui.theme.MidnightSurfaceHigh
+import com.example.ui.theme.OfficialGold
+import com.example.ui.theme.OfficialGoldBg
 import com.example.ui.theme.SoftViolet
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextOnAccent
@@ -113,6 +116,7 @@ fun HomeScreen(
     onVoiceSearchClick: () -> Unit,
     onCategoryClick: (WebsiteCategory) -> Unit,
     onOpenAllDirectory: () -> Unit,
+    onOpenPremium: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -204,6 +208,35 @@ fun HomeScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = ElectricCyan
                                 )
+                            }
+                            Surface(
+                                onClick = onOpenPremium,
+                                shape = RoundedCornerShape(14.dp),
+                                color = OfficialGoldBg,
+                                border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("home_header_premium_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WorkspacePremium,
+                                        contentDescription = stringResource(R.string.nav_premium),
+                                        tint = OfficialGold,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.nav_premium),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = OfficialGold
+                                    )
+                                }
                             }
                         }
 
@@ -463,6 +496,71 @@ fun HomeScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // 3b. Premium Cinema Showcase Banner (Demo)
+            item {
+                Surface(
+                    onClick = onOpenPremium,
+                    shape = RoundedCornerShape(20.dp),
+                    color = MidnightSurfaceElevated,
+                    border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_premium_banner_card")
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_banner_premium_1796808477884),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .alpha(0.30f)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(OfficialGoldBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WorkspacePremium,
+                                    contentDescription = null,
+                                    tint = OfficialGold,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Free Movies & Series • Premium Hub",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = OfficialGold
+                                )
+                                Text(
+                                    text = "100% Free • Hollywood, Bollywood, South & Series",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = "Open Premium",
+                                tint = OfficialGold
+                            )
                         }
                     }
                 }

@@ -87,6 +87,7 @@ import com.example.ui.screens.CategoryHubScreen
 import com.example.ui.screens.DirectoryScreen
 import com.example.ui.screens.GovtServicesScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.PremiumScreen
 import com.example.ui.screens.SearchResultsScreen
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
@@ -443,6 +444,9 @@ fun WebNexusAppRoot(
                                         },
                                         onOpenAllDirectory = {
                                             viewModel.openDirectoryForCategory(null)
+                                        },
+                                        onOpenPremium = {
+                                            activeTab = AppTab.PREMIUM
                                         }
                                     )
 
@@ -454,6 +458,9 @@ fun WebNexusAppRoot(
                                         onAskAiTask = { prompt ->
                                             activeTab = AppTab.DISCOVER
                                             viewModel.submitSearch(prompt)
+                                        },
+                                        onOpenPremium = {
+                                            activeTab = AppTab.PREMIUM
                                         }
                                     )
 
@@ -499,6 +506,18 @@ fun WebNexusAppRoot(
                                         onAskAiTask = { prompt ->
                                             activeTab = AppTab.DISCOVER
                                             viewModel.submitSearch(prompt)
+                                        }
+                                    )
+
+                                    AppTab.PREMIUM -> PremiumScreen(
+                                        movies = viewModel.premiumMovies,
+                                        isWideScreen = isWideScreen,
+                                        onOpenTrailerUrl = { url ->
+                                            if (!openExternalUrl(context, url)) {
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(browserUnavailableMsg)
+                                                }
+                                            }
                                         }
                                     )
                                 }

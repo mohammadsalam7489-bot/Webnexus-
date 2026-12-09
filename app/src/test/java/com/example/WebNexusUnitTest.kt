@@ -2,9 +2,11 @@ package com.example
 
 import com.example.data.WebsiteDiscoveryRepository
 import com.example.data.local.CatalogSeedData
+import com.example.data.local.PremiumCatalogData
 import com.example.data.local.WebNexusDao
 import com.example.data.local.WebsiteEntity
 import com.example.data.network.LinkVerifier
+import com.example.model.PremiumMediaCategory
 import com.example.model.TrustStatus
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
@@ -224,6 +226,25 @@ class WebNexusUnitTest {
                 recaptchaSiteKey = siteKey
             )
         )
+    }
+
+    @Test
+    fun `premium demo catalog covers hollywood, bollywood, south, and series new releases`() {
+        val releases = PremiumCatalogData.newReleases
+        assertEquals(releases.size, releases.map { it.id }.toSet().size)
+        assertTrue(releases.all { it.isNewRelease })
+        assertTrue(releases.all { it.officialTrailerSearchUrl.startsWith("https://") })
+        listOf(
+            PremiumMediaCategory.HOLLYWOOD,
+            PremiumMediaCategory.BOLLYWOOD,
+            PremiumMediaCategory.SOUTH,
+            PremiumMediaCategory.SERIES
+        ).forEach { cat ->
+            assertTrue(
+                "Missing new releases for ${cat.label}",
+                releases.count { it.category == cat } >= 3
+            )
+        }
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {

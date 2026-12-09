@@ -16,6 +16,7 @@
     <string name="nav_gaming">Gaming</string>
     <string name="nav_education">Edu</string>
     <string name="nav_shopping">Shopping</string>
+    <string name="nav_premium">Premium</string>
     <string name="nav_directory">All Directory</string>
     <string name="open_website">Open Website</string>
     <string name="verify_link">Check Link</string>

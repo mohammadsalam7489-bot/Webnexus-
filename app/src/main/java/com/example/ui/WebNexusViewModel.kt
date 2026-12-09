@@ -6,11 +6,13 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.SearchOutcome
 import com.example.data.WebsiteDiscoveryRepository
+import com.example.data.local.PremiumCatalogData
 import com.example.data.local.WebNexusDatabase
 import com.example.data.network.AppUpdateChecker
 import com.example.data.network.AppUpdateState
 import com.example.data.network.LinkCheckResult
 import com.example.model.DiscoverySearchResult
+import com.example.model.PremiumMovieEntry
 import com.example.model.PricingFilter
 import com.example.model.PricingTier
 import com.example.model.SortOption
@@ -67,7 +69,8 @@ enum class AppTab(val route: String) {
     GOVERNMENT("government"),
     GAMING("gaming"),
     EDUCATION("education"),
-    SHOPPING("shopping")
+    SHOPPING("shopping"),
+    PREMIUM("premium")
 }
 
 class WebNexusViewModel(application: Application) : AndroidViewModel(application) {
@@ -80,6 +83,8 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
     private val appUpdateChecker = AppUpdateChecker()
 
     val currentAppVersion: String = BuildConfig.VERSION_NAME
+
+    val premiumMovies: List<PremiumMovieEntry> = PremiumCatalogData.newReleases
 
     private val _appUpdateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     val appUpdateState: StateFlow<AppUpdateState> = _appUpdateState.asStateFlow()
