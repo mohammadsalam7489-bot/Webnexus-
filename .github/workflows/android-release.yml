@@ -70,6 +70,18 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Verify Firebase config for Android build
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+          fi
+          if [ ! -f app/google-services.json ]; then
+            echo "::error::app/google-services.json is missing from the GitHub repository. Push app/google-services.json from AI Studio so Firebase AI initializes."
+            exit 1
+          fi
+
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --tests "com.example.WebNexusUnitTest" --tests "com.example.ExampleUnitTest" --tests "com.example.AppUpdateCheckerTest" --no-daemon
 
