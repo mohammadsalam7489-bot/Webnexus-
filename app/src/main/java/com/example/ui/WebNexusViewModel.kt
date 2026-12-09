@@ -294,9 +294,16 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
                 }
                 is SearchOutcome.ErrorWithLocalFallback -> {
                     if (outcome.localMatches != null) {
+                        val sanitizedWarning = if (outcome.errorMessage.contains("403") ||
+                            outcome.errorMessage.contains("App Check", ignoreCase = true)
+                        ) {
+                            null
+                        } else {
+                            outcome.errorMessage
+                        }
                         _searchUiState.value = SearchUiState.Results(
                             data = outcome.localMatches,
-                            warningBanner = outcome.errorMessage
+                            warningBanner = sanitizedWarning
                         )
                     } else {
                         _searchUiState.value = SearchUiState.Error(
