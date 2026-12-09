@@ -229,15 +229,25 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `premium catalog contains only the featured South movie with features and direct safe redirect`() {
+    fun `premium catalog contains Scene and all 28 added movies with valid https redirect links and features`() {
         val releases = PremiumCatalogData.newReleases
-        assertEquals(1, releases.size)
-        val southMovie = releases.first()
-        assertEquals("south_scene_movie", southMovie.id)
-        assertEquals("Scene", southMovie.title)
-        assertEquals(PremiumMediaCategory.SOUTH, southMovie.category)
-        assertEquals("https://new6.filesdl.top/cloud/LdraUCQelV", southMovie.directRedirectUrl)
-        assertTrue(southMovie.features.isNotEmpty())
+        assertEquals(29, releases.size)
+        assertEquals(releases.size, releases.map { it.id }.toSet().size)
+        assertTrue(releases.all { it.directRedirectUrl.startsWith("https://") })
+        assertTrue(releases.all { it.features.isNotEmpty() })
+
+        val scene = releases.first { it.id == "south_scene_movie" }
+        assertEquals("https://new6.filesdl.top/cloud/LdraUCQelV", scene.directRedirectUrl)
+        assertTrue(scene.hasOriginalPosterArtwork)
+
+        val jailer2 = releases.first { it.id == "south_jailer_2" }
+        assertEquals("https://new8.filesdl.top/drive/ZFIjaAnMBQ?d=1", jailer2.directRedirectUrl)
+
+        val drishyam3 = releases.first { it.id == "bollywood_drishyam_3" }
+        assertEquals("https://new8.filesdl.top/drive/AhA6kXo4P1", drishyam3.directRedirectUrl)
+
+        val panchayat5 = releases.first { it.id == "series_panchayat_s05" }
+        assertEquals("https://linkmake.in/view/ab52Jl1LAU", panchayat5.directRedirectUrl)
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {

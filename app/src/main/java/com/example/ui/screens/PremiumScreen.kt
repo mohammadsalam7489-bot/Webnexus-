@@ -64,16 +64,20 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.PremiumMediaCategory
 import com.example.model.PremiumMovieEntry
@@ -134,7 +138,7 @@ fun PremiumScreen(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Free Movies Hero Header
+            // 1. Free Cinema Hero Header
             item {
                 Box(
                     modifier = Modifier
@@ -197,7 +201,7 @@ fun PremiumScreen(
                                         color = TextPrimary
                                     )
                                     Text(
-                                        text = "South Movies • 100% Free",
+                                        text = "${movies.size} Movies & Series • 100% Free",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = VerifiedGreen
                                     )
@@ -241,7 +245,7 @@ fun PremiumScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "100% Free • Tap the movie image below to open direct safe link",
+                                    text = "100% Free • Tap any movie poster to open its direct safe link",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = VerifiedGreen
                                 )
@@ -278,7 +282,7 @@ fun PremiumScreen(
                         Box(modifier = Modifier.weight(1f)) {
                             if (searchQuery.isEmpty()) {
                                 Text(
-                                    text = "Search movies (e.g. Scene, South)…",
+                                    text = "Search Scene, Jailer 2, Drishyam 3, Panchayat…",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextMuted,
                                     maxLines = 1,
@@ -355,7 +359,31 @@ fun PremiumScreen(
                 }
             }
 
-            // 4. Featured Movie Image + Features below (Direct Redirect on Tap)
+            // 4. Movie List Count Header
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (selectedCategory == PremiumMediaCategory.ALL) {
+                            "All Movies & Series (${filteredMovies.size})"
+                        } else {
+                            "${selectedCategory.label} (${filteredMovies.size})"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "Tap Poster to Open",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = OfficialGold
+                    )
+                }
+            }
+
+            // 5. Movie Poster Cards + Features below (Direct Redirect on Tap)
             if (filteredMovies.isEmpty()) {
                 item {
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -373,12 +401,12 @@ fun PremiumScreen(
                                 modifier = Modifier.size(36.dp)
                             )
                             Text(
-                                text = "No movies in this filter yet",
+                                text = "No matching movies or series",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
                             Text(
-                                text = "Switch to All or South to view the featured free South movie.",
+                                text = "Clear your search or switch to All categories.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
                             )
@@ -388,14 +416,14 @@ fun PremiumScreen(
                                     searchQuery = ""
                                 }
                             ) {
-                                Text("Show Featured South Movie", color = OfficialGold)
+                                Text("Show All Movies & Series", color = OfficialGold)
                             }
                         }
                     }
                 }
             } else {
                 items(filteredMovies, key = { it.id }) { movie ->
-                    FeaturedSouthMovieCard(
+                    MovieFeaturePosterCard(
                         movie = movie,
                         onImageOrCardClick = { onOpenMovieUrl(movie.directRedirectUrl) }
                     )
@@ -409,7 +437,7 @@ fun PremiumScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FeaturedSouthMovieCard(
+private fun MovieFeaturePosterCard(
     movie: PremiumMovieEntry,
     onImageOrCardClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -423,7 +451,7 @@ private fun FeaturedSouthMovieCard(
             .testTag("premium_movie_card_${movie.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Clickable 16:9 Movie Image -> Redirects directly to user's link
+            // Clickable 16:9 Movie Poster Image -> Redirects directly to movie's link
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -433,26 +461,35 @@ private fun FeaturedSouthMovieCard(
             ) {
                 Image(
                     painter = painterResource(id = movie.posterResId),
-                    contentDescription = "${movie.title} South movie poster — tap to open link",
+                    contentDescription = "${movie.title} poster — tap to open link",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
 
+                // Dark cinema vignette for legibility
                 Box(
                     modifier = Modifier
                         .matchParentSize()
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0x44050914),
-                                    Color.Transparent,
-                                    Color(0xD8050914)
-                                )
+                                colors = if (movie.hasOriginalPosterArtwork) {
+                                    listOf(
+                                        Color(0x33050914),
+                                        Color.Transparent,
+                                        Color(0xD8050914)
+                                    )
+                                } else {
+                                    listOf(
+                                        Color(0x66050914),
+                                        Color(0x99050914),
+                                        Color(0xE6050914)
+                                    )
+                                }
                             )
                         )
                 )
 
-                // Top-left South Movie badge
+                // Top-left category/release badge
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = OfficialGold,
@@ -468,7 +505,7 @@ private fun FeaturedSouthMovieCard(
                     )
                 }
 
-                // Top-right Tap to Open badge
+                // Top-right Tap Image badge
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = Color(0xCC050914),
@@ -489,40 +526,83 @@ private fun FeaturedSouthMovieCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "Tap Image to Open",
+                            text = "Tap Image",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = VerifiedGreen
                         )
                     }
                 }
 
-                // Bottom title overlay
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = movie.title,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = "${movie.category.label} Movie • ${movie.genre}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = OfficialGold
-                    )
+                if (!movie.hasOriginalPosterArtwork) {
+                    // Bold Cinematic Movie-Name Title Art right on the poster image
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = movie.title.uppercase(),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.4.sp,
+                                shadow = Shadow(
+                                    color = Color(0xEE000000),
+                                    offset = Offset(0f, 4f),
+                                    blurRadius = 14f
+                                )
+                            ),
+                            color = Color.White,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xB3050914),
+                            border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                text = "${movie.category.label.uppercase()} • ${movie.releaseYear} • ${movie.genre}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = OfficialGold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                } else {
+                    // Bottom title overlay for custom poster image (Scene)
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = movie.title,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "${movie.category.label} Movie • ${movie.genre}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OfficialGold
+                        )
+                    }
                 }
             }
 
-            // Features section strictly below the image
+            // Features section below the image
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -530,10 +610,14 @@ private fun FeaturedSouthMovieCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Movie Features",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary
+                        text = "${movie.title} • Features",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = VerifiedGreenBg
@@ -547,7 +631,7 @@ private fun FeaturedSouthMovieCard(
                     }
                 }
 
-                // Quick meta pills (Audio & Quality)
+                // Audio & Quality pills
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -558,19 +642,19 @@ private fun FeaturedSouthMovieCard(
                         border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f))
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Language,
                                 contentDescription = null,
                                 tint = ElectricCyan,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = movie.languages.joinToString(" • "),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = ElectricCyan
                             )
                         }
@@ -582,19 +666,19 @@ private fun FeaturedSouthMovieCard(
                         border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.35f))
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.HighQuality,
                                 contentDescription = null,
                                 tint = OfficialGold,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = movie.qualityOptions.joinToString(" / "),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = OfficialGold
                             )
                         }
@@ -603,22 +687,21 @@ private fun FeaturedSouthMovieCard(
 
                 HorizontalDivider(color = MidnightBorder)
 
-                // Key features list
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     movie.features.forEach { feature ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = null,
                                 tint = VerifiedGreen,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = feature,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
                             )
                         }
@@ -634,8 +717,8 @@ private fun FeaturedSouthMovieCard(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("open_south_movie_link_button")
+                        .height(48.dp)
+                        .testTag("open_movie_link_${movie.id}")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
@@ -644,8 +727,10 @@ private fun FeaturedSouthMovieCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Open ${movie.title} (Safe Direct Link)",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        text = "Open ${movie.title}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

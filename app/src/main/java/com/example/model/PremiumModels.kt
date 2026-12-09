@@ -26,5 +26,6 @@ data class PremiumMovieEntry(
     @param:DrawableRes val posterResId: Int,
     val features: List<String>,
     val directRedirectUrl: String,
+    val hasOriginalPosterArtwork: Boolean = false,
     val isNewRelease: Boolean = true
 )

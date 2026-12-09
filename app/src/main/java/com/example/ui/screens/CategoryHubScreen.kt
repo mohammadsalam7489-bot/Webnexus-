@@ -309,12 +309,12 @@ fun CategoryHubScreen(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Free South Movie • Scene",
+                                    text = "Free Movies & Series Hub",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = OfficialGold
                                 )
                                 Text(
-                                    text = "100% Free • View features & open direct link",
+                                    text = "100% Free • South, Bollywood, Hollywood & Series",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary
                                 )

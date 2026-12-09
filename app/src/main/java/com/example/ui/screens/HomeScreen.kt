@@ -544,12 +544,12 @@ fun HomeScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Free South Movie • Scene",
+                                    text = "Free Movies & Series Hub",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = OfficialGold
                                 )
                                 Text(
-                                    text = "100% Free • Tap poster for direct safe link",
+                                    text = "100% Free • South, Bollywood, Hollywood & Series",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary,
                                     maxLines = 1,
