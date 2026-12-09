@@ -415,6 +415,7 @@ fun categoryBannerDrawable(category: WebsiteCategory): Int = when (category) {
     WebsiteCategory.DOCUMENTS_PDF,
     WebsiteCategory.WEB_APP_DEV,
     WebsiteCategory.PRODUCTIVITY,
+    WebsiteCategory.SHOPPING,
     WebsiteCategory.OTHER_SERVICES -> R.drawable.img_banner_tools_1796743950381
 }
 
@@ -597,6 +598,7 @@ fun categoryIcon(category: WebsiteCategory): ImageVector = when (category) {
     WebsiteCategory.DOCUMENTS_PDF -> Icons.Rounded.Description
     WebsiteCategory.WEB_APP_DEV -> Icons.Rounded.Code
     WebsiteCategory.PRODUCTIVITY -> Icons.Rounded.Bolt
+    WebsiteCategory.SHOPPING -> Icons.Rounded.ShoppingBag
     WebsiteCategory.OTHER_SERVICES -> Icons.Rounded.Language
 }
 
@@ -612,5 +614,6 @@ fun categoryAccentColor(category: WebsiteCategory): Color = when (category) {
     WebsiteCategory.DOCUMENTS_PDF -> Color(0xFFFF7043)
     WebsiteCategory.WEB_APP_DEV -> Color(0xFF38BDF8)
     WebsiteCategory.PRODUCTIVITY -> Color(0xFFA78BFA)
+    WebsiteCategory.SHOPPING -> Color(0xFFFF9900)
     WebsiteCategory.OTHER_SERVICES -> TextMuted
 }

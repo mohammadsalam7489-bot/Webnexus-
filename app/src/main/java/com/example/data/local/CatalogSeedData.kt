@@ -6,6 +6,7 @@ import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 
 object CatalogSeedData {
+
     val popularTasks: List<String> = listOf(
         "Remove vocals from a song",
         "Remove background from a photo",
@@ -33,13 +34,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("national portal of india", "government services", "india gov", "central government", "state government services", "sarkari seva", "official directory"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "National Informatics Centre (NIC), MeitY",
             reviewer = "WebNexus Directory Review",
-            iconKey = "govt_portal",
-            isEnabled = true
+            iconKey = "govt_portal"
         ),
+
         WebsiteEntry(
             id = "umang_gov_in",
             name = "UMANG",
@@ -47,7 +48,7 @@ object CatalogSeedData {
             domain = "web.umang.gov.in",
             category = WebsiteCategory.GOVERNMENT_SERVICES,
             subcategory = "Central Gateway",
-            description = "Unified platform to access participating central and state government services—including EPFO, certificates, pension, and utility tools.",
+            description = "Unified platform to access participating central and state government services\u2014including EPFO, certificates, pension, and utility tools.",
             features = listOf("Central & state government services", "EPFO, pension & certificate access", "Single unified citizen gateway", "Multilingual Indian interface"),
             pricing = PricingTier.OFFICIAL_FREE,
             pricingNote = "100% free official portal",
@@ -55,16 +56,16 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("umang", "central and state services", "pension", "ration card", "certificates", "epfo umang", "sarkari suvidha"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "MeitY & National e-Governance Division (NeGD)",
             reviewer = "WebNexus Directory Review",
-            iconKey = "umang",
-            isEnabled = true
+            iconKey = "umang"
         ),
+
         WebsiteEntry(
             id = "uidai_gov_in",
-            name = "Aadhaar — UIDAI",
+            name = "Aadhaar \u2014 UIDAI",
             officialUrl = "https://uidai.gov.in/",
             domain = "uidai.gov.in",
             category = WebsiteCategory.GOVERNMENT_SERVICES,
@@ -77,13 +78,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("aadhaar", "aadhar", "uidai", "update aadhaar", "aadhar card update", "download aadhaar", "aadhar sudhar", "address update", "biometric lock"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Unique Identification Authority of India (UIDAI)",
             reviewer = "WebNexus Directory Review",
-            iconKey = "aadhaar",
-            isEnabled = true
+            iconKey = "aadhaar"
         ),
+
         WebsiteEntry(
             id = "digilocker_gov_in",
             name = "DigiLocker",
@@ -99,13 +100,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("digilocker", "digital documents", "document wallet", "marksheet download", "digital rc", "digital driving licence", "verify document"),
-            accentHex = 0xFF7C4DFF,
+            accentHex = 0xFF7C4DFFL,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "National e-Governance Division (NeGD), MeitY",
             reviewer = "WebNexus Directory Review",
-            iconKey = "digilocker",
-            isEnabled = true
+            iconKey = "digilocker"
         ),
+
         WebsiteEntry(
             id = "incometax_gov_in",
             name = "PAN / Income Tax e-Filing",
@@ -113,7 +114,7 @@ object CatalogSeedData {
             domain = "incometax.gov.in",
             category = WebsiteCategory.GOVERNMENT_SERVICES,
             subcategory = "Tax & Finance",
-            description = "Official Income Tax portal for PAN and income-tax services—apply for Instant e-PAN, link PAN with Aadhaar, verify PAN, and file ITR.",
+            description = "Official Income Tax portal for PAN and income-tax services\u2014apply for Instant e-PAN, link PAN with Aadhaar, verify PAN, and file ITR.",
             features = listOf("Instant e-PAN & PAN services", "Link PAN with Aadhaar", "Verify PAN card status", "Income Tax Return (ITR) e-Filing"),
             pricing = PricingTier.OFFICIAL_FREE,
             pricingNote = "Official free government portal",
@@ -121,13 +122,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("pan", "pan card", "apply for pan card", "update pan card", "e-pan", "income tax", "itr filing", "link pan aadhaar", "pan card banana", "tax"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Income Tax Department, Ministry of Finance",
             reviewer = "WebNexus Directory Review",
-            iconKey = "pan_tax",
-            isEnabled = true
+            iconKey = "pan_tax"
         ),
+
         WebsiteEntry(
             id = "passport_india",
             name = "Passport Seva",
@@ -143,16 +144,16 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("passport", "passport seva", "apply for passport", "passport renewal", "passport appointment", "track passport", "passport banana"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Ministry of External Affairs (MEA)",
             reviewer = "WebNexus Directory Review",
-            iconKey = "passport",
-            isEnabled = true
+            iconKey = "passport"
         ),
+
         WebsiteEntry(
             id = "voters_eci_gov",
-            name = "Voter Services — ECI",
+            name = "Voter Services \u2014 ECI",
             officialUrl = "https://voters.eci.gov.in/",
             domain = "voters.eci.gov.in",
             category = WebsiteCategory.GOVERNMENT_SERVICES,
@@ -165,13 +166,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("voter id", "voter card", "voter services", "eci", "epic download", "electoral roll", "apply voter card", "matdata card"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Election Commission of India (ECI)",
             reviewer = "WebNexus Directory Review",
-            iconKey = "voter",
-            isEnabled = true
+            iconKey = "voter"
         ),
+
         WebsiteEntry(
             id = "parivahan_gov_in",
             name = "Parivahan Sewa",
@@ -187,13 +188,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("parivahan", "driving licence", "driving license", "dl apply", "learner license", "vehicle rc", "vahan", "sarathi", "challan", "rto"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Ministry of Road Transport & Highways (MoRTH)",
             reviewer = "WebNexus Directory Review",
-            iconKey = "parivahan",
-            isEnabled = true
+            iconKey = "parivahan"
         ),
+
         WebsiteEntry(
             id = "epfo_gov_in",
             name = "EPFO",
@@ -201,7 +202,7 @@ object CatalogSeedData {
             domain = "epfindia.gov.in",
             category = WebsiteCategory.GOVERNMENT_SERVICES,
             subcategory = "Employment & Welfare",
-            description = "Official Provident Fund portal for EPF members and employers—check passbook balance, UAN services, pension, and online PF claims.",
+            description = "Official Provident Fund portal for EPF members and employers\u2014check passbook balance, UAN services, pension, and online PF claims.",
             features = listOf("EPF member passbook & balance", "UAN activation & KYC", "Online PF withdrawal & transfer", "Pension & employer services"),
             pricing = PricingTier.OFFICIAL_FREE,
             pricingNote = "100% free official portal",
@@ -209,13 +210,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("epfo", "pf balance", "provident fund", "uan", "pf passbook", "pf withdrawal", "pension", "epf claim"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
-            departmentOrAgency = "Employees' Provident Fund Organisation, Ministry of Labour",
+            departmentOrAgency = "Employees\\' Provident Fund Organisation, Ministry of Labour",
             reviewer = "WebNexus Directory Review",
-            iconKey = "epfo",
-            isEnabled = true
+            iconKey = "epfo"
         ),
+
         WebsiteEntry(
             id = "eshram_gov_in",
             name = "e-Shram",
@@ -231,13 +232,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("e-shram", "eshram", "shram card", "unorganised worker", "labour registration", "majdoor card", "worker welfare"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Ministry of Labour & Employment",
             reviewer = "WebNexus Directory Review",
-            iconKey = "eshram",
-            isEnabled = true
+            iconKey = "eshram"
         ),
+
         WebsiteEntry(
             id = "pmkisan_gov_in",
             name = "PM-KISAN",
@@ -253,13 +254,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("pm kisan", "pmkisan", "kisan samman nidhi", "farmer scheme", "kisan ekyc", "beneficiary status", "kisan installment"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Department of Agriculture & Farmers Welfare",
             reviewer = "WebNexus Directory Review",
-            iconKey = "pmkisan",
-            isEnabled = true
+            iconKey = "pmkisan"
         ),
+
         WebsiteEntry(
             id = "scholarships_gov_in",
             name = "National Scholarship Portal",
@@ -275,13 +276,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("scholarship", "national scholarship portal", "nsp", "student scholarship", "check my scholarship", "apply scholarship", "chhatravritti"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Ministry of Electronics & IT / Education (NSP)",
             reviewer = "WebNexus Directory Review",
-            iconKey = "scholarship",
-            isEnabled = true
+            iconKey = "scholarship"
         ),
+
         WebsiteEntry(
             id = "pgportal_gov_in",
             name = "CPGRAMS",
@@ -297,13 +298,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("cpgrams", "pgportal", "public grievance", "government complaint", "shikayat", "lodge complaint", "pension grievance"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "DARPG, Ministry of Personnel, Public Grievances & Pensions",
             reviewer = "WebNexus Directory Review",
-            iconKey = "grievance",
-            isEnabled = true
+            iconKey = "grievance"
         ),
+
         WebsiteEntry(
             id = "consumerhelpline_gov_in",
             name = "National Consumer Helpline",
@@ -319,13 +320,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("consumer helpline", "consumer complaint", "jago grahak jago", "refund complaint", "ecommerce fraud", "nch"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Department of Consumer Affairs",
             reviewer = "WebNexus Directory Review",
-            iconKey = "consumer",
-            isEnabled = true
+            iconKey = "consumer"
         ),
+
         WebsiteEntry(
             id = "cybercrime_gov_in",
             name = "National Cyber Crime Reporting Portal",
@@ -341,13 +342,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("cybercrime", "cyber crime", "report fraud", "upi scam", "online fraud", "hacked account", "cyber safety"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Indian Cybercrime Coordination Centre (I4C), MHA",
             reviewer = "WebNexus Directory Review",
-            iconKey = "cyber",
-            isEnabled = true
+            iconKey = "cyber"
         ),
+
         WebsiteEntry(
             id = "rtionline_gov_in",
             name = "RTI Online",
@@ -356,20 +357,20 @@ object CatalogSeedData {
             category = WebsiteCategory.GOVERNMENT_SERVICES,
             subcategory = "Grievance & Safety",
             description = "Official Right to Information (RTI) portal to submit online RTI requests and first appeals to eligible central public authorities.",
-            features = listOf("File online RTI application", "Submit first appeal", "View RTI application status", "Official ₹10 digital fee payment"),
+            features = listOf("File online RTI application", "Submit first appeal", "View RTI application status", "Official \u20b910 digital fee payment"),
             pricing = PricingTier.OFFICIAL_FREE,
-            pricingNote = "Official statutory RTI fee (₹10; BPL exempt)",
+            pricingNote = "Official statutory RTI fee (\u20b910; BPL exempt)",
             languages = listOf("English", "Hindi"),
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("rti", "rti online", "right to information", "file rti", "rti appeal", "public authority"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Department of Personnel & Training (DoPT)",
             reviewer = "WebNexus Directory Review",
-            iconKey = "rti",
-            isEnabled = true
+            iconKey = "rti"
         ),
+
         WebsiteEntry(
             id = "gst_gov_in",
             name = "GST Portal",
@@ -385,13 +386,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("gst", "gst portal", "gst registration", "gst return", "verify gstin", "business tax"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Goods and Services Tax Network (GSTN)",
             reviewer = "WebNexus Directory Review",
-            iconKey = "gst",
-            isEnabled = true
+            iconKey = "gst"
         ),
+
         WebsiteEntry(
             id = "indiapost_gov_in",
             name = "India Post",
@@ -407,13 +408,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("india post", "speed post track", "track parcel", "pin code", "post office", "postal savings", "dak"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Department of Posts, Ministry of Communications",
             reviewer = "WebNexus Directory Review",
-            iconKey = "post",
-            isEnabled = true
+            iconKey = "post"
         ),
+
         WebsiteEntry(
             id = "irctc_co_in",
             name = "IRCTC",
@@ -429,13 +430,13 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("irctc", "train ticket", "railway ticket", "book train", "tatkal", "pnr", "rail"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "Indian Railway Catering and Tourism Corporation",
             reviewer = "WebNexus Directory Review",
-            iconKey = "irctc",
-            isEnabled = true
+            iconKey = "irctc"
         ),
+
         WebsiteEntry(
             id = "myscheme_gov_in",
             name = "myScheme",
@@ -451,17 +452,15 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("myscheme", "government schemes", "sarkari yojana", "eligibility", "pension scheme", "housing scheme", "welfare scheme"),
-            accentHex = 0xFFFFC857,
+            accentHex = 0xFFFFC857L,
             verificationSource = "Official Link Starter List PDF",
             departmentOrAgency = "National e-Governance Division (NeGD), MeitY",
             reviewer = "WebNexus Directory Review",
-            iconKey = "scheme",
-            isEnabled = true
+            iconKey = "scheme"
         )
     )
 
     val curatedWebsites: List<WebsiteEntry> = approvedGovernmentServices + listOf(
-        // === ENTERTAINMENT ===
         WebsiteEntry(
             id = "youtube_com",
             name = "YouTube",
@@ -477,8 +476,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("watch videos", "movies", "music video", "youtube", "live stream", "entertainment", "gaane dekhe"),
-            accentHex = 0xFFFF3D5A
+            accentHex = 0xFFFF3D5AL
         ),
+
         WebsiteEntry(
             id = "spotify_web",
             name = "Spotify Web Player",
@@ -494,8 +494,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("listen music", "songs", "podcasts", "playlist", "spotify", "gaane sune"),
-            accentHex = 0xFF1DB954
+            accentHex = 0xFF1DB954L
         ),
+
         WebsiteEntry(
             id = "justwatch_com",
             name = "JustWatch",
@@ -511,8 +512,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("where to watch movie", "ott finder", "streaming guide", "movie kaha dekhe", "web series"),
-            accentHex = 0xFFFFC857
+            accentHex = 0xFFFFC857L
         ),
+
         WebsiteEntry(
             id = "imdb_com",
             name = "IMDb",
@@ -528,8 +530,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("movie ratings", "film reviews", "trailers", "cast", "imdb", "best movies"),
-            accentHex = 0xFFF5C518
+            accentHex = 0xFFF5C518L
         ),
+
         WebsiteEntry(
             id = "plex_tv_free",
             name = "Plex Free Movies & TV",
@@ -545,8 +548,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("free movies online", "watch movies free", "live tv", "documentaries", "plex"),
-            accentHex = 0xFFE5A00D
+            accentHex = 0xFFE5A00DL
         ),
+
         WebsiteEntry(
             id = "radio_garden",
             name = "Radio Garden",
@@ -558,12 +562,13 @@ object CatalogSeedData {
             features = listOf("Interactive 3D Earth map", "Live music & news stations", "No signup needed", "Instant browser audio"),
             pricing = PricingTier.FREE,
             pricingNote = "Free to listen",
-            languages = listOf("Global / All languages"),
+            languages = listOf("G", "l", "o", "b", "a", "l", " ", "/", " ", "A", "l", "l", " ", "l", "a", "n", "g", "u", "a", "g", "e", "s"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("live radio", "fm radio online", "world radio", "listen radio", "music station"),
-            accentHex = 0xFF22E58A
+            accentHex = 0xFF22E58AL
         ),
+
         WebsiteEntry(
             id = "webtoons_com",
             name = "WEBTOON",
@@ -579,8 +584,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("read comics", "manga online", "webtoon", "digital comics", "manhwa"),
-            accentHex = 0xFF00D564
+            accentHex = 0xFF00D564L
         ),
+
         WebsiteEntry(
             id = "archive_movies",
             name = "Internet Archive Cinema",
@@ -596,10 +602,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("classic movies", "free documentaries", "public domain films", "old movies"),
-            accentHex = 0xFF9D6BFF
+            accentHex = 0xFF9D6BFFL
         ),
 
-        // === GAMING ===
         WebsiteEntry(
             id = "poki_com",
             name = "Poki",
@@ -607,7 +612,7 @@ object CatalogSeedData {
             domain = "poki.com",
             category = WebsiteCategory.GAMING,
             subcategory = "Browser Games",
-            description = "Play over 1,000 free instant browser games—racing, action, puzzles, and 2-player games—with zero downloads.",
+            description = "Play over 1,000 free instant browser games\u2014racing, action, puzzles, and 2-player games\u2014with zero downloads.",
             features = listOf("Instant play in browser", "No installation or signup", "Mobile & keyboard support", "Curated kid-safe titles"),
             pricing = PricingTier.FREE,
             pricingNote = "Free with light ads",
@@ -615,8 +620,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("free online games", "browser games", "play games without download", "poki", "mini games", "online game khele"),
-            accentHex = 0xFF00E5FF
+            accentHex = 0xFF00E5FFL
         ),
+
         WebsiteEntry(
             id = "crazygames_com",
             name = "CrazyGames",
@@ -632,8 +638,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("multiplayer browser games", "free pc games online", "3d web games", "crazygames", "racing games"),
-            accentHex = 0xFF7C4DFF
+            accentHex = 0xFF7C4DFFL
         ),
+
         WebsiteEntry(
             id = "lichess_org",
             name = "Lichess",
@@ -649,8 +656,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("play chess online", "free chess", "chess puzzles", "lichess", "shatranj khele"),
-            accentHex = 0xFFFFFFFF
+            accentHex = 0xFFFFFFFFL
         ),
+
         WebsiteEntry(
             id = "chess_com",
             name = "Chess.com",
@@ -658,7 +666,7 @@ object CatalogSeedData {
             domain = "chess.com",
             category = WebsiteCategory.GAMING,
             subcategory = "Chess & Strategy",
-            description = "World's largest online chess community with live blitz/rapid matches, AI bots, lessons, and daily tournaments.",
+            description = "World\\'s largest online chess community with live blitz/rapid matches, AI bots, lessons, and daily tournaments.",
             features = listOf("Play 150M+ global players", "AI personality bots", "Interactive beginner lessons", "4-player & variant chess"),
             pricing = PricingTier.FREEMIUM,
             pricingNote = "Free unlimited games; Diamond for unlimited puzzles/lessons",
@@ -666,8 +674,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("chess online", "play chess", "chess bots", "learn chess"),
-            accentHex = 0xFF7FA650
+            accentHex = 0xFF7FA650L
         ),
+
         WebsiteEntry(
             id = "boardgamearena_com",
             name = "Board Game Arena",
@@ -683,8 +692,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("online board games", "play catan online", "card games with friends", "tabletop"),
-            accentHex = 0xFF00A8FF
+            accentHex = 0xFF00A8FFL
         ),
+
         WebsiteEntry(
             id = "geoguessr_com",
             name = "GeoGuessr",
@@ -700,8 +710,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("geography game", "guess location", "map game", "geoguessr"),
-            accentHex = 0xFFFF5C7A
+            accentHex = 0xFFFF5C7AL
         ),
+
         WebsiteEntry(
             id = "itch_io",
             name = "itch.io",
@@ -717,8 +728,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("indie games", "free pc games", "game jam", "itchio", "experimental games"),
-            accentHex = 0xFFFA5C5C
+            accentHex = 0xFFFA5C5CL
         ),
+
         WebsiteEntry(
             id = "steam_store",
             name = "Steam",
@@ -734,8 +746,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("buy pc games", "steam store", "free to play pc", "game reviews"),
-            accentHex = 0xFF1B2838
+            accentHex = 0xFF1B2838L
         ),
+
         WebsiteEntry(
             id = "epic_games_store",
             name = "Epic Games Store",
@@ -751,8 +764,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("free weekly games", "epic games", "fortnite", "pc games"),
-            accentHex = 0xFF00E5FF
+            accentHex = 0xFF00E5FFL
         ),
+
         WebsiteEntry(
             id = "howlongtobeat_com",
             name = "HowLongToBeat",
@@ -760,18 +774,17 @@ object CatalogSeedData {
             domain = "howlongtobeat.com",
             category = WebsiteCategory.GAMING,
             subcategory = "Game Guides & Stats",
-            description = "Check how many hours it takes to finish any video game's main story or 100% completion based on player data.",
+            description = "Check how many hours it takes to finish any video game\\'s main story or 100% completion based on player data.",
             features = listOf("Main story vs 100% times", "Platform breakdowns", "Backlog time estimator", "Community averages"),
             pricing = PricingTier.FREE,
             pricingNote = "Free community database",
-            languages = listOf("English"),
+            languages = listOf("E", "n", "g", "l", "i", "s", "h"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("how long is game", "game completion time", "story length", "howlongtobeat"),
-            accentHex = 0xFF2979FF
+            accentHex = 0xFF2979FFL
         ),
 
-        // === EDUCATION ===
         WebsiteEntry(
             id = "khanacademy_org",
             name = "Khan Academy",
@@ -787,8 +800,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("learn math", "free courses", "science", "study", "padhai", "ncert"),
-            accentHex = 0xFF14BF96
+            accentHex = 0xFF14BF96L
         ),
+
         WebsiteEntry(
             id = "diksha_gov_in",
             name = "DIKSHA (NCERT)",
@@ -804,8 +818,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("ncert books", "cbse study", "school textbooks", "diksha", "board exam"),
-            accentHex = 0xFFFFC857
+            accentHex = 0xFFFFC857L
         ),
+
         WebsiteEntry(
             id = "phet_colorado",
             name = "PhET Interactive Simulations",
@@ -821,8 +836,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("physics simulation", "science lab", "chemistry experiment", "virtual lab", "stem"),
-            accentHex = 0xFF00E5FF
+            accentHex = 0xFF00E5FFL
         ),
+
         WebsiteEntry(
             id = "freecodecamp_org",
             name = "freeCodeCamp",
@@ -838,8 +854,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("learn coding free", "learn python", "web development course", "coding certificate", "freecodecamp"),
-            accentHex = 0xFF22E58A
+            accentHex = 0xFF22E58AL
         ),
+
         WebsiteEntry(
             id = "wolframalpha_com",
             name = "Wolfram|Alpha",
@@ -851,12 +868,13 @@ object CatalogSeedData {
             features = listOf("Equation & integral solver", "Graph plotting", "Chemistry & unit conversions", "Step-by-step (Pro)"),
             pricing = PricingTier.FREEMIUM,
             pricingNote = "Free answers & plots; Pro for step-by-step",
-            languages = listOf("English"),
+            languages = listOf("E", "n", "g", "l", "i", "s", "h"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("math solver", "calculus", "solve equation", "physics calculator", "algebra"),
-            accentHex = 0xFFFF7A00
+            accentHex = 0xFFFF7A00L
         ),
+
         WebsiteEntry(
             id = "swayam_gov_in",
             name = "SWAYAM",
@@ -872,8 +890,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.OFFICIAL,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("free certification", "nptel", "iit course", "online degree", "govt course"),
-            accentHex = 0xFFFFC857
+            accentHex = 0xFFFFC857L
         ),
+
         WebsiteEntry(
             id = "mit_ocw",
             name = "MIT OpenCourseWare",
@@ -881,16 +900,17 @@ object CatalogSeedData {
             domain = "ocw.mit.edu",
             category = WebsiteCategory.EDUCATION,
             subcategory = "College & MOOCs",
-            description = "Free access to over 2,500 MIT university courses—lecture videos, notes, problem sets, and exams with no registration.",
+            description = "Free access to over 2,500 MIT university courses\u2014lecture videos, notes, problem sets, and exams with no registration.",
             features = listOf("Real MIT university lectures", "No signup required", "Engineering, AI & economics", "Downloadable PDFs"),
             pricing = PricingTier.FREE,
             pricingNote = "100% free open university courses",
-            languages = listOf("English"),
+            languages = listOf("E", "n", "g", "l", "i", "s", "h"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("mit lectures", "computer science course", "college study", "free university"),
-            accentHex = 0xFFA31F34
+            accentHex = 0xFFA31F34L
         ),
+
         WebsiteEntry(
             id = "coursera_org",
             name = "Coursera",
@@ -906,8 +926,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("learn ai", "online course", "certificate", "data science", "programming course"),
-            accentHex = 0xFF0056D2
+            accentHex = 0xFF0056D2L
         ),
+
         WebsiteEntry(
             id = "duolingo_com",
             name = "Duolingo",
@@ -923,10 +944,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("learn english", "learn spanish", "language app", "english seekhe"),
-            accentHex = 0xFF58CC02
+            accentHex = 0xFF58CC02L
         ),
 
-        // === AUDIO & MUSIC ===
         WebsiteEntry(
             id = "vocalremover_org",
             name = "VocalRemover.org",
@@ -942,8 +962,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("vocal remover", "remove singer voice", "karaoke", "instrumental", "separate music", "gaane se awaaz hatana", "song vocal remove", "music alag kare"),
-            accentHex = 0xFF7C4DFF
+            accentHex = 0xFF7C4DFFL
         ),
+
         WebsiteEntry(
             id = "lalal_ai",
             name = "LALAL.AI",
@@ -959,8 +980,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("stem splitter", "vocal remover", "remove vocals", "isolate drums", "voice cleaner", "background noise"),
-            accentHex = 0xFFFFB300
+            accentHex = 0xFFFFB300L
         ),
+
         WebsiteEntry(
             id = "moises_ai",
             name = "Moises",
@@ -976,8 +998,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("remove vocals", "backing track", "chord finder", "karaoke", "musician tool"),
-            accentHex = 0xFF00E5FF
+            accentHex = 0xFF00E5FFL
         ),
+
         WebsiteEntry(
             id = "suno_com",
             name = "Suno",
@@ -993,8 +1016,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("ai song maker", "create music", "generate song", "gaana banaye", "lyrics to music"),
-            accentHex = 0xFFFF5C7A
+            accentHex = 0xFFFF5C7AL
         ),
+
         WebsiteEntry(
             id = "elevenlabs_io",
             name = "ElevenLabs",
@@ -1010,10 +1034,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("text to speech", "voiceover", "ai voice", "dubbing", "hindi voice", "awaaz generate"),
-            accentHex = 0xFF9D6BFF
+            accentHex = 0xFF9D6BFFL
         ),
 
-        // === IMAGE & DESIGN ===
         WebsiteEntry(
             id = "removebg",
             name = "remove.bg",
@@ -1029,8 +1052,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("remove background", "bg remove", "transparent png", "photo background hataye", "cutout photo", "passport photo bg"),
-            accentHex = 0xFF00D2FF
+            accentHex = 0xFF00D2FFL
         ),
+
         WebsiteEntry(
             id = "canva_com",
             name = "Canva",
@@ -1046,8 +1070,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("create logo", "poster", "banner", "thumbnail", "flyer", "invitation", "logo banana", "poster design"),
-            accentHex = 0xFF00C4CC
+            accentHex = 0xFF00C4CCL
         ),
+
         WebsiteEntry(
             id = "photopea_com",
             name = "Photopea",
@@ -1063,8 +1088,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("photoshop online", "edit photo", "psd editor", "remove background", "image resize", "compress photo"),
-            accentHex = 0xFF18A0FB
+            accentHex = 0xFF18A0FBL
         ),
+
         WebsiteEntry(
             id = "cleanup_pictures",
             name = "Cleanup.pictures",
@@ -1076,12 +1102,13 @@ object CatalogSeedData {
             features = listOf("Brush-to-remove objects", "Watermark & text cleanup", "High-res Pro export", "Instant web tool"),
             pricing = PricingTier.FREEMIUM,
             pricingNote = "Free standard resolution (720p); Pro for HD",
-            languages = listOf("English"),
+            languages = listOf("E", "n", "g", "l", "i", "s", "h"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("remove object from photo", "erase person", "clean photo", "photo se object hataye", "magic eraser"),
-            accentHex = 0xFF22E58A
+            accentHex = 0xFF22E58AL
         ),
+
         WebsiteEntry(
             id = "figma_com",
             name = "Figma",
@@ -1097,8 +1124,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("ui design", "app mockup", "wireframe", "vector logo", "svg editor", "prototype"),
-            accentHex = 0xFFA259FF
+            accentHex = 0xFFA259FFL
         ),
+
         WebsiteEntry(
             id = "adobe_express",
             name = "Adobe Express",
@@ -1114,10 +1142,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("remove background", "poster", "logo", "resize image", "social media graphic"),
-            accentHex = 0xFFFF3366
+            accentHex = 0xFFFF3366L
         ),
 
-        // === DOCUMENTS & PDF ===
         WebsiteEntry(
             id = "ilovepdf_com",
             name = "iLovePDF",
@@ -1133,8 +1160,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("pdf to word", "edit pdf", "merge pdf", "compress pdf", "word to pdf", "pdf banana", "pdf size kam kare"),
-            accentHex = 0xFFE53935
+            accentHex = 0xFFE53935L
         ),
+
         WebsiteEntry(
             id = "smallpdf_com",
             name = "Smallpdf",
@@ -1150,8 +1178,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("pdf editor", "pdf to word", "compress pdf", "sign pdf", "convert pdf"),
-            accentHex = 0xFF00A8FF
+            accentHex = 0xFF00A8FFL
         ),
+
         WebsiteEntry(
             id = "pdf24_tools",
             name = "PDF24 Tools",
@@ -1167,8 +1196,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("free pdf editor", "merge pdf", "pdf to word", "split pdf", "pdf compress"),
-            accentHex = 0xFF2979FF
+            accentHex = 0xFF2979FFL
         ),
+
         WebsiteEntry(
             id = "sejda_com",
             name = "Sejda",
@@ -1180,14 +1210,13 @@ object CatalogSeedData {
             features = listOf("Edit existing PDF text", "Fill & sign forms", "Whiteout & annotate", "Split by pages"),
             pricing = PricingTier.FREEMIUM,
             pricingNote = "Free up to 3 tasks/hour (200 pages); Pro plan",
-            languages = listOf("English"),
+            languages = listOf("E", "n", "g", "l", "i", "s", "h"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("edit text in pdf", "fill pdf form", "pdf editor", "modify pdf"),
-            accentHex = 0xFF26A69A
+            accentHex = 0xFF26A69AL
         ),
 
-        // === VIDEO EDITING ===
         WebsiteEntry(
             id = "capcut_com",
             name = "CapCut Web",
@@ -1203,8 +1232,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("edit video", "auto captions", "reels editor", "youtube video edit", "video banana"),
-            accentHex = 0xFF00E5FF
+            accentHex = 0xFF00E5FFL
         ),
+
         WebsiteEntry(
             id = "runway_ml",
             name = "Runway",
@@ -1216,12 +1246,13 @@ object CatalogSeedData {
             features = listOf("Text & image to video", "AI object removal in video", "Slow-motion & frame interpolation", "Browser studio"),
             pricing = PricingTier.FREEMIUM,
             pricingNote = "Free starter credits; monthly plans",
-            languages = listOf("English"),
+            languages = listOf("E", "n", "g", "l", "i", "s", "h"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("create video using ai", "ai video generator", "text to video", "ai se video banaye"),
-            accentHex = 0xFF9D6BFF
+            accentHex = 0xFF9D6BFFL
         ),
+
         WebsiteEntry(
             id = "clipchamp_com",
             name = "Clipchamp",
@@ -1229,7 +1260,7 @@ object CatalogSeedData {
             domain = "clipchamp.com",
             category = WebsiteCategory.VIDEO_EDITING,
             subcategory = "Browser Video Maker",
-            description = "Microsoft's clean browser video editor with 1080p watermark-free export, screen recorder, and AI voiceovers.",
+            description = "Microsoft\\'s clean browser video editor with 1080p watermark-free export, screen recorder, and AI voiceovers.",
             features = listOf("1080p free export", "Screen & webcam recorder", "Auto captions", "Text-to-speech voiceover"),
             pricing = PricingTier.FREEMIUM,
             pricingNote = "Free 1080p export; Essentials for 4K/stock",
@@ -1237,8 +1268,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("free video editor", "no watermark video", "screen record", "trim video"),
-            accentHex = 0xFF7C4DFF
+            accentHex = 0xFF7C4DFFL
         ),
+
         WebsiteEntry(
             id = "heygen_com",
             name = "HeyGen",
@@ -1254,8 +1286,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("ai video", "avatar video", "translate video", "spokesperson ai"),
-            accentHex = 0xFF00E5FF
+            accentHex = 0xFF00E5FFL
         ),
+
         WebsiteEntry(
             id = "descript_com",
             name = "Descript",
@@ -1263,18 +1296,17 @@ object CatalogSeedData {
             domain = "descript.com",
             category = WebsiteCategory.VIDEO_EDITING,
             subcategory = "Transcript Video Editing",
-            description = "Edit video and podcasts as easily as editing a text document—delete filler words and improve studio sound.",
-            features = listOf("Edit video by editing text", "Remove 'um' & pauses", "Studio Sound noise cleanup", "Eye contact AI"),
+            description = "Edit video and podcasts as easily as editing a text document\u2014delete filler words and improve studio sound.",
+            features = listOf("Edit video by editing text", "Remove \\'um\\' & pauses", "Studio Sound noise cleanup", "Eye contact AI"),
             pricing = PricingTier.FREEMIUM,
             pricingNote = "Free tier with monthly hours; Pro plan",
             languages = listOf("English", "20+ languages"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("podcast editor", "remove noise video", "edit video transcript", "subtitles"),
-            accentHex = 0xFF22E58A
+            accentHex = 0xFF22E58AL
         ),
 
-        // === AI TOOLS ===
         WebsiteEntry(
             id = "gemini_google",
             name = "Google Gemini",
@@ -1282,7 +1314,7 @@ object CatalogSeedData {
             domain = "gemini.google.com",
             category = WebsiteCategory.AI_TOOLS,
             subcategory = "AI Assistant",
-            description = "Google's multimodal AI assistant for writing, coding, brainstorming, document analysis, and multilingual help.",
+            description = "Google\\'s multimodal AI assistant for writing, coding, brainstorming, document analysis, and multilingual help.",
             features = listOf("Multilingual chat (Hindi, English+)", "Code & math assistance", "Image & document analysis", "Deep Research"),
             pricing = PricingTier.FREEMIUM,
             pricingNote = "Free access; Advanced plan optional",
@@ -1290,8 +1322,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("ai chatbot", "write email", "coding help", "summarize", "translate", "gemini"),
-            accentHex = 0xFF4285F4
+            accentHex = 0xFF4285F4L
         ),
+
         WebsiteEntry(
             id = "perplexity_ai",
             name = "Perplexity",
@@ -1307,8 +1340,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("ai search", "research", "citations", "fact check", "answer engine"),
-            accentHex = 0xFF20B8CD
+            accentHex = 0xFF20B8CDL
         ),
+
         WebsiteEntry(
             id = "chatgpt_com",
             name = "ChatGPT",
@@ -1324,8 +1358,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("ai assistant", "write essay", "chatbot", "coding", "chatgpt"),
-            accentHex = 0xFF10A37F
+            accentHex = 0xFF10A37FL
         ),
+
         WebsiteEntry(
             id = "claude_ai",
             name = "Claude",
@@ -1341,8 +1376,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("ai writing", "coding assistant", "summarize pdf", "claude"),
-            accentHex = 0xFFD97757
+            accentHex = 0xFFD97757L
         ),
+
         WebsiteEntry(
             id = "notebooklm_google",
             name = "NotebookLM",
@@ -1358,8 +1394,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("study notes", "summarize pdf", "audio summary", "research assistant"),
-            accentHex = 0xFF00E5FF
+            accentHex = 0xFF00E5FFL
         ),
+
         WebsiteEntry(
             id = "gamma_app",
             name = "Gamma",
@@ -1375,10 +1412,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("ai ppt", "presentation maker", "slides generator", "pitch deck"),
-            accentHex = 0xFF9D6BFF
+            accentHex = 0xFF9D6BFFL
         ),
 
-        // === WEB & APP DEVELOPMENT ===
         WebsiteEntry(
             id = "framer_com",
             name = "Framer",
@@ -1390,12 +1426,13 @@ object CatalogSeedData {
             features = listOf("AI site wireframe & copy", "Smooth animations", "Custom domain & SSL", "Built-in CMS"),
             pricing = PricingTier.FREEMIUM,
             pricingNote = "Free on framer.website subdomain; paid for custom domain",
-            languages = listOf("English"),
+            languages = listOf("E", "n", "g", "l", "i", "s", "h"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("build a website using ai", "ai website builder", "landing page", "portfolio site", "website banana"),
-            accentHex = 0xFF0099FF
+            accentHex = 0xFF0099FFL
         ),
+
         WebsiteEntry(
             id = "wix_com",
             name = "Wix",
@@ -1411,8 +1448,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("build website", "ai website builder", "ecommerce store", "business website"),
-            accentHex = 0xFF0C6EFC
+            accentHex = 0xFF0C6EFCL
         ),
+
         WebsiteEntry(
             id = "carrd_co",
             name = "Carrd",
@@ -1424,12 +1462,13 @@ object CatalogSeedData {
             features = listOf("Ultra-fast 1-page sites", "No coding required", "Responsive templates", "Affordable custom domains"),
             pricing = PricingTier.FREEMIUM,
             pricingNote = "Free up to 3 sites; Pro from $19/year",
-            languages = listOf("English"),
+            languages = listOf("E", "n", "g", "l", "i", "s", "h"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("simple website", "portfolio", "link in bio", "landing page"),
-            accentHex = 0xFF22E58A
+            accentHex = 0xFF22E58AL
         ),
+
         WebsiteEntry(
             id = "replit_com",
             name = "Replit",
@@ -1441,12 +1480,13 @@ object CatalogSeedData {
             features = listOf("AI Agent builds apps from prompts", "Instant cloud hosting", "50+ programming languages", "Live preview"),
             pricing = PricingTier.FREEMIUM,
             pricingNote = "Free starter tier; Core for Agent & always-on apps",
-            languages = listOf("English"),
+            languages = listOf("E", "n", "g", "l", "i", "s", "h"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("build app with ai", "build website using ai", "online ide", "code online", "deploy web app"),
-            accentHex = 0xFFF26207
+            accentHex = 0xFFF26207L
         ),
+
         WebsiteEntry(
             id = "vercel_com",
             name = "Vercel",
@@ -1458,14 +1498,13 @@ object CatalogSeedData {
             features = listOf("Free hobby hosting & SSL", "Git auto-deployments", "Global edge CDN", "v0 AI UI builder"),
             pricing = PricingTier.FREEMIUM,
             pricingNote = "Free Hobby tier for personal projects",
-            languages = listOf("English"),
+            languages = listOf("E", "n", "g", "l", "i", "s", "h"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("host website free", "deploy react", "v0 ai", "web hosting"),
-            accentHex = 0xFF00E5FF
+            accentHex = 0xFF00E5FFL
         ),
 
-        // === PRODUCTIVITY & RESUME ===
         WebsiteEntry(
             id = "flowcv_com",
             name = "FlowCV",
@@ -1481,8 +1520,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("create a resume", "cv maker", "free resume pdf", "ats resume", "resume banana", "biodata"),
-            accentHex = 0xFF9D6BFF
+            accentHex = 0xFF9D6BFFL
         ),
+
         WebsiteEntry(
             id = "canva_resumes",
             name = "Canva Resume Builder",
@@ -1498,8 +1538,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("create resume", "cv template", "resume builder", "job application"),
-            accentHex = 0xFF00C4CC
+            accentHex = 0xFF00C4CCL
         ),
+
         WebsiteEntry(
             id = "overleaf_com",
             name = "Overleaf",
@@ -1507,7 +1548,7 @@ object CatalogSeedData {
             domain = "overleaf.com",
             category = WebsiteCategory.PRODUCTIVITY,
             subcategory = "LaTeX Resumes & Papers",
-            description = "Collaborative online LaTeX editor widely used for clean academic papers and engineering resumes (Jake's Resume).",
+            description = "Collaborative online LaTeX editor widely used for clean academic papers and engineering resumes (Jake\\'s Resume).",
             features = listOf("Live PDF preview", "Thousands of CV & paper templates", "Real-time collaboration", "No local install"),
             pricing = PricingTier.FREEMIUM,
             pricingNote = "Free for individuals; paid for extra collaborators",
@@ -1515,8 +1556,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("latex resume", "academic paper", "engineering cv", "create resume"),
-            accentHex = 0xFF47A141
+            accentHex = 0xFF47A141L
         ),
+
         WebsiteEntry(
             id = "notion_so",
             name = "Notion",
@@ -1532,8 +1574,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("notes app", "project tracker", "todo", "wiki", "organize"),
-            accentHex = 0xFFFFFFFF
+            accentHex = 0xFFFFFFFFL
         ),
+
         WebsiteEntry(
             id = "excalidraw_com",
             name = "Excalidraw",
@@ -1549,10 +1592,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("flowchart", "diagram", "whiteboard", "mind map", "sketch"),
-            accentHex = 0xFF6965DB
+            accentHex = 0xFF6965DBL
         ),
 
-        // === OTHER ONLINE SERVICES ===
         WebsiteEntry(
             id = "wetransfer_com",
             name = "WeTransfer",
@@ -1568,8 +1610,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("send large files", "share big video", "file transfer", "badi file bheje"),
-            accentHex = 0xFF00E5FF
+            accentHex = 0xFF00E5FFL
         ),
+
         WebsiteEntry(
             id = "virustotal_com",
             name = "VirusTotal",
@@ -1581,12 +1624,13 @@ object CatalogSeedData {
             features = listOf("Scan unknown links", "Check files for malware", "70+ security scanners", "Instant verdict"),
             pricing = PricingTier.FREE,
             pricingNote = "Free for public file & URL scans",
-            languages = listOf("English"),
+            languages = listOf("E", "n", "g", "l", "i", "s", "h"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("check link safe", "scan file virus", "malware check", "phishing check"),
-            accentHex = 0xFF394EFF
+            accentHex = 0xFF394EFFL
         ),
+
         WebsiteEntry(
             id = "speedtest_net",
             name = "Speedtest by Ookla",
@@ -1602,8 +1646,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("internet speed test", "wifi speed", "check ping", "net speed check"),
-            accentHex = 0xFF1CB0F6
+            accentHex = 0xFF1CB0F6L
         ),
+
         WebsiteEntry(
             id = "deepl_com",
             name = "DeepL Translator",
@@ -1619,8 +1664,9 @@ object CatalogSeedData {
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("translate document", "language translator", "translate pdf", "anuvad"),
-            accentHex = 0xFF0F2B46
+            accentHex = 0xFF0F2B46L
         ),
+
         WebsiteEntry(
             id = "archive_org_wayback",
             name = "Wayback Machine",
@@ -1632,11 +1678,149 @@ object CatalogSeedData {
             features = listOf("Browse old website versions", "Recover deleted articles", "Save live snapshots", "Free nonprofit archive"),
             pricing = PricingTier.FREE,
             pricingNote = "100% free Internet Archive tool",
-            languages = listOf("English"),
+            languages = listOf("E", "n", "g", "l", "i", "s", "h"),
             trustStatus = TrustStatus.VERIFIED,
             lastVerifiedDate = "2026-12-08",
             keywords = listOf("old website", "deleted webpage", "web history", "archive"),
-            accentHex = 0xFFFFFFFF
+            accentHex = 0xFFFFFFFFL
+        ),
+
+        // === SHOPPING ===
+        WebsiteEntry(
+            id = "amazon_in",
+            name = "Amazon India",
+            officialUrl = "https://www.amazon.in",
+            domain = "amazon.in",
+            category = WebsiteCategory.SHOPPING,
+            subcategory = "E-Commerce & Electronics",
+            description = "Official Amazon India store for electronics, fashion, home essentials, daily deals, and fast Prime delivery.",
+            features = listOf("Millions of verified products", "Fast & reliable delivery", "Secure payments & UPI", "Easy returns & customer support"),
+            pricing = PricingTier.FREEMIUM,
+            pricingNote = "Free shipping above threshold; Prime optional",
+            languages = listOf("English", "Hindi", "Tamil", "Telugu", "Kannada"),
+            trustStatus = TrustStatus.VERIFIED,
+            lastVerifiedDate = "2026-12-08",
+            keywords = listOf("amazon", "online shopping", "buy electronics", "fashion", "amazon india", "shopping site", "online store"),
+            accentHex = 0xFFFF9900
+        ),
+        WebsiteEntry(
+            id = "flipkart_com",
+            name = "Flipkart",
+            officialUrl = "https://www.flipkart.com",
+            domain = "flipkart.com",
+            category = WebsiteCategory.SHOPPING,
+            subcategory = "E-Commerce & Fashion",
+            description = "Leading Indian e-commerce marketplace for mobile phones, fashion, home appliances, groceries, and seasonal mega sales.",
+            features = listOf("Top Indian e-commerce platform", "Big Billion Days & seasonal sales", "Wide range of fashion & gadgets", "No-cost EMI & secure checkout"),
+            pricing = PricingTier.FREEMIUM,
+            pricingNote = "Free delivery on eligible orders",
+            languages = listOf("English", "Hindi", "Regional languages"),
+            trustStatus = TrustStatus.VERIFIED,
+            lastVerifiedDate = "2026-12-08",
+            keywords = listOf("flipkart", "online shopping india", "buy mobile", "fashion store", "flipkart shopping"),
+            accentHex = 0xFF2874F0
+        ),
+        WebsiteEntry(
+            id = "myntra_com",
+            name = "Myntra",
+            officialUrl = "https://www.myntra.com",
+            domain = "myntra.com",
+            category = WebsiteCategory.SHOPPING,
+            subcategory = "Fashion & Lifestyle",
+            description = "India's top fashion and lifestyle destination for clothing, footwear, beauty products, and trending apparel brands.",
+            features = listOf("100% genuine fashion brands", "Latest clothing & footwear trends", "Easy 30-day returns & exchanges", "End of Reason Sale"),
+            pricing = PricingTier.FREEMIUM,
+            pricingNote = "Free shipping for Insider members",
+            languages = listOf("English", "Hindi"),
+            trustStatus = TrustStatus.VERIFIED,
+            lastVerifiedDate = "2026-12-08",
+            keywords = listOf("myntra", "online fashion", "buy clothes", "shoes", "lifestyle", "myntra shopping"),
+            accentHex = 0xFFFF3F6C
+        ),
+        WebsiteEntry(
+            id = "ajio_com",
+            name = "AJIO",
+            officialUrl = "https://www.ajio.com",
+            domain = "ajio.com",
+            category = WebsiteCategory.SHOPPING,
+            subcategory = "Trendy Fashion",
+            description = "Curated online fashion destination featuring handpicked styles, indie brands, international labels, and ethnic wear.",
+            features = listOf("Handpicked indie & western styles", "AJIO Own exclusive collections", "Easy returns", "Daily styling deals"),
+            pricing = PricingTier.FREEMIUM,
+            pricingNote = "Free shipping offers available",
+            languages = listOf("English"),
+            trustStatus = TrustStatus.VERIFIED,
+            lastVerifiedDate = "2026-12-08",
+            keywords = listOf("ajio", "fashion store", "trendy clothes", "online clothing", "ajio sale"),
+            accentHex = 0xFF232B38
+        ),
+        WebsiteEntry(
+            id = "blinkit_com",
+            name = "Blinkit",
+            officialUrl = "https://blinkit.com",
+            domain = "blinkit.com",
+            category = WebsiteCategory.SHOPPING,
+            subcategory = "Quick Grocery Delivery",
+            description = "Instant quick-commerce delivery service for groceries, fresh vegetables, snacks, and daily household essentials in minutes.",
+            features = listOf("Lightning-fast 10-minute delivery", "Fresh fruits & vegetables", "Groceries & daily essentials", "Live order tracking"),
+            pricing = PricingTier.FREE,
+            pricingNote = "Free delivery on orders above minimum value",
+            languages = listOf("English", "Hindi"),
+            trustStatus = TrustStatus.VERIFIED,
+            lastVerifiedDate = "2026-12-08",
+            keywords = listOf("blinkit", "groceries delivery", "grocery shopping", "quick commerce", "vegetables online"),
+            accentHex = 0xFFFFC800
+        ),
+        WebsiteEntry(
+            id = "zepto_now",
+            name = "Zepto",
+            officialUrl = "https://www.zeptonow.com",
+            domain = "zeptonow.com",
+            category = WebsiteCategory.SHOPPING,
+            subcategory = "Quick Grocery Delivery",
+            description = "Rapid 10-minute grocery and daily essentials delivery app and web store operating across major Indian cities.",
+            features = listOf("Ultra-fast 10-minute delivery", "Wide grocery & snack catalog", "Zepto Pass savings", "Transparent pricing"),
+            pricing = PricingTier.FREE,
+            pricingNote = "Standard delivery charges apply",
+            languages = listOf("English"),
+            trustStatus = TrustStatus.VERIFIED,
+            lastVerifiedDate = "2026-12-08",
+            keywords = listOf("zepto", "zeptonow", "grocery app", "fast grocery delivery"),
+            accentHex = 0xFF5D2380
+        ),
+        WebsiteEntry(
+            id = "meesho_com",
+            name = "Meesho",
+            officialUrl = "https://www.meesho.com",
+            domain = "meesho.com",
+            category = WebsiteCategory.SHOPPING,
+            subcategory = "Affordable Wholesale & Fashion",
+            description = "Popular Indian social commerce and budget-friendly shopping platform offering lowest prices on fashion, home, and beauty.",
+            features = listOf("Lowest wholesale prices online", "Cash on delivery available", "Reselling & direct buying", "Huge variety of budget products"),
+            pricing = PricingTier.FREE,
+            pricingNote = "Free delivery on most products",
+            languages = listOf("English", "Hindi", "Regional languages"),
+            trustStatus = TrustStatus.VERIFIED,
+            lastVerifiedDate = "2026-12-08",
+            keywords = listOf("meesho", "budget shopping", "cheap clothes online", "wholesale shopping", "meesho app"),
+            accentHex = 0xFFF43397
+        ),
+        WebsiteEntry(
+            id = "jiomart_com",
+            name = "JioMart",
+            officialUrl = "https://www.jiomart.com",
+            domain = "jiomart.com",
+            category = WebsiteCategory.SHOPPING,
+            subcategory = "Groceries & Electronics",
+            description = "Reliance JioMart online supermarket for groceries, fresh farm produce, electronics, fashion, and home care.",
+            features = listOf("Groceries, electronics & fashion", "Reliance retail trust & quality", "Express & scheduled delivery", "Regular discounts & offers"),
+            pricing = PricingTier.FREEMIUM,
+            pricingNote = "Free delivery offers",
+            languages = listOf("English", "Hindi"),
+            trustStatus = TrustStatus.VERIFIED,
+            lastVerifiedDate = "2026-12-08",
+            keywords = listOf("jiomart", "reliance grocery", "online supermarket", "fruits and vegetables"),
+            accentHex = 0xFF008374
         )
     )
 }

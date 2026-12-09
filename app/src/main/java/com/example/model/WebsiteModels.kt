@@ -16,6 +16,7 @@ enum class WebsiteCategory(
     DOCUMENTS_PDF("documents_pdf", "Documents & PDF", "Edit, merge & convert PDFs"),
     WEB_APP_DEV("web_app_dev", "Web & App Dev", "AI site builders, code & hosting"),
     PRODUCTIVITY("productivity", "Productivity", "Resumes, notes & diagrams"),
+    SHOPPING("shopping", "Shopping", "E-commerce, deals & verified stores"),
     OTHER_SERVICES("other_services", "Other Online Services", "Transfers, security & utilities");
 
     companion object {

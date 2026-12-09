@@ -486,6 +486,7 @@ class AiWebsiteSearchService {
                 WebsiteCategory.DOCUMENTS_PDF -> 0xFFE53935
                 WebsiteCategory.WEB_APP_DEV -> 0xFF00B8D4
                 WebsiteCategory.PRODUCTIVITY -> 0xFF9D6BFF
+                WebsiteCategory.SHOPPING -> 0xFFFF9900
                 WebsiteCategory.OTHER_SERVICES -> 0xFF00E5FF
             }
             return WebsiteEntry(

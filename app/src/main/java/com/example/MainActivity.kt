@@ -33,11 +33,13 @@ import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -153,6 +155,13 @@ private val mainTabs = listOf(
         selectedIcon = Icons.Rounded.School,
         unselectedIcon = Icons.Outlined.School,
         testTag = "nav_education"
+    ),
+    TabNavMeta(
+        tab = AppTab.SHOPPING,
+        labelRes = R.string.nav_shopping,
+        selectedIcon = Icons.Rounded.ShoppingBag,
+        unselectedIcon = Icons.Outlined.ShoppingBag,
+        testTag = "nav_shopping"
     )
 )
 
@@ -428,6 +437,7 @@ fun WebNexusAppRoot(
                                                 WebsiteCategory.GOVERNMENT_SERVICES -> activeTab = AppTab.GOVERNMENT
                                                 WebsiteCategory.GAMING -> activeTab = AppTab.GAMING
                                                 WebsiteCategory.EDUCATION -> activeTab = AppTab.EDUCATION
+                                                WebsiteCategory.SHOPPING -> activeTab = AppTab.SHOPPING
                                                 else -> viewModel.openDirectoryForCategory(category)
                                             }
                                         },
@@ -472,6 +482,17 @@ fun WebNexusAppRoot(
 
                                     AppTab.EDUCATION -> CategoryHubScreen(
                                         category = WebsiteCategory.EDUCATION,
+                                        allSites = catalogWebsites,
+                                        onOpenWebsite = openWebsiteInBrowser,
+                                        onShowDetails = viewModel::openWebsiteDetails,
+                                        onAskAiTask = { prompt ->
+                                            activeTab = AppTab.DISCOVER
+                                            viewModel.submitSearch(prompt)
+                                        }
+                                    )
+
+                                    AppTab.SHOPPING -> CategoryHubScreen(
+                                        category = WebsiteCategory.SHOPPING,
                                         allSites = catalogWebsites,
                                         onOpenWebsite = openWebsiteInBrowser,
                                         onShowDetails = viewModel::openWebsiteDetails,
