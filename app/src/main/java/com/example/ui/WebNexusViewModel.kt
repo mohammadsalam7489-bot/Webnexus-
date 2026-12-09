@@ -11,6 +11,7 @@ import com.example.data.local.WebNexusDatabase
 import com.example.data.network.AppUpdateChecker
 import com.example.data.network.AppUpdateState
 import com.example.data.network.LinkCheckResult
+import com.example.data.network.MoviePosterLookupService
 import com.example.model.DiscoverySearchResult
 import com.example.model.PremiumMovieEntry
 import com.example.model.PricingFilter
@@ -81,10 +82,17 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
         appContext = application
     )
     private val appUpdateChecker = AppUpdateChecker()
+    private val posterLookupService = MoviePosterLookupService(application)
 
     val currentAppVersion: String = BuildConfig.VERSION_NAME
 
     val premiumMovies: List<PremiumMovieEntry> = PremiumCatalogData.newReleases
+
+    private val _resolvedPosterUrls = MutableStateFlow(posterLookupService.loadCachedPosters())
+    val resolvedPosterUrls: StateFlow<Map<String, String>> = _resolvedPosterUrls.asStateFlow()
+
+    private val _isFetchingPosters = MutableStateFlow(false)
+    val isFetchingPosters: StateFlow<Boolean> = _isFetchingPosters.asStateFlow()
 
     private val _appUpdateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     val appUpdateState: StateFlow<AppUpdateState> = _appUpdateState.asStateFlow()
@@ -165,7 +173,25 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.ensureCatalogSeeded()
         }
+        refreshMoviePosters(forceRefresh = false)
         checkForUpdates(manual = false)
+    }
+
+    fun refreshMoviePosters(forceRefresh: Boolean = true) {
+        if (_isFetchingPosters.value) return
+        viewModelScope.launch {
+            _isFetchingPosters.value = true
+            try {
+                val updated = posterLookupService.resolveMissingPosters(
+                    movies = premiumMovies,
+                    existingCache = _resolvedPosterUrls.value,
+                    forceRefresh = forceRefresh
+                )
+                _resolvedPosterUrls.value = updated
+            } finally {
+                _isFetchingPosters.value = false
+            }
+        }
     }
 
     fun checkForUpdates(manual: Boolean = true) {

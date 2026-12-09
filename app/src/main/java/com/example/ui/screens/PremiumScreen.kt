@@ -36,12 +36,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -70,6 +72,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +81,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImagePainter
+import coil.compose.rememberAsyncImagePainter
+import coil.request.ImageRequest
 import com.example.R
 import com.example.model.PremiumMediaCategory
 import com.example.model.PremiumMovieEntry
@@ -100,6 +106,9 @@ import com.example.ui.theme.VerifiedGreenBg
 @Composable
 fun PremiumScreen(
     movies: List<PremiumMovieEntry>,
+    resolvedPosterUrls: Map<String, String> = emptyMap(),
+    isFetchingPosters: Boolean = false,
+    onRefreshPosters: () -> Unit = {},
     onOpenMovieUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -201,27 +210,54 @@ fun PremiumScreen(
                                         color = TextPrimary
                                     )
                                     Text(
-                                        text = "${movies.size} Movies & Series • 100% Free",
+                                        text = "${movies.size} Movies & Series • Auto Poster Lookup",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = VerifiedGreen
                                     )
                                 }
                             }
 
-                            IconButton(
-                                onClick = { searchFocusRequester.requestFocus() },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(MidnightSurfaceHigh.copy(alpha = 0.85f))
-                                    .border(1.dp, OfficialGold.copy(alpha = 0.35f), CircleShape)
-                                    .testTag("premium_header_search_icon")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = "Search movies",
-                                    tint = OfficialGold
-                                )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                IconButton(
+                                    onClick = onRefreshPosters,
+                                    enabled = !isFetchingPosters,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(MidnightSurfaceHigh.copy(alpha = 0.85f))
+                                        .border(1.dp, ElectricCyan.copy(alpha = 0.35f), CircleShape)
+                                        .testTag("premium_refresh_posters_icon")
+                                ) {
+                                    if (isFetchingPosters) {
+                                        CircularProgressIndicator(
+                                            color = ElectricCyan,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Refresh,
+                                            contentDescription = "Fetch online movie posters",
+                                            tint = ElectricCyan
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = { searchFocusRequester.requestFocus() },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(MidnightSurfaceHigh.copy(alpha = 0.85f))
+                                        .border(1.dp, OfficialGold.copy(alpha = 0.35f), CircleShape)
+                                        .testTag("premium_header_search_icon")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = "Search movies",
+                                        tint = OfficialGold
+                                    )
+                                }
                             }
                         }
 
@@ -245,7 +281,11 @@ fun PremiumScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "100% Free • Tap any movie poster to open its direct safe link",
+                                    text = if (isFetchingPosters) {
+                                        "Searching internet for real movie posters by title…"
+                                    } else {
+                                        "100% Free • Tap any movie poster to open its direct safe link"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = VerifiedGreen
                                 )
@@ -425,6 +465,7 @@ fun PremiumScreen(
                 items(filteredMovies, key = { it.id }) { movie ->
                     MovieFeaturePosterCard(
                         movie = movie,
+                        onlinePosterUrl = resolvedPosterUrls[movie.id],
                         onImageOrCardClick = { onOpenMovieUrl(movie.directRedirectUrl) }
                     )
                 }
@@ -439,9 +480,23 @@ fun PremiumScreen(
 @Composable
 private fun MovieFeaturePosterCard(
     movie: PremiumMovieEntry,
+    onlinePosterUrl: String?,
     onImageOrCardClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val remotePainter = if (!movie.hasOriginalPosterArtwork && !onlinePosterUrl.isNullOrBlank()) {
+        rememberAsyncImagePainter(
+            model = ImageRequest.Builder(context)
+                .data(onlinePosterUrl)
+                .crossfade(true)
+                .build()
+        )
+    } else {
+        null
+    }
+    val hasLoadedOnlinePoster = remotePainter?.state is AsyncImagePainter.State.Success
+
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MidnightSurfaceElevated,
@@ -459,12 +514,27 @@ private fun MovieFeaturePosterCard(
                     .clickable(onClick = onImageOrCardClick)
                     .testTag("premium_movie_image_${movie.id}")
             ) {
+                // Base cinema backdrop (always present for custom posters or fallback)
                 Image(
                     painter = painterResource(id = movie.posterResId),
                     contentDescription = "${movie.title} poster — tap to open link",
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(if (hasLoadedOnlinePoster) 0.28f else 1f)
                 )
+
+                // Loaded real internet poster displayed cleanly without cropping portrait aspect ratios
+                if (remotePainter != null) {
+                    Image(
+                        painter = remotePainter,
+                        contentDescription = "${movie.title} online movie poster",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(vertical = 4.dp)
+                    )
+                }
 
                 // Dark cinema vignette for legibility
                 Box(
@@ -472,11 +542,11 @@ private fun MovieFeaturePosterCard(
                         .matchParentSize()
                         .background(
                             Brush.verticalGradient(
-                                colors = if (movie.hasOriginalPosterArtwork) {
+                                colors = if (movie.hasOriginalPosterArtwork || hasLoadedOnlinePoster) {
                                     listOf(
                                         Color(0x33050914),
                                         Color.Transparent,
-                                        Color(0xD8050914)
+                                        Color(0xDC050914)
                                     )
                                 } else {
                                     listOf(
@@ -533,8 +603,8 @@ private fun MovieFeaturePosterCard(
                     }
                 }
 
-                if (!movie.hasOriginalPosterArtwork) {
-                    // Bold Cinematic Movie-Name Title Art right on the poster image
+                if (!movie.hasOriginalPosterArtwork && !hasLoadedOnlinePoster) {
+                    // Bold Cinematic Movie-Name Title Art right on the poster image while loading/fallback
                     Column(
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -575,7 +645,7 @@ private fun MovieFeaturePosterCard(
                         }
                     }
                 } else {
-                    // Bottom title overlay for custom poster image (Scene)
+                    // Bottom title overlay when custom or live internet poster is displayed
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -585,13 +655,17 @@ private fun MovieFeaturePosterCard(
                     ) {
                         Text(
                             text = movie.title,
-                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${movie.category.label} Movie • ${movie.genre}",
+                            text = "${movie.category.label} • ${movie.genre}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = OfficialGold
+                            color = OfficialGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

@@ -193,6 +193,8 @@ fun WebNexusAppRoot(
     val govtSearchQuery by viewModel.govtSearchQuery.collectAsStateWithLifecycle()
     val govtSearchUiState by viewModel.govtSearchUiState.collectAsStateWithLifecycle()
     val pendingGovPortalRedirect by viewModel.pendingGovPortalRedirect.collectAsStateWithLifecycle()
+    val resolvedPosterUrls by viewModel.resolvedPosterUrls.collectAsStateWithLifecycle()
+    val isFetchingPosters by viewModel.isFetchingPosters.collectAsStateWithLifecycle()
 
     var activeTab by rememberSaveable { mutableStateOf(AppTab.DISCOVER) }
     var splashFinished by rememberSaveable { mutableStateOf(false) }
@@ -511,6 +513,9 @@ fun WebNexusAppRoot(
 
                                     AppTab.PREMIUM -> PremiumScreen(
                                         movies = viewModel.premiumMovies,
+                                        resolvedPosterUrls = resolvedPosterUrls,
+                                        isFetchingPosters = isFetchingPosters,
+                                        onRefreshPosters = { viewModel.refreshMoviePosters(forceRefresh = true) },
                                         onOpenMovieUrl = { url ->
                                             if (!openExternalUrl(context, url)) {
                                                 scope.launch {

@@ -6,6 +6,7 @@ import com.example.data.local.PremiumCatalogData
 import com.example.data.local.WebNexusDao
 import com.example.data.local.WebsiteEntity
 import com.example.data.network.LinkVerifier
+import com.example.data.network.MoviePosterLookupService
 import com.example.model.PremiumMediaCategory
 import com.example.model.TrustStatus
 import com.example.model.WebsiteCategory
@@ -248,6 +249,15 @@ class WebNexusUnitTest {
 
         val panchayat5 = releases.first { it.id == "series_panchayat_s05" }
         assertEquals("https://linkmake.in/view/ab52Jl1LAU", panchayat5.directRedirectUrl)
+    }
+
+    @Test
+    fun `movie poster lookup normalizes titles and filters non-matching names`() {
+        assertEquals("Panchayat", MoviePosterLookupService.normalizeSearchTitle("Panchayat S05"))
+        assertEquals("Drishyam 3", MoviePosterLookupService.normalizeSearchTitle("Drishyam 3 - The Conclusion"))
+        assertEquals("Street Fighter", MoviePosterLookupService.normalizeSearchTitle("Street Fighter 2026"))
+        assertTrue(MoviePosterLookupService.isReasonableTitleMatch("Drishyam 3", "Drishyam 3 (2026 film)"))
+        assertFalse(MoviePosterLookupService.isReasonableTitleMatch("Hope", "Arizona Desert"))
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {
