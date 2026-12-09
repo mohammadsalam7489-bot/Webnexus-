@@ -343,7 +343,11 @@ fun SearchResultsScreen(
                                             color = SoftVioletContainer
                                         ) {
                                             Text(
-                                                text = if (result.fromCache) "Instant Session" else "${result.detectedLanguage} • AI",
+                                                text = when {
+                                                    result.fromCache -> "Instant Session"
+                                                    result.usedAiSearch -> "${result.detectedLanguage} • AI"
+                                                    else -> result.detectedLanguage
+                                                },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = SoftViolet,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)

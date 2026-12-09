@@ -10,6 +10,7 @@ import com.example.data.local.toDomain
 import com.example.data.local.toEntity
 import com.example.data.network.LinkCheckResult
 import com.example.data.network.LinkVerifier
+import com.example.data.network.LiveWebDiscoveryService
 import com.example.model.DiscoverySearchResult
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
@@ -61,7 +62,8 @@ class WebsiteDiscoveryRepository(
     private val dao: WebNexusDao,
     private val appContext: Context? = null,
     private val aiService: AiWebsiteSearchService = AiWebsiteSearchService(),
-    private val linkVerifier: LinkVerifier = LinkVerifier()
+    private val linkVerifier: LinkVerifier = LinkVerifier(),
+    private val liveWebDiscovery: LiveWebDiscoveryService = LiveWebDiscoveryService(linkVerifier)
 ) {
     // Ephemeral in-memory session cache only (no user search history or data stored on disk/cloud)
     private val sessionCache = ConcurrentHashMap<String, DiscoverySearchResult>()
@@ -227,7 +229,18 @@ class WebsiteDiscoveryRepository(
                 emptyList()
             }
 
-            val combined = (curatedHits + discoveredHits)
+            val liveSupplementHits = if (allowDiscoveredSites && (discoveredHits.isEmpty() || (curatedHits.size + discoveredHits.size) < 4)) {
+                liveWebDiscovery.discoverWebsites(
+                    rawQuery = query,
+                    detectedCategory = aiPayload.primaryCategory,
+                    excludeDomains = seenDomains,
+                    limit = 3
+                ).filter { seenDomains.add(it.domain.lowercase()) }
+            } else {
+                emptyList()
+            }
+
+            val combined = (curatedHits + discoveredHits + liveSupplementHits)
                 .distinctBy { it.domain.lowercase() }
                 .sortedByDescending { it.relevanceScore }
 
@@ -264,7 +277,7 @@ class WebsiteDiscoveryRepository(
             ) {
                 throw e
             }
-            Log.e(TAG, "AI website search failed for '$query'", e)
+            Log.e(TAG, "AI website search unavailable for '$query', switching to 24/7 Live Web Discovery", e)
             val localMatches = if (queryHasGovtIntent) {
                 matchApprovedGovtLocally(
                     query,
@@ -274,10 +287,25 @@ class WebsiteDiscoveryRepository(
                 matchLocalCatalog(query, catalog)
             }
 
+            val intentCategory = detectCategoryIntent(query)
+            val liveWebMatches = if (!queryHasGovtIntent) {
+                liveWebDiscovery.discoverWebsites(
+                    rawQuery = query,
+                    detectedCategory = intentCategory ?: WebsiteCategory.OTHER_SERVICES,
+                    excludeDomains = localMatches.map { it.domain.lowercase() }.toSet(),
+                    limit = 5
+                )
+            } else {
+                emptyList()
+            }
+
+            val mergedMatches = (localMatches + liveWebMatches)
+                .distinctBy { it.domain.lowercase() }
+                .sortedByDescending { it.relevanceScore }
+
             val finalMatches = when {
-                localMatches.isNotEmpty() -> localMatches
+                mergedMatches.isNotEmpty() -> mergedMatches
                 else -> {
-                    val intentCategory = detectCategoryIntent(query)
                     val catMatches = if (intentCategory != null) {
                         catalog.filter { it.category == intentCategory }.take(6)
                     } else emptyList()
@@ -285,17 +313,29 @@ class WebsiteDiscoveryRepository(
                 }
             }
 
-            val topCat = finalMatches.firstOrNull()?.category ?: WebsiteCategory.OTHER_SERVICES
+            val topCat = intentCategory
+                ?: finalMatches.firstOrNull()?.category
+                ?: WebsiteCategory.OTHER_SERVICES
             val fallbackResult = DiscoverySearchResult(
                 query = query,
-                understoodIntent = "Verified matches for \"$query\"",
-                detectedLanguage = "Verified Catalog",
+                understoodIntent = if (liveWebMatches.isNotEmpty()) {
+                    "Live 24/7 web discovery for \"$query\""
+                } else {
+                    "Verified catalog matches for \"$query\""
+                },
+                detectedLanguage = if (liveWebMatches.isNotEmpty()) "Live Web 24/7" else "Verified Catalog",
                 primaryCategory = topCat,
                 results = finalMatches,
                 relatedSearches = emptyList(),
                 usedAiSearch = false,
                 fromCache = false
             )
+            if (liveWebMatches.isNotEmpty()) {
+                if (sessionCache.size >= MAX_SESSION_CACHE_ENTRIES) {
+                    sessionCache.clear()
+                }
+                sessionCache[normalized] = fallbackResult
+            }
             SearchOutcome.Success(fallbackResult)
         }
     }
@@ -399,30 +439,28 @@ class WebsiteDiscoveryRepository(
             .filter { it.length >= 2 && it !in QUERY_STOPWORDS }
 
         return catalog.filter { it.isEnabled }.mapNotNull { site ->
-            var score = 0
+            var matchScore = 0
             val nameLower = site.name.lowercase()
             val descLower = site.description.lowercase()
             val subLower = site.subcategory.lowercase()
             val catLower = site.category.displayName.lowercase()
             val keywordsLower = site.keywords.map { it.lowercase() }
 
-            if (detectedCat != null && site.category == detectedCat) {
-                score += 25
-            }
-
             if (query.lowercase() in keywordsLower || keywordsLower.any { query.lowercase().contains(it) }) {
-                score += 60
+                matchScore += 60
             }
             tokens.forEach { token ->
-                if (nameLower.contains(token)) score += 30
-                if (keywordsLower.any { it.contains(token) }) score += 22
-                if (subLower.contains(token) || catLower.contains(token)) score += 15
-                if (descLower.contains(token)) score += 10
-                if (site.features.any { it.lowercase().contains(token) }) score += 8
+                if (nameLower.contains(token)) matchScore += 30
+                if (keywordsLower.any { it.contains(token) }) matchScore += 22
+                if (subLower.contains(token) || catLower.contains(token)) matchScore += 15
+                if (descLower.contains(token)) matchScore += 10
+                if (site.features.any { it.lowercase().contains(token) }) matchScore += 8
             }
-            if (score >= 18) {
+
+            if (matchScore >= 18) {
+                val categoryBoost = if (detectedCat != null && site.category == detectedCat) 15 else 0
                 site.copy(
-                    relevanceScore = score.coerceAtMost(100),
+                    relevanceScore = (matchScore + categoryBoost).coerceAtMost(100),
                     matchReason = "Matched in curated catalog (${site.subcategory})"
                 )
             } else null

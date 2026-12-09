@@ -285,7 +285,7 @@ class AiWebsiteSearchService {
             Curated Verified Website Catalog (id | name | categoryId | subcategory | pricing | description):
             $catalogDigest
 
-            Return up to 6 total best websites (prioritizing catalogMatches first, and only adding discoveredSites if needed to provide at least 3 strong options or cover a niche not in the catalog).
+            Return up to 6 total best websites (prioritizing catalogMatches first, and for non-government queries always try to include 2-3 trustworthy `discoveredSites` that add new options for the user's topic).
         """.trimIndent()
 
         val rawJson = runWithFallback { model ->

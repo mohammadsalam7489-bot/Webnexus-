@@ -6,6 +6,7 @@ import com.example.data.local.PremiumCatalogData
 import com.example.data.local.WebNexusDao
 import com.example.data.local.WebsiteEntity
 import com.example.data.network.LinkVerifier
+import com.example.data.network.LiveWebDiscoveryService
 import com.example.data.network.MoviePosterLookupService
 import com.example.model.PremiumMediaCategory
 import com.example.model.TrustStatus
@@ -258,6 +259,22 @@ class WebNexusUnitTest {
         assertEquals("Street Fighter", MoviePosterLookupService.normalizeSearchTitle("Street Fighter 2026"))
         assertTrue(MoviePosterLookupService.isReasonableTitleMatch("Drishyam 3", "Drishyam 3 (2026 film)"))
         assertFalse(MoviePosterLookupService.isReasonableTitleMatch("Hope", "Arizona Desert"))
+    }
+
+    @Test
+    fun `live web discovery cleans hinglish prompts and blocks unsafe or social noise domains`() {
+        assertEquals(
+            "photo background remove",
+            LiveWebDiscoveryService.buildWebSearchQuery("photo ka background hatane wala new website btao")
+        )
+        assertEquals(
+            "video editing watermark",
+            LiveWebDiscoveryService.buildWebSearchQuery("free video editing without watermark site")
+        )
+        assertTrue(LiveWebDiscoveryService.isBlockedDomain("uidai.gov.in"))
+        assertTrue(LiveWebDiscoveryService.isBlockedDomain("duckduckgo.com"))
+        assertFalse(LiveWebDiscoveryService.isBlockedDomain("remove.bg"))
+        assertFalse(LiveWebDiscoveryService.isBlockedDomain("photopea.com"))
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {
