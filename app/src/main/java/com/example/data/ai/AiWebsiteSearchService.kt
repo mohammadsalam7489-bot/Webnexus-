@@ -13,6 +13,7 @@ import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.ai.type.UnknownException
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
@@ -230,11 +231,14 @@ class AiWebsiteSearchService {
         if (e is RequestTimeoutException || e is QuotaExceededException) {
             return true
         }
+        val message = e.message.orEmpty().lowercase()
+        if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+            return false
+        }
+        if (e is UnknownException) {
+            return true
+        }
         if (e is ServerException) {
-            val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
-                return false
-            }
             return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
                 TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
         }
@@ -246,14 +250,14 @@ class AiWebsiteSearchService {
             return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
+            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!isTransientAiFailure(e)) {
                 throw e
             }
-            Log.w(TAG, "Primary model hit transient failure; falling back", e)
+            Log.w(TAG, "Primary model hit transient failure (${e.javaClass.simpleName}); falling back")
         }
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
     }

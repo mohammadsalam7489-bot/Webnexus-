@@ -15,6 +15,7 @@ import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.security.AppCheckMode
 import com.example.security.resolveAppCheckMode
+import com.example.ui.WebNexusViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -254,12 +255,18 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `movie poster lookup normalizes titles and filters non-matching names`() {
+    fun `movie poster lookup normalizes titles, filters non-matching names, and extracts ddg tokens`() {
         assertEquals("Panchayat", MoviePosterLookupService.normalizeSearchTitle("Panchayat S05"))
         assertEquals("Drishyam 3", MoviePosterLookupService.normalizeSearchTitle("Drishyam 3 - The Conclusion"))
+        assertEquals("Drishyam 3 The Conclusion", MoviePosterLookupService.normalizeFullTitle("Drishyam 3 - The Conclusion"))
+        assertEquals("Bhedh Sach Ki Keemat", MoviePosterLookupService.normalizeFullTitle("Bhedh - Sach Ki Keemat S01"))
         assertEquals("Street Fighter", MoviePosterLookupService.normalizeSearchTitle("Street Fighter 2026"))
         assertTrue(MoviePosterLookupService.isReasonableTitleMatch("Drishyam 3", "Drishyam 3 (2026 film)"))
         assertFalse(MoviePosterLookupService.isReasonableTitleMatch("Hope", "Arizona Desert"))
+        assertEquals(
+            "4-1234567890",
+            MoviePosterLookupService.extractDuckDuckGoVqd("vqd=4-1234567890&amp;other=1")
+        )
     }
 
     @Test
@@ -291,6 +298,50 @@ class WebNexusUnitTest {
             "https://lichess.org/assets/hero-shot.png",
             WebsitePreviewLookupService.extractPreviewImageUrl(htmlRelative, "https://lichess.org/play")
         )
+    }
+
+    @Test
+    fun `zero-api discovery parses duckduckgo html, play store apps, and free or app intents`() {
+        val intentsApp = LiveWebDiscoveryService.detectSearchIntents("free video editing wala playstore app btao")
+        assertTrue(intentsApp.wantsFree)
+        assertTrue(intentsApp.wantsPlayStoreApp)
+        assertFalse(intentsApp.wantsWebsiteOnly)
+
+        val intentsWeb = LiveWebDiscoveryService.detectSearchIntents("free resume maker website")
+        assertTrue(intentsWeb.wantsFree)
+        assertFalse(intentsWeb.wantsPlayStoreApp)
+        assertTrue(intentsWeb.wantsWebsiteOnly)
+
+        val sampleDdg = """
+            <div class="result">
+              <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fclipchamp.com%2Fen%2F&amp;rut=1">Clipchamp Free Video Editor - Online</a>
+              <a class="result__snippet">Create videos for free without watermark directly in browser.</a>
+            </div>
+        """.trimIndent()
+        val webHits = LiveWebDiscoveryService.parseDuckDuckGoHtml(sampleDdg, wantsFree = true)
+        assertEquals(1, webHits.size)
+        assertEquals("https://clipchamp.com/en/", webHits.first().rawUrl)
+        assertEquals("Free", webHits.first().pricingLabel)
+
+        val samplePlay = """
+            <a class="Si6A0c Gy4nib" href="/store/apps/details?id=com.photoroom.app">
+              <span>Photoroom: AI Photo Editor</span><span>Photoroom Studio</span><span>4.5</span><span>star</span>
+            </a>
+        """.trimIndent()
+        val playHits = LiveWebDiscoveryService.parseGooglePlaySearchHtml(samplePlay, wantsFree = true, explicitAppRequest = true)
+        assertEquals(1, playHits.size)
+        assertEquals("https://play.google.com/store/apps/details?id=com.photoroom.app", playHits.first().rawUrl)
+        assertTrue(playHits.first().isPlayStoreApp)
+        assertEquals("Photoroom: AI Photo Editor", playHits.first().name)
+    }
+
+    @Test
+    fun `premium access password accepts exact WEBNEXUS0 and rejects invalid inputs`() {
+        assertTrue(WebNexusViewModel.isValidPremiumPassword("WEBNEXUS0"))
+        assertTrue(WebNexusViewModel.isValidPremiumPassword("  WEBNEXUS0  "))
+        assertFalse(WebNexusViewModel.isValidPremiumPassword("webnexus0"))
+        assertFalse(WebNexusViewModel.isValidPremiumPassword("WEBNEXUS"))
+        assertFalse(WebNexusViewModel.isValidPremiumPassword(""))
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {

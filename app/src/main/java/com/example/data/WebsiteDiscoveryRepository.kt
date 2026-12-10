@@ -241,7 +241,7 @@ class WebsiteDiscoveryRepository(
             }
 
             val combined = (curatedHits + discoveredHits + liveSupplementHits)
-                .distinctBy { it.domain.lowercase() }
+                .distinctBy { resultDedupeKey(it) }
                 .sortedByDescending { it.relevanceScore }
 
             val finalResults = when {
@@ -277,7 +277,10 @@ class WebsiteDiscoveryRepository(
             ) {
                 throw e
             }
-            Log.e(TAG, "AI website search unavailable for '$query', switching to 24/7 Live Web Discovery", e)
+            Log.w(
+                TAG,
+                "AI website search unavailable for '$query' (${e.javaClass.simpleName}: ${e.message}); switching to 24/7 Live Web Discovery"
+            )
             val localMatches = if (queryHasGovtIntent) {
                 matchApprovedGovtLocally(
                     query,
@@ -287,20 +290,21 @@ class WebsiteDiscoveryRepository(
                 matchLocalCatalog(query, catalog)
             }
 
+            val queryIntents = LiveWebDiscoveryService.detectSearchIntents(query)
             val intentCategory = detectCategoryIntent(query)
             val liveWebMatches = if (!queryHasGovtIntent) {
                 liveWebDiscovery.discoverWebsites(
                     rawQuery = query,
                     detectedCategory = intentCategory ?: WebsiteCategory.OTHER_SERVICES,
                     excludeDomains = localMatches.map { it.domain.lowercase() }.toSet(),
-                    limit = 5
+                    limit = 6
                 )
             } else {
                 emptyList()
             }
 
             val mergedMatches = (localMatches + liveWebMatches)
-                .distinctBy { it.domain.lowercase() }
+                .distinctBy { resultDedupeKey(it) }
                 .sortedByDescending { it.relevanceScore }
 
             val finalMatches = when {
@@ -316,14 +320,20 @@ class WebsiteDiscoveryRepository(
             val topCat = intentCategory
                 ?: finalMatches.firstOrNull()?.category
                 ?: WebsiteCategory.OTHER_SERVICES
+            val intentSummary = when {
+                liveWebMatches.isNotEmpty() && queryIntents.wantsPlayStoreApp ->
+                    "Live Play Store & Web discovery for \"$query\""
+                liveWebMatches.isNotEmpty() && queryIntents.wantsFree ->
+                    "Free verified websites & tools for \"$query\""
+                liveWebMatches.isNotEmpty() ->
+                    "Live 24/7 web discovery for \"$query\""
+                else ->
+                    "Verified catalog matches for \"$query\""
+            }
             val fallbackResult = DiscoverySearchResult(
                 query = query,
-                understoodIntent = if (liveWebMatches.isNotEmpty()) {
-                    "Live 24/7 web discovery for \"$query\""
-                } else {
-                    "Verified catalog matches for \"$query\""
-                },
-                detectedLanguage = if (liveWebMatches.isNotEmpty()) "Live Web 24/7" else "Verified Catalog",
+                understoodIntent = intentSummary,
+                detectedLanguage = if (liveWebMatches.isNotEmpty()) "Live 24/7 • No API Key" else "Verified Catalog",
                 primaryCategory = topCat,
                 results = finalMatches,
                 relatedSearches = emptyList(),
@@ -486,6 +496,11 @@ class WebsiteDiscoveryRepository(
     private fun isGovOrNicDomain(urlOrHost: String): Boolean {
         val lower = urlOrHost.lowercase()
         return lower.contains(".gov") || lower.contains(".nic.")
+    }
+
+    private fun resultDedupeKey(entry: WebsiteEntry): String {
+        val dom = entry.domain.lowercase()
+        return if (dom == "play.google.com") entry.officialUrl.lowercase() else dom
     }
 
     private fun normalizeQuery(query: String): String =

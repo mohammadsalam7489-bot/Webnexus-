@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -147,7 +146,6 @@ fun CategoryHubScreen(
     onOpenWebsite: (WebsiteEntry) -> Unit,
     onShowDetails: (WebsiteEntry) -> Unit,
     onAskAiTask: (String) -> Unit,
-    onOpenPremium: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val meta = remember(category) { hubMetadataFor(category) }
@@ -278,52 +276,6 @@ fun CategoryHubScreen(
                                     )
                                 }
                             }
-                        }
-                    }
-                }
-            }
-
-            if (category == WebsiteCategory.ENTERTAINMENT && onOpenPremium != null) {
-                item {
-                    Surface(
-                        onClick = onOpenPremium,
-                        shape = RoundedCornerShape(18.dp),
-                        color = OfficialGoldBg,
-                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.55f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("media_hub_open_premium_button")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WorkspacePremium,
-                                contentDescription = "Premium",
-                                tint = OfficialGold,
-                                modifier = Modifier.size(28.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Free Movies & Series Hub",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = OfficialGold
-                                )
-                                Text(
-                                    text = "100% Free • South, Bollywood, Hollywood & Series",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextPrimary
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "Go to Premium",
-                                tint = OfficialGold
-                            )
                         }
                     }
                 }

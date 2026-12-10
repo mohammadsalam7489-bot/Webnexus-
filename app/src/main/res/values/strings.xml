@@ -40,4 +40,12 @@
     <string name="open_official_website">Open Official Website</string>
     <string name="govt_independent_note">WebNexus is an independent directory, not a government website.</string>
     <string name="govt_no_match">No verified government service link was found for your search.</string>
+    <string name="premium_lock_title">Premium Access</string>
+    <string name="premium_lock_subtitle">Enter password to unlock</string>
+    <string name="premium_lock_hint">Password</string>
+    <string name="premium_lock_unlock">Unlock</string>
+    <string name="premium_lock_cancel">Cancel</string>
+    <string name="premium_lock_error">Incorrect password. Try again.</string>
+    <string name="premium_lock_show_cd">Show password</string>
+    <string name="premium_lock_hide_cd">Hide password</string>
 </resources>

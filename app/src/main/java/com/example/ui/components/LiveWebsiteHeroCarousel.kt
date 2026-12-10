@@ -1,30 +1,23 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -35,7 +28,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -57,11 +53,8 @@ import com.example.data.network.WebsitePreviewLookupService
 import com.example.model.WebsiteEntry
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBg
-import com.example.ui.theme.MidnightBorder
 import com.example.ui.theme.MidnightSurface
-import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.VerifiedGreen
 import kotlinx.coroutines.delay
 import kotlin.math.absoluteValue
 
@@ -78,45 +71,62 @@ fun LiveWebsiteHeroCarousel(
 
     if (orderedSites.isEmpty()) return
 
-    val pagerState = rememberPagerState(pageCount = { orderedSites.size })
+    val totalSites = orderedSites.size
 
-    val infiniteTransition = rememberInfiniteTransition(label = "live_carousel_fx")
-    val liveDotAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(850, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "live_dot_alpha"
-    )
+    key(totalSites) {
+        val virtualPageCount = if (totalSites <= 1) totalSites else totalSites * 400
+        val startPage = if (totalSites <= 1) 0 else (virtualPageCount / 2) - ((virtualPageCount / 2) % totalSites)
+        val pagerState = rememberPagerState(
+            initialPage = startPage,
+            pageCount = { virtualPageCount }
+        )
+        val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
+        var pauseUntilMs by remember { mutableLongStateOf(0L) }
 
-    // Pure auto-slide loop: automatically slides across every website image continuously
-    LaunchedEffect(orderedSites.size) {
-        if (orderedSites.size <= 1) return@LaunchedEffect
-        while (true) {
-            delay(2300L)
-            val nextPage = (pagerState.currentPage + 1) % orderedSites.size
-            pagerState.animateScrollToPage(
-                page = nextPage,
-                animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing)
-            )
+        LaunchedEffect(isDragged) {
+            if (isDragged) {
+                pauseUntilMs = System.currentTimeMillis() + 5000L
+            }
         }
-    }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("hero_live_website_carousel"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+        // Auto-slide loop: glides smoothly forward, pauses cleanly when user swipes back/forward manually
+        LaunchedEffect(totalSites) {
+            if (totalSites <= 1) return@LaunchedEffect
+            var elapsedSinceSlide = 0L
+            while (true) {
+                delay(250L)
+                val now = System.currentTimeMillis()
+                if (isDragged || pagerState.isScrollInProgress || now < pauseUntilMs) {
+                    elapsedSinceSlide = if (now < pauseUntilMs) 1600L else 0L
+                    continue
+                }
+                elapsedSinceSlide += 250L
+                if (elapsedSinceSlide >= 2400L) {
+                    elapsedSinceSlide = 0L
+                    val nextPage = pagerState.currentPage + 1
+                    if (nextPage >= virtualPageCount - 2) {
+                        val realIdx = pagerState.currentPage.mod(totalSites)
+                        pagerState.scrollToPage(startPage + realIdx)
+                    } else {
+                        pagerState.animateScrollToPage(
+                            page = nextPage,
+                            animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing)
+                        )
+                    }
+                }
+            }
+        }
+
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = false,
+            userScrollEnabled = totalSites > 1,
+            beyondViewportPageCount = 1,
             pageSpacing = 12.dp,
-            modifier = Modifier.fillMaxWidth()
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("hero_live_website_carousel")
         ) { page ->
-            val site = orderedSites[page]
+            val site = orderedSites[page.mod(totalSites)]
             val pageOffset = (
                 (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                 ).absoluteValue.coerceIn(0f, 1f)
@@ -138,67 +148,6 @@ fun LiveWebsiteHeroCarousel(
                         alpha = cardAlpha
                     }
             )
-        }
-
-        // Compact Auto-Slide Live Strip
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(VerifiedGreen.copy(alpha = liveDotAlpha))
-                )
-                Text(
-                    text = "AUTO SLIDE • ${orderedSites.size} Websites",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = ElectricCyan
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                val visibleDots = minOf(7, orderedSites.size)
-                val activeSlot = if (orderedSites.size <= visibleDots) {
-                    pagerState.currentPage
-                } else {
-                    (pagerState.currentPage * (visibleDots - 1)) / (orderedSites.size - 1)
-                }
-                for (dot in 0 until visibleDots) {
-                    val isActive = dot == activeSlot
-                    val dotWidth by animateDpAsState(
-                        targetValue = if (isActive) 18.dp else 6.dp,
-                        animationSpec = tween(250),
-                        label = "dot_width"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .height(5.dp)
-                            .width(dotWidth)
-                            .clip(CircleShape)
-                            .background(
-                                if (isActive) ElectricCyan else MidnightBorder.copy(alpha = 0.65f)
-                            )
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "${pagerState.currentPage + 1}/${orderedSites.size}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted
-                )
-            }
         }
     }
 }

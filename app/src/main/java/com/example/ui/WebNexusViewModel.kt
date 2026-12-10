@@ -99,6 +99,9 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
     private val _isFetchingPosters = MutableStateFlow(false)
     val isFetchingPosters: StateFlow<Boolean> = _isFetchingPosters.asStateFlow()
 
+    private val _isPremiumUnlocked = MutableStateFlow(false)
+    val isPremiumUnlocked: StateFlow<Boolean> = _isPremiumUnlocked.asStateFlow()
+
     private val _appUpdateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     val appUpdateState: StateFlow<AppUpdateState> = _appUpdateState.asStateFlow()
 
@@ -208,6 +211,14 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
                 _isFetchingPosters.value = false
             }
         }
+    }
+
+    fun unlockPremium(password: String): Boolean {
+        val valid = isValidPremiumPassword(password)
+        if (valid) {
+            _isPremiumUnlocked.value = true
+        }
+        return valid
     }
 
     fun checkForUpdates(manual: Boolean = true) {
@@ -447,5 +458,11 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
         PricingTier.FREE_TRIAL -> 3
         PricingTier.PAID -> 4
         PricingTier.UNKNOWN -> 5
+    }
+
+    companion object {
+        fun isValidPremiumPassword(input: String): Boolean {
+            return input.trim() == "WEBNEXUS0"
+        }
     }
 }

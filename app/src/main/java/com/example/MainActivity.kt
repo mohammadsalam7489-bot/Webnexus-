@@ -81,6 +81,7 @@ import com.example.ui.WebNexusViewModel
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.GovPortalRedirectDialog
 import com.example.ui.components.MidnightAtmosphereBackground
+import com.example.ui.components.PremiumPasswordDialog
 import com.example.ui.components.WebNexusSplashOverlay
 import com.example.ui.components.WebsiteDetailSheet
 import com.example.ui.screens.CategoryHubScreen
@@ -196,10 +197,20 @@ fun WebNexusAppRoot(
     val resolvedPosterUrls by viewModel.resolvedPosterUrls.collectAsStateWithLifecycle()
     val websitePreviewUrls by viewModel.websitePreviewUrls.collectAsStateWithLifecycle()
     val isFetchingPosters by viewModel.isFetchingPosters.collectAsStateWithLifecycle()
+    val isPremiumUnlocked by viewModel.isPremiumUnlocked.collectAsStateWithLifecycle()
 
     var activeTab by rememberSaveable { mutableStateOf(AppTab.DISCOVER) }
+    var showPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var splashFinished by rememberSaveable { mutableStateOf(false) }
     var revealProgress by remember { mutableFloatStateOf(if (splashFinished) 1f else 0f) }
+
+    val requestPremiumAccess: () -> Unit = {
+        if (isPremiumUnlocked) {
+            activeTab = AppTab.PREMIUM
+        } else {
+            showPremiumPasswordDialog = true
+        }
+    }
 
     val voiceUnavailableMsg = stringResource(R.string.voice_unavailable)
     val browserUnavailableMsg = stringResource(R.string.browser_unavailable)
@@ -449,9 +460,7 @@ fun WebNexusAppRoot(
                                         onOpenAllDirectory = {
                                             viewModel.openDirectoryForCategory(null)
                                         },
-                                        onOpenPremium = {
-                                            activeTab = AppTab.PREMIUM
-                                        },
+                                        onOpenPremium = requestPremiumAccess,
                                         onOpenWebsite = openWebsiteInBrowser
                                     )
 
@@ -463,9 +472,6 @@ fun WebNexusAppRoot(
                                         onAskAiTask = { prompt ->
                                             activeTab = AppTab.DISCOVER
                                             viewModel.submitSearch(prompt)
-                                        },
-                                        onOpenPremium = {
-                                            activeTab = AppTab.PREMIUM
                                         }
                                     )
 
@@ -514,19 +520,26 @@ fun WebNexusAppRoot(
                                         }
                                     )
 
-                                    AppTab.PREMIUM -> PremiumScreen(
-                                        movies = viewModel.premiumMovies,
-                                        resolvedPosterUrls = resolvedPosterUrls,
-                                        isFetchingPosters = isFetchingPosters,
-                                        onRefreshPosters = { viewModel.refreshMoviePosters(forceRefresh = true) },
-                                        onOpenMovieUrl = { url ->
-                                            if (!openExternalUrl(context, url)) {
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar(browserUnavailableMsg)
+                                    AppTab.PREMIUM -> if (isPremiumUnlocked) {
+                                        PremiumScreen(
+                                            movies = viewModel.premiumMovies,
+                                            resolvedPosterUrls = resolvedPosterUrls,
+                                            isFetchingPosters = isFetchingPosters,
+                                            onRefreshPosters = { viewModel.refreshMoviePosters(forceRefresh = true) },
+                                            onOpenMovieUrl = { url ->
+                                                if (!openExternalUrl(context, url)) {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(browserUnavailableMsg)
+                                                    }
                                                 }
                                             }
+                                        )
+                                    } else {
+                                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                                            activeTab = AppTab.DISCOVER
+                                            showPremiumPasswordDialog = true
                                         }
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -567,6 +580,20 @@ fun WebNexusAppRoot(
             onOpenReleasePage = { update -> openUpdateDownload(update, true) },
             onRetryCheck = { viewModel.checkForUpdates(manual = true) },
             onDismiss = viewModel::dismissUpdateDialog
+        )
+    }
+
+    if (showPremiumPasswordDialog) {
+        PremiumPasswordDialog(
+            onSubmitPassword = { entered ->
+                val unlocked = viewModel.unlockPremium(entered)
+                if (unlocked) {
+                    showPremiumPasswordDialog = false
+                    activeTab = AppTab.PREMIUM
+                }
+                unlocked
+            },
+            onDismiss = { showPremiumPasswordDialog = false }
         )
     }
 

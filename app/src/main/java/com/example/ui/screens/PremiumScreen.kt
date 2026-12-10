@@ -198,7 +198,7 @@ fun PremiumScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.WorkspacePremium,
-                                        contentDescription = "Free Movies Hub",
+                                        contentDescription = "Premium Cinema Hub",
                                         tint = OfficialGold,
                                         modifier = Modifier.size(26.dp)
                                     )
@@ -489,6 +489,10 @@ private fun MovieFeaturePosterCard(
         rememberAsyncImagePainter(
             model = ImageRequest.Builder(context)
                 .data(onlinePosterUrl)
+                .addHeader(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                )
                 .crossfade(true)
                 .build()
         )
@@ -514,18 +518,26 @@ private fun MovieFeaturePosterCard(
                     .clickable(onClick = onImageOrCardClick)
                     .testTag("premium_movie_image_${movie.id}")
             ) {
-                // Base cinema backdrop (always present for custom posters or fallback)
-                Image(
-                    painter = painterResource(id = movie.posterResId),
-                    contentDescription = "${movie.title} poster — tap to open link",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(if (hasLoadedOnlinePoster) 0.28f else 1f)
-                )
+                // Base cinema backdrop (shown while loading or if offline)
+                if (!hasLoadedOnlinePoster) {
+                    Image(
+                        painter = painterResource(id = movie.posterResId),
+                        contentDescription = "${movie.title} poster — tap to open link",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
 
-                // Loaded real internet poster displayed cleanly without cropping portrait aspect ratios
+                // Loaded real internet poster: soft full-bleed ambience + crisp centered poster
                 if (remotePainter != null) {
+                    Image(
+                        painter = remotePainter,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(0.32f)
+                    )
                     Image(
                         painter = remotePainter,
                         contentDescription = "${movie.title} online movie poster",
