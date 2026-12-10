@@ -16,6 +16,7 @@ import com.example.model.WebsiteEntry
 import com.example.security.AppCheckMode
 import com.example.security.resolveAppCheckMode
 import com.example.ui.WebNexusViewModel
+import com.example.ui.components.buildShowcaseSlides
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -233,25 +234,52 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `premium catalog contains Scene and all 28 added movies with valid https redirect links and features`() {
-        val releases = PremiumCatalogData.newReleases
-        assertEquals(29, releases.size)
-        assertEquals(releases.size, releases.map { it.id }.toSet().size)
-        assertTrue(releases.all { it.directRedirectUrl.startsWith("https://") })
-        assertTrue(releases.all { it.features.isNotEmpty() })
+    fun `premium catalog contains 33 released titles and 7 locked upcoming December 2026 movies`() {
+        val allItems = PremiumCatalogData.newReleases
+        assertEquals(40, allItems.size)
+        assertEquals(allItems.size, allItems.map { it.id }.toSet().size)
+        assertTrue(allItems.all { it.features.isNotEmpty() })
 
-        val scene = releases.first { it.id == "south_scene_movie" }
+        val released = allItems.filter { !it.isUpcoming }
+        val upcoming = allItems.filter { it.isUpcoming }
+        assertEquals(33, released.size)
+        assertEquals(7, upcoming.size)
+        assertTrue(released.all { it.directRedirectUrl.startsWith("https://") })
+        assertTrue(released.any { it.isTrending })
+
+        // Upcoming December movies MUST have release dates and MUST have download locked (no URL)
+        assertTrue(upcoming.all { it.directRedirectUrl.isBlank() })
+        assertTrue(upcoming.all { it.upcomingReleaseDate.contains("Dec", ignoreCase = true) })
+        assertTrue(upcoming.all { it.upcomingReleaseDate.contains("2026") })
+
+        val slides = buildShowcaseSlides(allItems)
+        assertTrue(slides.any { it.isTrending && !it.isUpcoming })
+        assertTrue(slides.any { it.isUpcoming })
+
+        val scene = released.first { it.id == "south_scene_movie" }
         assertEquals("https://new6.filesdl.top/cloud/LdraUCQelV", scene.directRedirectUrl)
         assertTrue(scene.hasOriginalPosterArtwork)
 
-        val jailer2 = releases.first { it.id == "south_jailer_2" }
+        val jailer2 = released.first { it.id == "south_jailer_2" }
         assertEquals("https://new8.filesdl.top/drive/ZFIjaAnMBQ?d=1", jailer2.directRedirectUrl)
 
-        val drishyam3 = releases.first { it.id == "bollywood_drishyam_3" }
+        val drishyam3 = released.first { it.id == "bollywood_drishyam_3" }
         assertEquals("https://new8.filesdl.top/drive/AhA6kXo4P1", drishyam3.directRedirectUrl)
 
-        val panchayat5 = releases.first { it.id == "series_panchayat_s05" }
+        val panchayat5 = released.first { it.id == "series_panchayat_s05" }
         assertEquals("https://linkmake.in/view/ab52Jl1LAU", panchayat5.directRedirectUrl)
+
+        val ringsOfPower = released.first { it.id == "series_lotr_rings_of_power_s03" }
+        assertEquals("https://linkmake.in/view/au4iJT1vt5", ringsOfPower.directRedirectUrl)
+
+        val bladeRunner = released.first { it.id == "series_blade_runner_2099_s01" }
+        assertEquals("https://linkmake.in/view/c9bqkgdZ5D", bladeRunner.directRedirectUrl)
+
+        val garividiLakshmi = released.first { it.id == "south_garividi_lakshmi_2026" }
+        assertEquals("https://new6.filesdl.top/cloud/v2LIWk0td5", garividiLakshmi.directRedirectUrl)
+
+        val mayookha = released.first { it.id == "south_mayookha_2026" }
+        assertEquals("https://new6.filesdl.top/cloud/vZpJGtsCph", mayookha.directRedirectUrl)
     }
 
     @Test
@@ -260,6 +288,7 @@ class WebNexusUnitTest {
         assertEquals("Drishyam 3", MoviePosterLookupService.normalizeSearchTitle("Drishyam 3 - The Conclusion"))
         assertEquals("Drishyam 3 The Conclusion", MoviePosterLookupService.normalizeFullTitle("Drishyam 3 - The Conclusion"))
         assertEquals("Bhedh Sach Ki Keemat", MoviePosterLookupService.normalizeFullTitle("Bhedh - Sach Ki Keemat S01"))
+        assertEquals("Blade Runner 2099", MoviePosterLookupService.normalizeFullTitle("Blade Runner 2099 S01"))
         assertEquals("Street Fighter", MoviePosterLookupService.normalizeSearchTitle("Street Fighter 2026"))
         assertTrue(MoviePosterLookupService.isReasonableTitleMatch("Drishyam 3", "Drishyam 3 (2026 film)"))
         assertFalse(MoviePosterLookupService.isReasonableTitleMatch("Hope", "Arizona Desert"))

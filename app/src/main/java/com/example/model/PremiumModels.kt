@@ -7,6 +7,7 @@ enum class PremiumMediaCategory(
     val label: String
 ) {
     ALL("all", "All"),
+    UPCOMING("upcoming", "Upcoming"),
     HOLLYWOOD("hollywood", "Hollywood"),
     BOLLYWOOD("bollywood", "Bollywood"),
     SOUTH("south", "South"),
@@ -27,5 +28,8 @@ data class PremiumMovieEntry(
     val features: List<String>,
     val directRedirectUrl: String,
     val hasOriginalPosterArtwork: Boolean = false,
-    val isNewRelease: Boolean = true
+    val isNewRelease: Boolean = true,
+    val isUpcoming: Boolean = false,
+    val upcomingReleaseDate: String = "",
+    val isTrending: Boolean = false
 )

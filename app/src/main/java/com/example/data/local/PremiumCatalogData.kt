@@ -6,7 +6,7 @@ import com.example.model.PremiumMovieEntry
 
 object PremiumCatalogData {
 
-    val newReleases: List<PremiumMovieEntry> = listOf(
+    private val releasedMovies: List<PremiumMovieEntry> = listOf(
         // === FEATURED SOUTH MOVIE (USER PROVIDED ARTWORK) ===
         PremiumMovieEntry(
             id = "south_scene_movie",
@@ -25,10 +25,87 @@ object PremiumCatalogData {
                 "HD / Full HD Direct Redirect"
             ),
             directRedirectUrl = "https://new6.filesdl.top/cloud/LdraUCQelV",
-            hasOriginalPosterArtwork = true
+            hasOriginalPosterArtwork = true,
+            isTrending = true
         ),
 
         // === NEWLY ADDED MOVIES & SERIES ===
+        PremiumMovieEntry(
+            id = "series_lotr_rings_of_power_s03",
+            title = "The Lord of the Rings - The Rings of Power S03",
+            category = PremiumMediaCategory.SERIES,
+            releaseYear = "2026",
+            releaseBadge = "SERIES • S03",
+            genre = "Fantasy • Epic Adventure",
+            languages = listOf("Hindi", "English"),
+            durationOrSeasons = "Season 3 • Complete",
+            qualityOptions = listOf("1080p HEVC", "720p HD"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "Season 3 Complete Dual Audio (Hindi + English)",
+                "100% Free • Direct Episode Link",
+                "HEVC HD with ESub"
+            ),
+            directRedirectUrl = "https://linkmake.in/view/au4iJT1vt5",
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "series_blade_runner_2099_s01",
+            title = "Blade Runner 2099 S01",
+            category = PremiumMediaCategory.SERIES,
+            releaseYear = "2026",
+            releaseBadge = "SCI-FI • S01",
+            genre = "Sci-Fi • Cyberpunk Thriller",
+            languages = listOf("Hindi", "English"),
+            durationOrSeasons = "Season 1 • Complete",
+            qualityOptions = listOf("1080p HEVC", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "Season 1 Completed Dual Audio (Hindi + English)",
+                "100% Free • Direct Series Redirect",
+                "HEVC HD with ESub"
+            ),
+            directRedirectUrl = "https://linkmake.in/view/c9bqkgdZ5D",
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "south_garividi_lakshmi_2026",
+            title = "Garividi Lakshmi",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "SOUTH • 2026",
+            genre = "South • Drama",
+            languages = listOf("Hindi", "Telugu"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "UnCut South Movie (Hindi DD5.1 + Telugu)",
+                "100% Free • Direct Cloud Link",
+                "HD 1080p with ESub"
+            ),
+            directRedirectUrl = "https://new6.filesdl.top/cloud/v2LIWk0td5",
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "south_mayookha_2026",
+            title = "Mayookha",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "SOUTH • 2026",
+            genre = "South • Drama",
+            languages = listOf("Hindi", "Telugu"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "UnCut South Movie (Hindi DD5.1 + Telugu)",
+                "100% Free • Direct Cloud Link",
+                "HD 1080p with ESub"
+            ),
+            directRedirectUrl = "https://new6.filesdl.top/cloud/vZpJGtsCph",
+            isTrending = true
+        ),
         PremiumMovieEntry(
             id = "south_jailer_2",
             title = "Jailer 2",
@@ -45,7 +122,8 @@ object PremiumCatalogData {
                 "100% Free • Direct Safe Drive Link",
                 "Multi-Audio HD Support"
             ),
-            directRedirectUrl = "https://new8.filesdl.top/drive/ZFIjaAnMBQ?d=1"
+            directRedirectUrl = "https://new8.filesdl.top/drive/ZFIjaAnMBQ?d=1",
+            isTrending = true
         ),
         PremiumMovieEntry(
             id = "bollywood_drishyam_3",
@@ -63,7 +141,8 @@ object PremiumCatalogData {
                 "100% Free • Direct Drive Redirect",
                 "Crisp HD Playback & Download"
             ),
-            directRedirectUrl = "https://new8.filesdl.top/drive/AhA6kXo4P1"
+            directRedirectUrl = "https://new8.filesdl.top/drive/AhA6kXo4P1",
+            isTrending = true
         ),
         PremiumMovieEntry(
             id = "series_panchayat_s05",
@@ -81,7 +160,8 @@ object PremiumCatalogData {
                 "100% Free • All Episodes Direct Link",
                 "Family Comedy & Drama"
             ),
-            directRedirectUrl = "https://linkmake.in/view/ab52Jl1LAU"
+            directRedirectUrl = "https://linkmake.in/view/ab52Jl1LAU",
+            isTrending = true
         ),
         PremiumMovieEntry(
             id = "series_kapil_show_s05",
@@ -99,7 +179,8 @@ object PremiumCatalogData {
                 "100% Free • Direct Episode Access",
                 "HD Audio & Video"
             ),
-            directRedirectUrl = "https://linkmake.in/view/jEudqmszYk"
+            directRedirectUrl = "https://linkmake.in/view/jEudqmszYk",
+            isTrending = true
         ),
         PremiumMovieEntry(
             id = "series_chaalchitra_s01",
@@ -189,7 +270,8 @@ object PremiumCatalogData {
                 "100% Free • Direct Cloud Link",
                 "HD Clear Print"
             ),
-            directRedirectUrl = "https://new6.filesdl.top/cloud/YSW99Hb11l"
+            directRedirectUrl = "https://new6.filesdl.top/cloud/YSW99Hb11l",
+            isTrending = true
         ),
         PremiumMovieEntry(
             id = "south_pradhama_drishtiya",
@@ -225,7 +307,8 @@ object PremiumCatalogData {
                 "100% Free • Direct Cloud Link",
                 "HD Video & Clean Audio"
             ),
-            directRedirectUrl = "https://new6.filesdl.top/cloud/CzxCfdihtB"
+            directRedirectUrl = "https://new6.filesdl.top/cloud/CzxCfdihtB",
+            isTrending = true
         ),
         PremiumMovieEntry(
             id = "bollywood_sahan",
@@ -387,7 +470,8 @@ object PremiumCatalogData {
                 "100% Free • Direct Drive Link",
                 "Dual Audio HD Support"
             ),
-            directRedirectUrl = "https://new8.filesdl.top/drive/AZFt8TdR1w?d=1"
+            directRedirectUrl = "https://new8.filesdl.top/drive/AZFt8TdR1w?d=1",
+            isTrending = true
         ),
         PremiumMovieEntry(
             id = "hollywood_7_dogs_2026",
@@ -534,4 +618,157 @@ object PremiumCatalogData {
             directRedirectUrl = "https://linkmake.in/view/2Mp3zaoak6"
         )
     )
+
+    // === UPCOMING DECEMBER 2026 RELEASES (DOWNLOAD LOCKED UNTIL THEATRE/OTT RELEASE) ===
+    val upcomingDecemberReleases: List<PremiumMovieEntry> = listOf(
+        PremiumMovieEntry(
+            id = "upcoming_ghar_no_666",
+            title = "Ghar No. 666",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 11",
+            genre = "Horror • Mystery Thriller",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Releasing Dec 11, 2026",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "Release Date: December 11, 2026 (Theatrical)",
+                "Supernatural Haunted House Horror Thriller",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 11, 2026"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_avengers_doomsday",
+            title = "Avengers: Doomsday",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 17",
+            genre = "Superhero • Sci-Fi Action",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Dec 17, 2026",
+            qualityOptions = listOf("IMAX / 3D Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "Release Date: December 17, 2026 (Global Release)",
+                "Marvel Studios Multiverse Event Film",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 17, 2026"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_dune_part_three",
+            title = "Dune: Part Three",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 18",
+            genre = "Sci-Fi • Epic Adventure",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Dec 18, 2026",
+            qualityOptions = listOf("IMAX / 4K Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "Release Date: December 18, 2026 (Worldwide)",
+                "Sci-Fi Saga Conclusion by Denis Villeneuve",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 18, 2026"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_king_2026",
+            title = "King",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 24",
+            genre = "Action • Crime Thriller",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Releasing Dec 24, 2026",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "Release Date: December 24, 2026 (Christmas Eve)",
+                "High-Stakes Bollywood Action Thriller",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 24, 2026"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_king_100",
+            title = "King 100",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 24",
+            genre = "Mass Action • Drama",
+            languages = listOf("Telugu", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Dec 24, 2026",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "Release Date: December 24, 2026 (Cinemas)",
+                "Landmark South Indian Mass Action Feature",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 24, 2026"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_athimanoharam",
+            title = "Athimanoharam",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 24",
+            genre = "Family • Drama",
+            languages = listOf("Malayalam", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Dec 24, 2026",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "Release Date: December 24, 2026 (Christmas Release)",
+                "South Indian Warm Family Drama",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 24, 2026"
+        ),
+        PremiumMovieEntry(
+            id = "upcoming_jumanji_open_world",
+            title = "Jumanji: Open World",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "UPCOMING • DEC 25",
+            genre = "Action • Fantasy Adventure",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Releasing Dec 25, 2026",
+            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "Release Date: December 25, 2026 (Christmas Day)",
+                "Hollywood Jungle Adventure Comedy Sequel",
+                "Download locked until official release"
+            ),
+            directRedirectUrl = "",
+            isNewRelease = false,
+            isUpcoming = true,
+            upcomingReleaseDate = "Dec 25, 2026"
+        )
+    )
+
+    val newReleases: List<PremiumMovieEntry> = releasedMovies + upcomingDecemberReleases
 }

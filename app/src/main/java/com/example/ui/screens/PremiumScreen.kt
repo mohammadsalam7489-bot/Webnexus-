@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -88,6 +89,7 @@ import com.example.R
 import com.example.model.PremiumMediaCategory
 import com.example.model.PremiumMovieEntry
 import com.example.ui.components.GlassCard
+import com.example.ui.components.MovieShowcaseCarousel
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBorder
@@ -110,6 +112,7 @@ fun PremiumScreen(
     isFetchingPosters: Boolean = false,
     onRefreshPosters: () -> Unit = {},
     onOpenMovieUrl: (String) -> Unit,
+    onUpcomingMovieClick: (PremiumMovieEntry) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedCategory by rememberSaveable { mutableStateOf(PremiumMediaCategory.ALL) }
@@ -117,10 +120,10 @@ fun PremiumScreen(
     val searchFocusRequester = remember { FocusRequester() }
 
     val filteredMovies = remember(movies, selectedCategory, searchQuery) {
-        val catFiltered = if (selectedCategory == PremiumMediaCategory.ALL) {
-            movies
-        } else {
-            movies.filter { it.category == selectedCategory }
+        val catFiltered = when (selectedCategory) {
+            PremiumMediaCategory.ALL -> movies
+            PremiumMediaCategory.UPCOMING -> movies.filter { it.isUpcoming }
+            else -> movies.filter { it.category == selectedCategory }
         }
         val q = searchQuery.trim().lowercase()
         if (q.isEmpty()) {
@@ -295,6 +298,16 @@ fun PremiumScreen(
                 }
             }
 
+            // 1b. Trending & Upcoming Auto-Slide Poster Carousel (Swipe back/forward enabled)
+            item {
+                MovieShowcaseCarousel(
+                    movies = movies,
+                    resolvedPosterUrls = resolvedPosterUrls,
+                    onOpenMovie = { movie -> onOpenMovieUrl(movie.directRedirectUrl) },
+                    onUpcomingClick = onUpcomingMovieClick
+                )
+            }
+
             // 2. Movie Search Bar
             item {
                 Surface(
@@ -367,11 +380,13 @@ fun PremiumScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(PremiumMediaCategory.entries) { cat ->
                         val isSelected = selectedCategory == cat
-                        val count = if (cat == PremiumMediaCategory.ALL) {
-                            movies.size
-                        } else {
-                            movies.count { it.category == cat }
+                        val count = when (cat) {
+                            PremiumMediaCategory.ALL -> movies.size
+                            PremiumMediaCategory.UPCOMING -> movies.count { it.isUpcoming }
+                            else -> movies.count { it.category == cat }
                         }
+                        val activeColor = if (cat == PremiumMediaCategory.UPCOMING) ElectricCyan else OfficialGold
+                        val activeBg = if (cat == PremiumMediaCategory.UPCOMING) ElectricCyanContainer else OfficialGoldBg
                         FilterChip(
                             selected = isSelected,
                             onClick = { selectedCategory = cat },
@@ -382,8 +397,8 @@ fun PremiumScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = OfficialGoldBg,
-                                selectedLabelColor = OfficialGold,
+                                selectedContainerColor = activeBg,
+                                selectedLabelColor = activeColor,
                                 containerColor = MidnightSurfaceElevated,
                                 labelColor = TextSecondary
                             ),
@@ -391,7 +406,7 @@ fun PremiumScreen(
                                 enabled = true,
                                 selected = isSelected,
                                 borderColor = MidnightBorder,
-                                selectedBorderColor = OfficialGold.copy(alpha = 0.6f)
+                                selectedBorderColor = activeColor.copy(alpha = 0.6f)
                             ),
                             modifier = Modifier.testTag("premium_filter_${cat.id}")
                         )
@@ -416,14 +431,18 @@ fun PremiumScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = "Tap Poster to Open",
+                        text = if (selectedCategory == PremiumMediaCategory.UPCOMING) {
+                            "Releasing Soon • Locked"
+                        } else {
+                            "Tap Poster to Open"
+                        },
                         style = MaterialTheme.typography.labelMedium,
-                        color = OfficialGold
+                        color = if (selectedCategory == PremiumMediaCategory.UPCOMING) ElectricCyan else OfficialGold
                     )
                 }
             }
 
-            // 5. Movie Poster Cards + Features below (Direct Redirect on Tap)
+            // 5. Movie Poster Cards + Features below (Direct Redirect on Tap, Upcoming Locked)
             if (filteredMovies.isEmpty()) {
                 item {
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -466,7 +485,13 @@ fun PremiumScreen(
                     MovieFeaturePosterCard(
                         movie = movie,
                         onlinePosterUrl = resolvedPosterUrls[movie.id],
-                        onImageOrCardClick = { onOpenMovieUrl(movie.directRedirectUrl) }
+                        onImageOrCardClick = {
+                            if (movie.isUpcoming || movie.directRedirectUrl.isBlank()) {
+                                onUpcomingMovieClick(movie)
+                            } else {
+                                onOpenMovieUrl(movie.directRedirectUrl)
+                            }
+                        }
                     )
                 }
             }
@@ -500,17 +525,19 @@ private fun MovieFeaturePosterCard(
         null
     }
     val hasLoadedOnlinePoster = remotePainter?.state is AsyncImagePainter.State.Success
+    val isLockedUpcoming = movie.isUpcoming || movie.directRedirectUrl.isBlank()
+    val cardAccent = if (isLockedUpcoming) ElectricCyan else OfficialGold
 
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MidnightSurfaceElevated,
-        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.42f)),
+        border = BorderStroke(1.dp, cardAccent.copy(alpha = 0.45f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("premium_movie_card_${movie.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Clickable 16:9 Movie Poster Image -> Redirects directly to movie's link
+            // Clickable 16:9 Movie Poster Image (opens direct link for released; shows release lock notice for upcoming)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -522,7 +549,11 @@ private fun MovieFeaturePosterCard(
                 if (!hasLoadedOnlinePoster) {
                     Image(
                         painter = painterResource(id = movie.posterResId),
-                        contentDescription = "${movie.title} poster — tap to open link",
+                        contentDescription = if (isLockedUpcoming) {
+                            "${movie.title} upcoming release ${movie.upcomingReleaseDate}"
+                        } else {
+                            "${movie.title} poster — tap to open link"
+                        },
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -574,7 +605,7 @@ private fun MovieFeaturePosterCard(
                 // Top-left category/release badge
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = OfficialGold,
+                    color = cardAccent,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(12.dp)
@@ -587,11 +618,14 @@ private fun MovieFeaturePosterCard(
                     )
                 }
 
-                // Top-right Tap Image badge
+                // Top-right Tap Image / Release Lock badge
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = Color(0xCC050914),
-                    border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.65f)),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isLockedUpcoming) ElectricCyan.copy(alpha = 0.65f) else VerifiedGreen.copy(alpha = 0.65f)
+                    ),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(12.dp)
@@ -602,15 +636,15 @@ private fun MovieFeaturePosterCard(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.TouchApp,
+                            imageVector = if (isLockedUpcoming) Icons.Rounded.Lock else Icons.Rounded.TouchApp,
                             contentDescription = null,
-                            tint = VerifiedGreen,
+                            tint = if (isLockedUpcoming) ElectricCyan else VerifiedGreen,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "Tap Image",
+                            text = if (isLockedUpcoming) "Releases Soon" else "Tap Image",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = VerifiedGreen
+                            color = if (isLockedUpcoming) ElectricCyan else VerifiedGreen
                         )
                     }
                 }
@@ -644,12 +678,16 @@ private fun MovieFeaturePosterCard(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = Color(0xB3050914),
-                            border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.5f))
+                            border = BorderStroke(1.dp, cardAccent.copy(alpha = 0.5f))
                         ) {
                             Text(
-                                text = "${movie.category.label.uppercase()} • ${movie.releaseYear} • ${movie.genre}",
+                                text = if (isLockedUpcoming) {
+                                    "RELEASING ${movie.upcomingReleaseDate.uppercase()} • ${movie.genre}"
+                                } else {
+                                    "${movie.category.label.uppercase()} • ${movie.releaseYear} • ${movie.genre}"
+                                },
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = OfficialGold,
+                                color = cardAccent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -673,9 +711,13 @@ private fun MovieFeaturePosterCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${movie.category.label} • ${movie.genre}",
+                            text = if (isLockedUpcoming) {
+                                "Releasing ${movie.upcomingReleaseDate} • ${movie.genre}"
+                            } else {
+                                "${movie.category.label} • ${movie.genre}"
+                            },
                             style = MaterialTheme.typography.labelMedium,
-                            color = OfficialGold,
+                            color = cardAccent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -706,12 +748,12 @@ private fun MovieFeaturePosterCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = VerifiedGreenBg
+                        color = if (isLockedUpcoming) ElectricCyanContainer else VerifiedGreenBg
                     ) {
                         Text(
-                            text = "100% Free",
+                            text = if (isLockedUpcoming) movie.upcomingReleaseDate else "100% Free",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = VerifiedGreen,
+                            color = if (isLockedUpcoming) ElectricCyan else VerifiedGreen,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -794,30 +836,67 @@ private fun MovieFeaturePosterCard(
                     }
                 }
 
-                Button(
-                    onClick = onImageOrCardClick,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = OfficialGold,
-                        contentColor = TextOnAccent
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("open_movie_link_${movie.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Open ${movie.title}",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (isLockedUpcoming) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MidnightSurfaceHigh,
+                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClick = onImageOrCardClick)
+                            .testTag("upcoming_locked_movie_${movie.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Releasing ${movie.upcomingReleaseDate} • Download Locked",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = ElectricCyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = onImageOrCardClick,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = OfficialGold,
+                            contentColor = TextOnAccent
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("open_movie_link_${movie.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Open ${movie.title}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

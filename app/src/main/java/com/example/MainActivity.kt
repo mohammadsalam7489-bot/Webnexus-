@@ -527,10 +527,17 @@ fun WebNexusAppRoot(
                                             isFetchingPosters = isFetchingPosters,
                                             onRefreshPosters = { viewModel.refreshMoviePosters(forceRefresh = true) },
                                             onOpenMovieUrl = { url ->
-                                                if (!openExternalUrl(context, url)) {
+                                                if (url.isNotBlank() && !openExternalUrl(context, url)) {
                                                     scope.launch {
                                                         snackbarHostState.showSnackbar(browserUnavailableMsg)
                                                     }
+                                                }
+                                            },
+                                            onUpcomingMovieClick = { upcoming ->
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(
+                                                        "${upcoming.title} releases on ${upcoming.upcomingReleaseDate}. Download is locked until release."
+                                                    )
                                                 }
                                             }
                                         )

@@ -267,10 +267,10 @@ class MoviePosterLookupService(
 
         fun normalizeSearchTitle(rawTitle: String): String {
             return rawTitle
-                .replace(Regex("\\(\\s*20\\d{2}\\s*\\)"), "")
+                .replace(Regex("\\(\\s*20[0-2]\\d\\s*\\)"), "")
                 .replace(Regex("\\bS\\d{1,2}\\b", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("\\bSeason\\s*\\d+\\b", RegexOption.IGNORE_CASE), "")
-                .replace(Regex("\\b20\\d{2}\\b"), "")
+                .replace(Regex("\\b20[0-2]\\d\\b"), "")
                 .split(" - ")
                 .firstOrNull()
                 .orEmpty()
@@ -280,10 +280,10 @@ class MoviePosterLookupService(
 
         fun normalizeFullTitle(rawTitle: String): String {
             return rawTitle
-                .replace(Regex("\\(\\s*20\\d{2}\\s*\\)"), "")
+                .replace(Regex("\\(\\s*20[0-2]\\d\\s*\\)"), "")
                 .replace(Regex("\\bS\\d{1,2}\\b", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("\\bSeason\\s*\\d+\\b", RegexOption.IGNORE_CASE), "")
-                .replace(Regex("\\b20\\d{2}\\b"), "")
+                .replace(Regex("\\b20[0-2]\\d\\b"), "")
                 .replace(" - ", " ")
                 .replace(Regex("\\s+"), " ")
                 .trim()
