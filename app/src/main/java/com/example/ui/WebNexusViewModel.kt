@@ -12,6 +12,7 @@ import com.example.data.network.AppUpdateChecker
 import com.example.data.network.AppUpdateState
 import com.example.data.network.LinkCheckResult
 import com.example.data.network.MoviePosterLookupService
+import com.example.data.network.WebsitePreviewLookupService
 import com.example.model.DiscoverySearchResult
 import com.example.model.PremiumMovieEntry
 import com.example.model.PricingFilter
@@ -83,6 +84,7 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
     )
     private val appUpdateChecker = AppUpdateChecker()
     private val posterLookupService = MoviePosterLookupService(application)
+    private val websitePreviewLookupService = WebsitePreviewLookupService(application)
 
     val currentAppVersion: String = BuildConfig.VERSION_NAME
 
@@ -90,6 +92,9 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
 
     private val _resolvedPosterUrls = MutableStateFlow(posterLookupService.loadCachedPosters())
     val resolvedPosterUrls: StateFlow<Map<String, String>> = _resolvedPosterUrls.asStateFlow()
+
+    private val _websitePreviewUrls = MutableStateFlow(websitePreviewLookupService.loadCachedPreviews())
+    val websitePreviewUrls: StateFlow<Map<String, String>> = _websitePreviewUrls.asStateFlow()
 
     private val _isFetchingPosters = MutableStateFlow(false)
     val isFetchingPosters: StateFlow<Boolean> = _isFetchingPosters.asStateFlow()
@@ -172,6 +177,17 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
     init {
         viewModelScope.launch {
             repository.ensureCatalogSeeded()
+        }
+        viewModelScope.launch {
+            catalogWebsites.collect { sites ->
+                if (sites.isNotEmpty()) {
+                    val updated = websitePreviewLookupService.resolveMissingPreviews(
+                        sites = sites,
+                        existingCache = _websitePreviewUrls.value
+                    )
+                    _websitePreviewUrls.value = updated
+                }
+            }
         }
         refreshMoviePosters(forceRefresh = false)
         checkForUpdates(manual = false)

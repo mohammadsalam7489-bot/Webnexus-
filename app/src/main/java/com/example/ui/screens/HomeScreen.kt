@@ -83,6 +83,7 @@ import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.ui.components.GlassCard
 import com.example.ui.components.InAppUpdateBanner
+import com.example.ui.components.LiveWebsiteHeroCarousel
 import com.example.ui.components.categoryAccentColor
 import com.example.ui.components.categoryIcon
 import com.example.ui.theme.ElectricCyan
@@ -103,6 +104,7 @@ import com.example.ui.theme.TextSecondary
 fun HomeScreen(
     searchQuery: String,
     catalogSites: List<WebsiteEntry>,
+    websitePreviewUrls: Map<String, String> = emptyMap(),
     isWideScreen: Boolean,
     currentAppVersion: String,
     appUpdateState: AppUpdateState,
@@ -117,6 +119,7 @@ fun HomeScreen(
     onCategoryClick: (WebsiteCategory) -> Unit,
     onOpenAllDirectory: () -> Unit,
     onOpenPremium: () -> Unit = {},
+    onOpenWebsite: (WebsiteEntry) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -240,16 +243,10 @@ fun HomeScreen(
                             }
                         }
 
-                        Text(
-                            text = stringResource(R.string.home_headline),
-                            style = MaterialTheme.typography.displaySmall,
-                            color = TextPrimary
-                        )
-
-                        Text(
-                            text = stringResource(R.string.home_subheadline),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
+                        LiveWebsiteHeroCarousel(
+                            sites = catalogSites.ifEmpty { CatalogSeedData.curatedWebsites },
+                            previewUrls = websitePreviewUrls,
+                            onOpenWebsite = onOpenWebsite
                         )
                     }
                 }

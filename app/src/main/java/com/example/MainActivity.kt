@@ -194,6 +194,7 @@ fun WebNexusAppRoot(
     val govtSearchUiState by viewModel.govtSearchUiState.collectAsStateWithLifecycle()
     val pendingGovPortalRedirect by viewModel.pendingGovPortalRedirect.collectAsStateWithLifecycle()
     val resolvedPosterUrls by viewModel.resolvedPosterUrls.collectAsStateWithLifecycle()
+    val websitePreviewUrls by viewModel.websitePreviewUrls.collectAsStateWithLifecycle()
     val isFetchingPosters by viewModel.isFetchingPosters.collectAsStateWithLifecycle()
 
     var activeTab by rememberSaveable { mutableStateOf(AppTab.DISCOVER) }
@@ -423,6 +424,7 @@ fun WebNexusAppRoot(
                                     AppTab.DISCOVER -> HomeScreen(
                                         searchQuery = searchQuery,
                                         catalogSites = catalogWebsites,
+                                        websitePreviewUrls = websitePreviewUrls,
                                         isWideScreen = isWideScreen,
                                         currentAppVersion = viewModel.currentAppVersion,
                                         appUpdateState = appUpdateState,
@@ -449,7 +451,8 @@ fun WebNexusAppRoot(
                                         },
                                         onOpenPremium = {
                                             activeTab = AppTab.PREMIUM
-                                        }
+                                        },
+                                        onOpenWebsite = openWebsiteInBrowser
                                     )
 
                                     AppTab.ENTERTAINMENT -> CategoryHubScreen(

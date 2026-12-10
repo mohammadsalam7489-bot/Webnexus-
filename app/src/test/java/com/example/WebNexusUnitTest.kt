@@ -8,6 +8,7 @@ import com.example.data.local.WebsiteEntity
 import com.example.data.network.LinkVerifier
 import com.example.data.network.LiveWebDiscoveryService
 import com.example.data.network.MoviePosterLookupService
+import com.example.data.network.WebsitePreviewLookupService
 import com.example.model.PremiumMediaCategory
 import com.example.model.TrustStatus
 import com.example.model.WebsiteCategory
@@ -275,6 +276,21 @@ class WebNexusUnitTest {
         assertTrue(LiveWebDiscoveryService.isBlockedDomain("duckduckgo.com"))
         assertFalse(LiveWebDiscoveryService.isBlockedDomain("remove.bg"))
         assertFalse(LiveWebDiscoveryService.isBlockedDomain("photopea.com"))
+    }
+
+    @Test
+    fun `website preview lookup extracts og and twitter images cleanly`() {
+        val htmlWithOg = """<html><head><meta property="og:image" content="https://example.com/banner.jpg?w=800&amp;q=80"/></head></html>"""
+        assertEquals(
+            "https://example.com/banner.jpg?w=800&q=80",
+            WebsitePreviewLookupService.extractPreviewImageUrl(htmlWithOg, "https://example.com/")
+        )
+
+        val htmlRelative = """<html><head><meta content="/assets/hero-shot.png" name="twitter:image"/></head></html>"""
+        assertEquals(
+            "https://lichess.org/assets/hero-shot.png",
+            WebsitePreviewLookupService.extractPreviewImageUrl(htmlRelative, "https://lichess.org/play")
+        )
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {
