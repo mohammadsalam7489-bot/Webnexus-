@@ -1,10 +1,6 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,9 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,7 +31,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
@@ -54,7 +46,6 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -70,13 +61,15 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,6 +81,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -96,33 +90,40 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.ai.AiGeneratedLessonPack
+import com.example.data.ai.EduAiFetchState
+import com.example.data.ai.EducationAiService
 import com.example.data.local.EducationCurriculumRepository
 import com.example.data.local.EducationLibraryRepository
+import com.example.data.local.EducationLocalProgressStore
 import com.example.data.local.EducationSyllabusData
-import com.example.model.DigitalBook
+import com.example.data.network.EducationalTopicSample
+import com.example.data.network.LiveSyllabusCheckResult
+import com.example.data.network.SyllabusVerificationService
+import com.example.data.network.UniversalEducationSearchService
 import com.example.model.EducationBoard
 import com.example.model.EnhancedEducationChapter
 import com.example.model.EnhancedEducationSubject
-import com.example.model.ExamPaper
-import com.example.model.PracticeQuiz
 import com.example.model.QuizAttemptResult
-import com.example.model.SavedResourceItem
-import com.example.model.SavedResourceType
-import com.example.model.StudyNoteItem
+import com.example.ui.components.EduSectionHeaderBanner
 import com.example.ui.components.EducationShowcaseCarousel
 import com.example.ui.components.GlassCard
-import com.example.data.network.UniversalEducationSearchService
-import com.example.data.network.EducationalTopicSample
+import com.example.ui.components.LiveSyllabusSyncBanner
+import com.example.ui.components.LiveTopicDiscoveryCard
+import com.example.ui.components.RichBookCoverCard
+import com.example.ui.components.VisualVideoLessonCard
+import com.example.ui.screens.education.AiGeneratedMcqsSection
+import com.example.ui.screens.education.AiLessonStatusBanner
 import com.example.ui.screens.education.BookDetailsScreen
 import com.example.ui.screens.education.BookReaderScreen
 import com.example.ui.screens.education.ExamPaperDetailScreen
+import com.example.ui.screens.education.InAppEduViewerScreen
 import com.example.ui.screens.education.PracticeQuizScreen
 import com.example.ui.screens.education.StudyNoteDetailScreen
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.MidnightBorder
-import com.example.ui.theme.MidnightBorderBright
 import com.example.ui.theme.MidnightSurfaceElevated
 import com.example.ui.theme.MidnightSurfaceHigh
 import com.example.ui.theme.OfficialGold
@@ -135,6 +136,8 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.VerifiedGreenBg
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Top level views inside Education Premium.
@@ -158,7 +161,21 @@ fun EducationPremiumScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    val localStore = remember(context) { EducationLocalProgressStore(context) }
+
+    // Smart URL router: study portals (NCERT/DIKSHA/Wikipedia/Boards) open cleanly in-app;
+    // YouTube video searches launch externally so students get full native playback.
+    var inAppWebViewerState by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val handleEduUrl: (String) -> Unit = { url ->
+        if (url.contains("youtube.com", ignoreCase = true) || url.contains("youtu.be", ignoreCase = true)) {
+            onOpenUrl(url)
+        } else {
+            inAppWebViewerState = "Educational Portal" to url
+        }
+    }
 
     // Navigation state
     var currentDestination by rememberSaveable { mutableStateOf(EducationDestination.HOME) }
@@ -170,21 +187,33 @@ fun EducationPremiumScreen(
     var activeNoteId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeExamPaperId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedChapterNum by rememberSaveable { mutableStateOf<Int?>(null) }
+    var chapterSubjectOverride by remember { mutableStateOf<EnhancedEducationSubject?>(null) }
 
-    // School learning selections
-    var selectedStateId by rememberSaveable { mutableStateOf("national") }
+    // School learning selections (restored locally)
+    var selectedStateId by rememberSaveable { mutableStateOf(localStore.loadSelectedStateId()) }
     val availableBoards = remember(selectedStateId) {
         EducationCurriculumRepository.getBoardsForState(selectedStateId)
     }
     var selectedBoardId by rememberSaveable(selectedStateId) {
-        mutableStateOf(availableBoards.firstOrNull()?.id ?: "cbse_ncert")
+        val saved = localStore.loadSelectedBoardId()
+        mutableStateOf(
+            if (availableBoards.any { it.id == saved }) saved
+            else availableBoards.firstOrNull()?.id ?: "cbse_ncert"
+        )
     }
     val currentBoard = remember(selectedBoardId) {
         EducationCurriculumRepository.getBoardById(selectedBoardId)
     }
-    var selectedGradeNumber by rememberSaveable { mutableIntStateOf(10) }
+    var selectedGradeNumber by rememberSaveable { mutableIntStateOf(localStore.loadSelectedGrade()) }
     var selectedMedium by rememberSaveable(selectedBoardId) {
-        mutableStateOf(currentBoard.defaultMedium)
+        val savedMed = localStore.loadSelectedMedium()
+        mutableStateOf(
+            if (savedMed in currentBoard.supportedMediums) savedMed else currentBoard.defaultMedium
+        )
+    }
+
+    LaunchedEffect(selectedStateId, selectedBoardId, selectedGradeNumber, selectedMedium) {
+        localStore.saveCurriculumSelection(selectedStateId, selectedBoardId, selectedGradeNumber, selectedMedium)
     }
 
     val subjects = remember(selectedBoardId, selectedGradeNumber, selectedMedium) {
@@ -196,26 +225,161 @@ fun EducationPremiumScreen(
     val activeSubject = remember(subjects, selectedSubjectId) {
         subjects.firstOrNull { it.id == selectedSubjectId } ?: subjects.firstOrNull()
     }
-    val activeChapter = remember(activeSubject, selectedChapterNum) {
+    val effectiveChapterSubject = chapterSubjectOverride ?: activeSubject
+    val activeChapter = remember(effectiveChapterSubject, selectedChapterNum) {
         if (selectedChapterNum == null) null
-        else activeSubject?.chapters?.firstOrNull { it.chapterNum == selectedChapterNum }
+        else effectiveChapterSubject?.chapters?.firstOrNull { it.chapterNum == selectedChapterNum }
     }
 
-    // Student Progress & Saved Resources (Local State)
-    var bookmarkedKeys by rememberSaveable { mutableStateOf(setOf<String>()) }
-    var completedChapterKeys by rememberSaveable { mutableStateOf(setOf<String>()) }
-    var recentChapterKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val quizHistory = remember { mutableStateListOf<QuizAttemptResult>() }
+    // Student Progress & Saved Resources (100% On-Device Persistence)
+    var bookmarkedKeys by remember { mutableStateOf(localStore.loadBookmarkedKeys()) }
+    var completedChapterKeys by remember { mutableStateOf(localStore.loadCompletedChapterKeys()) }
+    var recentChapterKey by remember { mutableStateOf(localStore.loadRecentChapterKey()) }
+    val quizHistory = remember {
+        mutableStateListOf<QuizAttemptResult>().apply {
+            addAll(localStore.loadQuizHistory())
+        }
+    }
 
-    // Global Search state
+    val toggleBookmark: (String) -> Unit = { key ->
+        val updated = if (bookmarkedKeys.contains(key)) bookmarkedKeys - key else bookmarkedKeys + key
+        bookmarkedKeys = updated
+        localStore.saveBookmarkedKeys(updated)
+    }
+
+    val toggleCompleted: (String) -> Unit = { key ->
+        val updated = if (completedChapterKeys.contains(key)) completedChapterKeys - key else completedChapterKeys + key
+        completedChapterKeys = updated
+        localStore.saveCompletedChapterKeys(updated)
+    }
+
+    // Live Official Syllabus Sync State
+    val syllabusCheckResults = remember {
+        mutableStateMapOf<String, LiveSyllabusCheckResult>().apply {
+            putAll(localStore.loadCachedSyllabusChecks())
+        }
+    }
+    var checkingBoardId by remember { mutableStateOf<String?>(null) }
+
+    val triggerLiveSyllabusCheck: (EducationBoard) -> Unit = { board ->
+        if (checkingBoardId == null) {
+            checkingBoardId = board.id
+            scope.launch {
+                val res = SyllabusVerificationService.checkBoardSyllabusLive(board)
+                syllabusCheckResults[board.id] = res
+                localStore.saveSyllabusCheck(res)
+                checkingBoardId = null
+            }
+        }
+    }
+
+    // Global Search + Live Keyless Internet Search + On-Demand Cached AI Tutor
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    val searchResults = remember(searchQuery) {
+    val localSearchResults = remember(searchQuery) {
         EducationLibraryRepository.searchAll(searchQuery)
     }
+    var liveTopicSample by remember { mutableStateOf<EducationalTopicSample?>(null) }
+    var isSearchingLive by remember { mutableStateOf(false) }
+
+    val searchAiCacheKey = remember(searchQuery, selectedMedium) {
+        val norm = searchQuery.trim().lowercase().replace(Regex("\\s+"), "_").take(48)
+        "search_${norm}_${selectedMedium.lowercase()}"
+    }
+    var searchAiFetchState by remember { mutableStateOf<EduAiFetchState>(EduAiFetchState.Idle) }
+    val searchAiMcqAnswers = remember { mutableStateMapOf<String, Int>() }
+
+    LaunchedEffect(searchAiCacheKey) {
+        searchAiMcqAnswers.clear()
+        val trimmed = searchQuery.trim()
+        if (trimmed.length < 2) {
+            searchAiFetchState = EduAiFetchState.Idle
+            return@LaunchedEffect
+        }
+        val cached = localStore.loadCachedAiLessonPack(searchAiCacheKey)?.let { raw ->
+            AiGeneratedLessonPack.fromJsonString(raw)
+        }
+        searchAiFetchState = if (cached != null) {
+            EduAiFetchState.Success(pack = cached, fromCache = true)
+        } else {
+            EduAiFetchState.Idle
+        }
+    }
+
+    val triggerSearchAiTutor: (Boolean) -> Unit = { forceRefresh ->
+        val trimmed = searchQuery.trim()
+        if (trimmed.length >= 2) {
+            val activeKey = searchAiCacheKey
+            val cached = if (!forceRefresh) {
+                localStore.loadCachedAiLessonPack(activeKey)?.let { raw ->
+                    AiGeneratedLessonPack.fromJsonString(raw)
+                }
+            } else {
+                null
+            }
+            if (cached != null) {
+                searchAiFetchState = EduAiFetchState.Success(pack = cached, fromCache = true)
+            } else {
+                searchAiFetchState = EduAiFetchState.Loading(0)
+                scope.launch {
+                    val result = EducationAiService.generateLessonPack(
+                        boardName = currentBoard.name,
+                        classNum = selectedGradeNumber,
+                        subjectName = "School Curriculum",
+                        topicOrChapter = trimmed,
+                        medium = selectedMedium,
+                        onCharProgress = { chars ->
+                            if (searchAiCacheKey == activeKey) {
+                                searchAiFetchState = EduAiFetchState.Loading(chars)
+                            }
+                        }
+                    )
+                    if (result is EduAiFetchState.Success) {
+                        localStore.saveCachedAiLessonPack(activeKey, result.pack.toJsonString())
+                    }
+                    if (searchAiCacheKey == activeKey) {
+                        searchAiFetchState = result
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(searchQuery, selectedMedium) {
+        val trimmed = searchQuery.trim()
+        if (trimmed.length < 2) {
+            liveTopicSample = null
+            isSearchingLive = false
+            return@LaunchedEffect
+        }
+        // Instant local preview first so UI never feels empty
+        liveTopicSample = UniversalEducationSearchService.findTopicSample(trimmed)
+        isSearchingLive = true
+        delay(350L)
+        val fetched = UniversalEducationSearchService.searchTopicLive(trimmed, selectedMedium)
+        if (searchQuery.trim() == trimmed) {
+            liveTopicSample = fetched
+            isSearchingLive = false
+        }
+    }
+
+    // Sub-tab Filters
+    var libraryFilterBoard by rememberSaveable { mutableStateOf("All") }
+    var examFilterBoard by rememberSaveable { mutableStateOf("All") }
 
     // -------------------------------------------------------------
     // PRIORITY DRILL-DOWN SUB-SCREENS (Internal Navigation Backstack)
     // -------------------------------------------------------------
+
+    // 0. In-App Educational Web Portal Viewer
+    inAppWebViewerState?.let { (viewerTitle, viewerUrl) ->
+        InAppEduViewerScreen(
+            initialTitle = viewerTitle,
+            initialUrl = viewerUrl,
+            onOpenExternal = onOpenUrl,
+            onBack = { inAppWebViewerState = null }
+        )
+        return
+    }
 
     // 1. Book Reader Screen
     if (readingBookId != null) {
@@ -224,11 +388,8 @@ fun EducationPremiumScreen(
             BookReaderScreen(
                 book = book,
                 isBookmarked = bookmarkedKeys.contains("book_${book.id}"),
-                onToggleBookmark = {
-                    val key = "book_${book.id}"
-                    bookmarkedKeys = if (bookmarkedKeys.contains(key)) bookmarkedKeys - key else bookmarkedKeys + key
-                },
-                onDownloadPdf = onOpenUrl,
+                onToggleBookmark = { toggleBookmark("book_${book.id}") },
+                onDownloadPdf = { url -> inAppWebViewerState = "${book.title} Official PDF" to url },
                 onBack = { readingBookId = null }
             )
             return
@@ -242,12 +403,9 @@ fun EducationPremiumScreen(
             BookDetailsScreen(
                 book = book,
                 isBookmarked = bookmarkedKeys.contains("book_${book.id}"),
-                onToggleBookmark = {
-                    val key = "book_${book.id}"
-                    bookmarkedKeys = if (bookmarkedKeys.contains(key)) bookmarkedKeys - key else bookmarkedKeys + key
-                },
+                onToggleBookmark = { toggleBookmark("book_${book.id}") },
                 onReadOnline = { readingBookId = book.id },
-                onDownloadPdf = onOpenUrl,
+                onDownloadPdf = { url -> inAppWebViewerState = "${book.title} Official Portal" to url },
                 onBack = { activeBookId = null }
             )
             return
@@ -262,6 +420,7 @@ fun EducationPremiumScreen(
                 quiz = quiz,
                 onQuizCompleted = { result ->
                     quizHistory.add(0, result)
+                    localStore.saveQuizHistory(quizHistory.toList())
                 },
                 onBack = { activeQuizId = null }
             )
@@ -276,10 +435,7 @@ fun EducationPremiumScreen(
             StudyNoteDetailScreen(
                 note = note,
                 isBookmarked = bookmarkedKeys.contains("note_${note.id}"),
-                onToggleBookmark = {
-                    val key = "note_${note.id}"
-                    bookmarkedKeys = if (bookmarkedKeys.contains(key)) bookmarkedKeys - key else bookmarkedKeys + key
-                },
+                onToggleBookmark = { toggleBookmark("note_${note.id}") },
                 onBack = { activeNoteId = null }
             )
             return
@@ -293,11 +449,8 @@ fun EducationPremiumScreen(
             ExamPaperDetailScreen(
                 paper = exam,
                 isBookmarked = bookmarkedKeys.contains("exam_${exam.id}"),
-                onToggleBookmark = {
-                    val key = "exam_${exam.id}"
-                    bookmarkedKeys = if (bookmarkedKeys.contains(key)) bookmarkedKeys - key else bookmarkedKeys + key
-                },
-                onDownloadOfficialPaper = onOpenUrl,
+                onToggleBookmark = { toggleBookmark("exam_${exam.id}") },
+                onDownloadOfficialPaper = { url -> inAppWebViewerState = exam.title to url },
                 onBack = { activeExamPaperId = null }
             )
             return
@@ -305,26 +458,25 @@ fun EducationPremiumScreen(
     }
 
     // 6. Dedicated Chapter Learning Page
-    if (activeChapter != null && activeSubject != null) {
-        val chapterKey = "${activeSubject.id}_${activeChapter.chapterNum}"
+    if (activeChapter != null && effectiveChapterSubject != null) {
+        val chapterKey = "${effectiveChapterSubject.id}_${activeChapter.chapterNum}"
         ChapterLearningScreen(
-            subject = activeSubject,
+            subject = effectiveChapterSubject,
             chapter = activeChapter,
             isBookmarked = bookmarkedKeys.contains(chapterKey),
             isCompleted = completedChapterKeys.contains(chapterKey),
-            onToggleBookmark = {
-                bookmarkedKeys = if (bookmarkedKeys.contains(chapterKey)) bookmarkedKeys - chapterKey else bookmarkedKeys + chapterKey
-            },
-            onToggleCompleted = {
-                completedChapterKeys = if (completedChapterKeys.contains(chapterKey)) completedChapterKeys - chapterKey else completedChapterKeys + chapterKey
-            },
-            onOpenUrl = onOpenUrl,
-            onBack = { selectedChapterNum = null }
+            onToggleBookmark = { toggleBookmark(chapterKey) },
+            onToggleCompleted = { toggleCompleted(chapterKey) },
+            onOpenUrl = handleEduUrl,
+            onBack = {
+                selectedChapterNum = null
+                chapterSubjectOverride = null
+            }
         )
         return
     }
 
-    // Top Level Back Handler (If not on HOME, return to HOME, else exit Education Premium)
+    // Top Level Back Handler
     BackHandler {
         if (searchQuery.isNotEmpty()) {
             searchQuery = ""
@@ -428,38 +580,35 @@ fun EducationPremiumScreen(
                                     color = TextPrimary
                                 )
                                 Text(
-                                    text = "Every Student Deserves to Learn • 100% Free",
+                                    text = "Free Bookless Schooling • Class 1–12 (+2)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = OfficialGold
                                 )
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            // Saved resources quick shortcut
-                            IconButton(
-                                onClick = { currentDestination = EducationDestination.SAVED }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Bookmark,
-                                    contentDescription = "Saved Resources",
-                                    tint = if (currentDestination == EducationDestination.SAVED) OfficialGold else TextMuted
-                                )
-                            }
+                        IconButton(
+                            onClick = { currentDestination = EducationDestination.SAVED }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bookmark,
+                                contentDescription = "Saved Resources",
+                                tint = if (currentDestination == EducationDestination.SAVED) OfficialGold else TextMuted
+                            )
                         }
                     }
                 }
 
-                // Global Search Bar
+                // Global Live Smart Search Bar
                 item {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MidnightSurfaceElevated,
                         border = BorderStroke(1.dp, if (searchQuery.isNotEmpty()) ElectricCyan else MidnightBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -472,7 +621,7 @@ fun EducationPremiumScreen(
                             Box(modifier = Modifier.weight(1f)) {
                                 if (searchQuery.isEmpty()) {
                                     Text(
-                                        text = "Search books, lessons, video classes, formulas, exams…",
+                                        text = "Search any poem or topic (e.g. Titli Udi, Photosynthesis)…",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextMuted,
                                         maxLines = 1,
@@ -509,41 +658,108 @@ fun EducationPremiumScreen(
                     }
                 }
 
-                // If Global Search Query is Active: Display Unified Search Results
-                if (searchQuery.isNotEmpty()) {
+                // If Global Search Query is Active: Display Live Topic Discovery + Local Matches
+                if (searchQuery.trim().length >= 2) {
                     item {
                         Text(
-                            text = "Search Results for \"$searchQuery\" (${searchResults.size})",
+                            text = "Live Smart Topic & Study Results for \"$searchQuery\"",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = ElectricCyan
                         )
                     }
 
-                    if (searchResults.isEmpty()) {
+                    // 1. Live Internet + Curated Topic Card (Wikipedia / Dictionary / Bal Kavita)
+                    item {
+                        LiveTopicDiscoveryCard(
+                            sample = liveTopicSample,
+                            isSearchingLive = isSearchingLive,
+                            query = searchQuery.trim(),
+                            onOpenInApp = { title, url -> inAppWebViewerState = title to url },
+                            onOpenExternal = onOpenUrl
+                        )
+                    }
+
+                    // 1B. On-Demand Gemini AI Deep Explanation (Cached + Automatic Live Web Fallback)
+                    item {
+                        AiLessonStatusBanner(
+                            aiFetchState = searchAiFetchState,
+                            medium = selectedMedium,
+                            onGenerateAiLesson = triggerSearchAiTutor,
+                            onOpenUrl = handleEduUrl,
+                            onOpenInApp = { title, url -> inAppWebViewerState = title to url }
+                        )
+                    }
+
+                    val readySearchPack = (searchAiFetchState as? EduAiFetchState.Success)?.pack
+                    if (readySearchPack != null) {
                         item {
-                            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MidnightSurfaceElevated,
+                                border = BorderStroke(1.dp, SoftViolet.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Text(
-                                        text = "No direct matching results found.",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = TextPrimary
+                                        text = "AI Tutor Explanation: ${readySearchPack.topicTitle}",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = SoftViolet
                                     )
                                     Text(
-                                        text = "Try searching by subject, class, or keyword.",
+                                        text = readySearchPack.simpleExplanation,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary
+                                        color = TextPrimary
                                     )
+                                    if (readySearchPack.realLifeExample.isNotBlank()) {
+                                        Text(
+                                            text = "Example: ${readySearchPack.realLifeExample}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = ElectricCyan
+                                        )
+                                    }
+                                    if (readySearchPack.bulletNotes.isNotEmpty()) {
+                                        Text(
+                                            text = "Key Revision Points",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = OfficialGold
+                                        )
+                                        readySearchPack.bulletNotes.forEach { bullet ->
+                                            Text("• $bullet", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                        }
+                                    }
+                                    if (readySearchPack.examTip.isNotBlank()) {
+                                        Text(
+                                            text = "Exam Tip: ${readySearchPack.examTip}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = VerifiedGreen
+                                        )
+                                    }
                                 }
                             }
                         }
-                    } else {
-                        items(searchResults, key = { it.id }) { result ->
+                        item {
+                            AiGeneratedMcqsSection(
+                                pack = readySearchPack,
+                                selectedAnswers = searchAiMcqAnswers,
+                                onSelectOption = { qId, optIdx -> searchAiMcqAnswers[qId] = optIdx }
+                            )
+                        }
+                    }
+
+                    // 2. Local Library & Curriculum Matches
+                    if (localSearchResults.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "Matching Books, Notes, Videos & Quizzes (${localSearchResults.size})",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = OfficialGold
+                            )
+                        }
+
+                        items(localSearchResults, key = { it.id }) { result ->
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MidnightSurfaceElevated,
@@ -591,7 +807,9 @@ fun EducationPremiumScreen(
                                             Text(
                                                 text = result.title,
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = TextPrimary
+                                                color = TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                         Text(
@@ -614,17 +832,69 @@ fun EducationPremiumScreen(
                     // MAIN CONTENT ROUTER
                     when (currentDestination) {
                         EducationDestination.HOME -> {
-                            // --- DASHBOARD ---
+                            // 1. Auto-Sliding Visual Showcase Carousel (Wired!)
+                            item {
+                                EducationShowcaseCarousel(
+                                    onSlideAction = { destination ->
+                                        currentDestination = when (destination) {
+                                            "library" -> EducationDestination.LIBRARY
+                                            "notes" -> EducationDestination.NOTES
+                                            "classes" -> EducationDestination.CLASSES
+                                            "exams" -> EducationDestination.EXAMS
+                                            else -> EducationDestination.CLASSES
+                                        }
+                                    }
+                                )
+                            }
+
+                            // 2. Quick Live Topic Search Pills
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = ElectricCyan,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "Instant Live Web + AI Teacher Search",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = ElectricCyan
+                                        )
+                                    }
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(
+                                            listOf("Titli Udi", "Photosynthesis", "Quadratic Equation", "Newton's Laws", "Ohm's Law", "Solar System")
+                                        ) { suggestion ->
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = { searchQuery = suggestion },
+                                                label = { Text(suggestion) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    containerColor = MidnightSurfaceElevated,
+                                                    labelColor = TextPrimary
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 3. Dashboard Hero Banner
                             item {
                                 DashboardHeroBanner(
                                     onExploreClasses = { currentDestination = EducationDestination.CLASSES }
                                 )
                             }
 
-                            // Quick Access Grid (8 major destinations)
+                            // 4. Quick Access Hub Grid (8 sections)
                             item {
                                 Text(
-                                    text = "Educational Hub",
+                                    text = "Complete Learning Hub",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = TextPrimary
                                 )
@@ -636,49 +906,57 @@ fun EducationPremiumScreen(
                                 )
                             }
 
-                            // Continue Learning Banner (if any recent activity)
-                            if (recentChapterKey != null && activeSubject != null) {
+                            // 5. Continue Learning Banner (resolved title)
+                            val resolvedRecent = recentChapterKey?.let {
+                                EducationCurriculumRepository.findChapterByStorageKey(it)
+                            }
+                            if (resolvedRecent != null) {
                                 item {
                                     Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = SoftVioletContainer,
-                                        border = BorderStroke(1.dp, SoftViolet.copy(alpha = 0.5f)),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                val num = recentChapterKey!!.split("_").lastOrNull()?.toIntOrNull()
-                                                if (num != null) selectedChapterNum = num
-                                            }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = SoftVioletContainer,
+                                            border = BorderStroke(1.dp, SoftViolet.copy(alpha = 0.5f)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    chapterSubjectOverride = resolvedRecent.first
+                                                    selectedChapterNum = resolvedRecent.second.chapterNum
+                                                }
                                         ) {
-                                            Column {
-                                                Text(
-                                                    text = "Continue Learning",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = SoftViolet
-                                                )
-                                                Text(
-                                                    text = "Resume lesson in ${activeSubject.name}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = TextPrimary
+                                            Row(
+                                                modifier = Modifier.padding(14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "Continue Learning",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = SoftViolet
+                                                    )
+                                                    Text(
+                                                        text = "Ch ${resolvedRecent.second.chapterNum}: ${resolvedRecent.second.title}",
+                                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = TextPrimary
+                                                    )
+                                                    Text(
+                                                        text = "${resolvedRecent.first.curriculumMeta.boardCode} • Class ${resolvedRecent.first.classNum} ${resolvedRecent.first.name}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = TextSecondary
+                                                    )
+                                                }
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                                    contentDescription = null,
+                                                    tint = SoftViolet,
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                                contentDescription = null,
-                                                tint = SoftViolet,
-                                                modifier = Modifier.size(18.dp)
-                                            )
                                         }
                                     }
                                 }
-                            }
 
-                            // Explore Classes Chips
+                            // 6. Explore Classes Chips (1 to 12)
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
@@ -689,7 +967,7 @@ fun EducationPremiumScreen(
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         items(EducationSyllabusData.grades) { g ->
                                             Surface(
-                                                shape = RoundedCornerShape(12.dp),
+                                                shape = RoundedCornerShape(14.dp),
                                                 color = MidnightSurfaceElevated,
                                                 border = BorderStroke(1.dp, MidnightBorder),
                                                 modifier = Modifier.clickable {
@@ -718,7 +996,7 @@ fun EducationPremiumScreen(
                                 }
                             }
 
-                            // Featured Digital Books
+                            // 7. Featured Digital Books with Rich 3D Covers
                             item {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -739,17 +1017,27 @@ fun EducationPremiumScreen(
                                 }
                             }
 
-                            items(EducationLibraryRepository.books.take(2)) { book ->
-                                DigitalBookItemCard(
+                            items(EducationLibraryRepository.books.take(3), key = { it.id }) { book ->
+                                RichBookCoverCard(
                                     book = book,
-                                    onClick = { activeBookId = book.id },
-                                    onRead = { readingBookId = book.id }
+                                    onOpenDetails = { activeBookId = book.id },
+                                    onReadOnline = { readingBookId = book.id }
                                 )
                             }
                         }
 
                         // --- 2. CLASSES / SCHOOL LEARNING FLOW ---
                         EducationDestination.CLASSES -> {
+                            item {
+                                EduSectionHeaderBanner(
+                                    badge = "Multi-State & Board Curriculum",
+                                    title = "Class 1 to +2 Structured Syllabus",
+                                    subtitle = "Select your State, Board (CBSE, ICSE, PSEB, UP, Bihar, HBSE, RBSE, MH, MP, HP), Class & Language.",
+                                    backgroundRes = R.drawable.img_edu_slide_kids,
+                                    accentColor = OfficialGold
+                                )
+                            }
+
                             item {
                                 SchoolLearningFlowView(
                                     selectedStateId = selectedStateId,
@@ -762,6 +1050,12 @@ fun EducationPremiumScreen(
                                     activeSubject = activeSubject,
                                     bookmarkedKeys = bookmarkedKeys,
                                     completedChapterKeys = completedChapterKeys,
+                                    liveSyllabusCheck = syllabusCheckResults[currentBoard.id],
+                                    isCheckingSyllabus = checkingBoardId == currentBoard.id,
+                                    onCheckLiveSyllabus = { triggerLiveSyllabusCheck(currentBoard) },
+                                    onOpenOfficialSyllabusInApp = { title, url ->
+                                        inAppWebViewerState = title to url
+                                    },
                                     onSelectState = { stId ->
                                         selectedStateId = stId
                                         val b = EducationCurriculumRepository.getBoardsForState(stId).first()
@@ -777,16 +1071,17 @@ fun EducationPremiumScreen(
                                     onSelectMedium = { m -> selectedMedium = m },
                                     onSelectSubject = { sId -> selectedSubjectId = sId },
                                     onOpenChapter = { chNum ->
-                                        recentChapterKey = "${activeSubject?.id}_$chNum"
+                                        activeSubject?.let { sub ->
+                                            val key = "${sub.id}_$chNum"
+                                            recentChapterKey = key
+                                            localStore.saveRecentChapterKey(key)
+                                        }
+                                        chapterSubjectOverride = activeSubject
                                         selectedChapterNum = chNum
                                     },
-                                    onToggleBookmark = { key ->
-                                        bookmarkedKeys = if (bookmarkedKeys.contains(key)) bookmarkedKeys - key else bookmarkedKeys + key
-                                    },
-                                    onToggleCompleted = { key ->
-                                        completedChapterKeys = if (completedChapterKeys.contains(key)) completedChapterKeys - key else completedChapterKeys + key
-                                    },
-                                    onOpenUrl = onOpenUrl
+                                    onToggleBookmark = toggleBookmark,
+                                    onToggleCompleted = toggleCompleted,
+                                    onOpenUrl = handleEduUrl
                                 )
                             }
                         }
@@ -794,18 +1089,41 @@ fun EducationPremiumScreen(
                         // --- 3. DIGITAL LIBRARY ---
                         EducationDestination.LIBRARY -> {
                             item {
-                                Text(
-                                    text = "Digital Library & Free Textbooks",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = TextPrimary
+                                EduSectionHeaderBanner(
+                                    badge = "Free Bookless Library",
+                                    title = "Official Digital Textbooks & Readers",
+                                    subtitle = "Read chapters inside WebNexus with zoom & bookmarks, or open official NCERT/CISCE/PSEB portals.",
+                                    backgroundRes = R.drawable.img_edu_slide_library,
+                                    accentColor = ElectricCyan
                                 )
                             }
 
-                            items(EducationLibraryRepository.books) { book ->
-                                DigitalBookItemCard(
+                            item {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(listOf("All", "NCERT / CBSE", "PSEB", "ICSE / ISC")) { bFilter ->
+                                        FilterChip(
+                                            selected = libraryFilterBoard == bFilter,
+                                            onClick = { libraryFilterBoard = bFilter },
+                                            label = { Text(bFilter) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = ElectricCyanContainer,
+                                                selectedLabelColor = ElectricCyan,
+                                                containerColor = MidnightSurfaceElevated,
+                                                labelColor = TextSecondary
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+
+                            val filteredBooks = EducationLibraryRepository.books.filter {
+                                libraryFilterBoard == "All" || it.board.equals(libraryFilterBoard, ignoreCase = true)
+                            }
+                            items(filteredBooks, key = { it.id }) { book ->
+                                RichBookCoverCard(
                                     book = book,
-                                    onClick = { activeBookId = book.id },
-                                    onRead = { readingBookId = book.id }
+                                    onOpenDetails = { activeBookId = book.id },
+                                    onReadOnline = { readingBookId = book.id }
                                 )
                             }
                         }
@@ -813,141 +1131,86 @@ fun EducationPremiumScreen(
                         // --- 4. VIDEO LESSONS ---
                         EducationDestination.VIDEOS -> {
                             item {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        text = "Certified Video Lessons Library",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = TextPrimary
-                                    )
-                                    Text(
-                                        text = "High quality animated one-shot lectures from verified educational channels.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary
-                                    )
-                                }
+                                EduSectionHeaderBanner(
+                                    badge = "Visual Video Classroom",
+                                    title = "Certified Animated Video Lessons",
+                                    subtitle = "Hindi, English & Punjabi medium lectures from top free educational teachers.",
+                                    backgroundRes = R.drawable.img_edu_slide_tools,
+                                    accentColor = SoftViolet
+                                )
                             }
 
-                            items(EducationLibraryRepository.videoLessons) { vid ->
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MidnightSurfaceElevated,
-                                    border = BorderStroke(1.dp, MidnightBorder),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Surface(
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    color = SoftVioletContainer
-                                                ) {
-                                                    Text(
-                                                        text = vid.language,
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                        color = SoftViolet,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                    )
-                                                }
-                                                Text(
-                                                    text = "${vid.board} Class ${vid.classNum}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = OfficialGold
-                                                )
-                                            }
-                                            Text(
-                                                text = vid.title,
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = TextPrimary
-                                            )
-                                            Text(
-                                                text = "Channel: ${vid.channelName} • Duration: ${vid.duration}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = TextSecondary
-                                            )
-                                        }
-
-                                        Button(
-                                            onClick = { onOpenUrl(vid.url) },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = SoftViolet,
-                                                contentColor = TextOnAccent
-                                            ),
-                                            shape = RoundedCornerShape(10.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.PlayCircle,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Watch")
-                                        }
-                                    }
-                                }
+                            items(EducationLibraryRepository.videoLessons, key = { it.id }) { vid ->
+                                VisualVideoLessonCard(
+                                    video = vid,
+                                    onWatch = { onOpenUrl(vid.url) }
+                                )
                             }
                         }
 
                         // --- 5. STUDY NOTES ---
                         EducationDestination.NOTES -> {
                             item {
-                                Text(
-                                    text = "Subject-Wise Study & Revision Notes",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = TextPrimary
+                                EduSectionHeaderBanner(
+                                    badge = "Quick Revision & Hinglish Helper",
+                                    title = "Formulas, Definitions & Easy Notes",
+                                    subtitle = "Clear exam-ready revision sheets designed so you never need expensive coaching.",
+                                    backgroundRes = R.drawable.img_edu_slide_tools,
+                                    accentColor = OfficialGold
                                 )
                             }
 
-                            items(EducationLibraryRepository.studyNotes) { note ->
+                            items(EducationLibraryRepository.studyNotes, key = { it.id }) { note ->
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(18.dp),
                                     color = MidnightSurfaceElevated,
-                                    border = BorderStroke(1.dp, MidnightBorder),
+                                    border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.35f)),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { activeNoteId = note.id }
                                 ) {
-                                    Column(
+                                    Row(
                                         modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = "${note.board} • Class ${note.classNum} ${note.subject}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = OfficialGold
-                                        )
-                                        Text(
-                                            text = note.title,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = TextPrimary
-                                        )
-                                        Text(
-                                            text = note.summary,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = TextSecondary,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = OfficialGoldBg,
+                                            modifier = Modifier.size(52.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Description,
+                                                    contentDescription = null,
+                                                    tint = OfficialGold,
+                                                    modifier = Modifier.size(26.dp)
+                                                )
+                                            }
+                                        }
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Text(
-                                                text = "${note.formulas.size} Formulas • ${note.keyDefinitions.size} Definitions",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = ElectricCyan
+                                                text = "${note.board} • Class ${note.classNum} ${note.subject}",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = OfficialGold
                                             )
                                             Text(
-                                                text = "Read Notes ↗",
+                                                text = note.title,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = TextPrimary
+                                            )
+                                            Text(
+                                                text = note.summary,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = TextSecondary,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${note.formulas.size} Formulas • ${note.keyDefinitions.size} Definitions • Open ↗",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                                 color = ElectricCyan
                                             )
@@ -960,23 +1223,19 @@ fun EducationPremiumScreen(
                         // --- 6. PRACTICE ZONE ---
                         EducationDestination.PRACTICE -> {
                             item {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        text = "Practice Zone: Interactive Quizzes",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = TextPrimary
-                                    )
-                                    Text(
-                                        text = "Test your knowledge with chapter MCQs, instant checking, and scoring.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary
-                                    )
-                                }
+                                EduSectionHeaderBanner(
+                                    badge = "Interactive Self-Test",
+                                    title = "Practice Zone: Instant Score Quizzes",
+                                    subtitle = "Check your preparation with instant explanations and local score tracking.",
+                                    backgroundRes = R.drawable.img_edu_slide_kids,
+                                    accentColor = VerifiedGreen
+                                )
                             }
 
-                            items(EducationLibraryRepository.practiceQuizzes) { quiz ->
+                            items(EducationLibraryRepository.practiceQuizzes, key = { it.id }) { quiz ->
+                                val bestScore = quizHistory.filter { it.quizId == quiz.id }.maxByOrNull { it.percentage }
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(18.dp),
                                     color = MidnightSurfaceElevated,
                                     border = BorderStroke(1.dp, MidnightBorder),
                                     modifier = Modifier.fillMaxWidth()
@@ -986,8 +1245,22 @@ fun EducationPremiumScreen(
                                             .fillMaxWidth()
                                             .padding(16.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = VerifiedGreenBg,
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Quiz,
+                                                    contentDescription = null,
+                                                    tint = VerifiedGreen,
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                            }
+                                        }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = "${quiz.board} • Class ${quiz.classNum} ${quiz.subject}",
@@ -1000,9 +1273,14 @@ fun EducationPremiumScreen(
                                                 color = TextPrimary
                                             )
                                             Text(
-                                                text = "${quiz.questions.size} Questions • Level: ${quiz.difficulty}",
+                                                text = buildString {
+                                                    append("${quiz.questions.size} Qs • ${quiz.difficulty}")
+                                                    if (bestScore != null) {
+                                                        append(" • Best: ${bestScore.percentage}%")
+                                                    }
+                                                },
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = TextSecondary
+                                                color = if (bestScore != null) VerifiedGreen else TextSecondary
                                             )
                                         }
 
@@ -1014,7 +1292,7 @@ fun EducationPremiumScreen(
                                             ),
                                             shape = RoundedCornerShape(10.dp)
                                         ) {
-                                            Text("Start Quiz")
+                                            Text("Start")
                                         }
                                     }
                                 }
@@ -1024,43 +1302,66 @@ fun EducationPremiumScreen(
                         // --- 7. EXAM PREPARATION ---
                         EducationDestination.EXAMS -> {
                             item {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        text = "Board Examination Preparation Hub",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = TextPrimary
-                                    )
-                                    Text(
-                                        text = "Official sample question papers, blueprints, and scoring guides for CBSE, PSEB, and State Boards.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary
-                                    )
+                                EduSectionHeaderBanner(
+                                    badge = "2026–27 Board Blueprints & PYQs",
+                                    title = "Board Examination Preparation Hub",
+                                    subtitle = "Official Sample Papers, OMR patterns, and marking schemes for CBSE, ICSE, PSEB & State Boards.",
+                                    backgroundRes = R.drawable.img_banner_education_1796743951517,
+                                    accentColor = OfficialGold
+                                )
+                            }
+
+                            item {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(listOf("All", "CBSE / NCERT", "PSEB", "ICSE / ISC", "UP Board")) { bFilter ->
+                                        FilterChip(
+                                            selected = examFilterBoard == bFilter,
+                                            onClick = { examFilterBoard = bFilter },
+                                            label = { Text(bFilter) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = OfficialGoldBg,
+                                                selectedLabelColor = OfficialGold,
+                                                containerColor = MidnightSurfaceElevated,
+                                                labelColor = TextSecondary
+                                            )
+                                        )
+                                    }
                                 }
                             }
 
-                            items(EducationLibraryRepository.examPapers) { paper ->
+                            val filteredPapers = EducationLibraryRepository.examPapers.filter {
+                                examFilterBoard == "All" || it.board.equals(examFilterBoard, ignoreCase = true)
+                            }
+                            items(filteredPapers, key = { it.id }) { paper ->
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(18.dp),
                                     color = MidnightSurfaceElevated,
                                     border = BorderStroke(1.dp, MidnightBorder),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = OfficialGoldBg
+                                            ) {
+                                                Text(
+                                                    text = "${paper.board} • ${paper.year}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = OfficialGold,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
                                             Text(
-                                                text = "${paper.board} • ${paper.year}",
+                                                text = "${paper.totalMarks} Marks • ${paper.durationMinutes} min",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = OfficialGold
-                                            )
-                                            Text(
-                                                text = "Max Marks: ${paper.totalMarks}",
-                                                style = MaterialTheme.typography.labelSmall,
                                                 color = VerifiedGreen
                                             )
                                         }
@@ -1082,16 +1383,18 @@ fun EducationPremiumScreen(
                                                 shape = RoundedCornerShape(10.dp),
                                                 modifier = Modifier.weight(1f)
                                             ) {
-                                                Text("View Details")
+                                                Text("Blueprint & Tips")
                                             }
 
                                             OutlinedButton(
-                                                onClick = { onOpenUrl(paper.officialDownloadUrl) },
+                                                onClick = {
+                                                    inAppWebViewerState = paper.title to paper.officialDownloadUrl
+                                                },
                                                 shape = RoundedCornerShape(10.dp),
                                                 border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.5f)),
                                                 modifier = Modifier.weight(1f)
                                             ) {
-                                                Text("Official PDF", color = OfficialGold)
+                                                Text("Official Portal", color = OfficialGold)
                                             }
                                         }
                                     }
@@ -1099,7 +1402,7 @@ fun EducationPremiumScreen(
                             }
                         }
 
-                        // --- 8. SAVED RESOURCES ---
+                        // --- 8. SAVED RESOURCES (Resolved Titles!) ---
                         EducationDestination.SAVED -> {
                             item {
                                 Text(
@@ -1131,7 +1434,7 @@ fun EducationPremiumScreen(
                                                 color = TextPrimary
                                             )
                                             Text(
-                                                text = "Tap the bookmark icon on any book, chapter, note or exam paper to save it here for quick access.",
+                                                text = "Tap the bookmark icon on any book, chapter, note or exam paper to save it safely on this device.",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = TextSecondary
                                             )
@@ -1139,12 +1442,28 @@ fun EducationPremiumScreen(
                                     }
                                 }
                             } else {
-                                items(bookmarkedKeys.toList()) { key ->
+                                items(bookmarkedKeys.toList(), key = { it }) { key ->
+                                    val resolved = remember(key) { resolveSavedKeyDisplay(key) }
                                     Surface(
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = RoundedCornerShape(16.dp),
                                         color = MidnightSurfaceElevated,
                                         border = BorderStroke(1.dp, MidnightBorder),
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                when {
+                                                    key.startsWith("book_") -> activeBookId = key.removePrefix("book_")
+                                                    key.startsWith("note_") -> activeNoteId = key.removePrefix("note_")
+                                                    key.startsWith("exam_") -> activeExamPaperId = key.removePrefix("exam_")
+                                                    else -> {
+                                                        val pair = EducationCurriculumRepository.findChapterByStorageKey(key)
+                                                        if (pair != null) {
+                                                            chapterSubjectOverride = pair.first
+                                                            selectedChapterNum = pair.second.chapterNum
+                                                        }
+                                                    }
+                                                }
+                                            }
                                     ) {
                                         Row(
                                             modifier = Modifier
@@ -1154,20 +1473,32 @@ fun EducationPremiumScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = OfficialGoldBg
+                                                ) {
+                                                    Text(
+                                                        text = resolved.badge,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = OfficialGold,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.height(4.dp))
                                                 Text(
-                                                    text = "Saved Item: $key",
+                                                    text = resolved.title,
                                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                                     color = TextPrimary
                                                 )
                                                 Text(
-                                                    text = "Saved locally on this device",
+                                                    text = resolved.subtitle,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = VerifiedGreen
                                                 )
                                             }
 
                                             IconButton(
-                                                onClick = { bookmarkedKeys = bookmarkedKeys - key }
+                                                onClick = { toggleBookmark(key) }
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Close,
@@ -1189,10 +1520,9 @@ fun EducationPremiumScreen(
                                     bookmarkedCount = bookmarkedKeys.size,
                                     recentChapterKey = recentChapterKey,
                                     quizHistory = quizHistory,
-                                    activeSubjectName = activeSubject?.name.orEmpty(),
-                                    onResumeChapter = {
-                                        val num = recentChapterKey?.split("_")?.lastOrNull()?.toIntOrNull()
-                                        if (num != null) selectedChapterNum = num
+                                    onResumeChapter = { sub, ch ->
+                                        chapterSubjectOverride = sub
+                                        selectedChapterNum = ch.chapterNum
                                     }
                                 )
                             }
@@ -1201,6 +1531,53 @@ fun EducationPremiumScreen(
                 }
 
                 item { Spacer(modifier = Modifier.height(20.dp)) }
+            }
+        }
+    }
+}
+
+private data class SavedDisplayMeta(
+    val badge: String,
+    val title: String,
+    val subtitle: String
+)
+
+private fun resolveSavedKeyDisplay(key: String): SavedDisplayMeta {
+    return when {
+        key.startsWith("book_") -> {
+            val b = EducationLibraryRepository.getBookById(key.removePrefix("book_"))
+            SavedDisplayMeta(
+                badge = "Textbook",
+                title = b?.title ?: key,
+                subtitle = b?.let { "${it.board} • Class ${it.classNum} • Saved on device" } ?: "Saved on device"
+            )
+        }
+        key.startsWith("note_") -> {
+            val n = EducationLibraryRepository.getStudyNoteById(key.removePrefix("note_"))
+            SavedDisplayMeta(
+                badge = "Study Note",
+                title = n?.title ?: key,
+                subtitle = n?.let { "${it.board} • Class ${it.classNum} ${it.subject}" } ?: "Saved on device"
+            )
+        }
+        key.startsWith("exam_") -> {
+            val e = EducationLibraryRepository.getExamPaperById(key.removePrefix("exam_"))
+            SavedDisplayMeta(
+                badge = "Exam Paper",
+                title = e?.title ?: key,
+                subtitle = e?.let { "${it.board} • ${it.year} • ${it.totalMarks} Marks" } ?: "Saved on device"
+            )
+        }
+        else -> {
+            val chPair = EducationCurriculumRepository.findChapterByStorageKey(key)
+            if (chPair != null) {
+                SavedDisplayMeta(
+                    badge = "Chapter ${chPair.second.chapterNum}",
+                    title = chPair.second.title,
+                    subtitle = "${chPair.first.curriculumMeta.boardCode} • Class ${chPair.first.classNum} ${chPair.first.name}"
+                )
+            } else {
+                SavedDisplayMeta("Saved Item", key, "Saved locally on this device")
             }
         }
     }
@@ -1224,7 +1601,7 @@ private fun DashboardHeroBanner(onExploreClasses: () -> Unit) {
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .matchParentSize()
-                .alpha(0.28f)
+                .alpha(0.32f)
         )
         Box(
             modifier = Modifier
@@ -1262,12 +1639,12 @@ private fun DashboardHeroBanner(onExploreClasses: () -> Unit) {
                 }
                 Column {
                     Text(
-                        text = "Bookless Learning Experience",
+                        text = "Bookless Schooling for Everyone",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary
                     )
                     Text(
-                        text = "CBSE • PSEB • State Boards • Session 2026–27",
+                        text = "CBSE • ICSE • PSEB • State Boards • Session 2026–27",
                         style = MaterialTheme.typography.labelSmall,
                         color = VerifiedGreen
                     )
@@ -1275,7 +1652,7 @@ private fun DashboardHeroBanner(onExploreClasses: () -> Unit) {
             }
 
             Text(
-                text = "Learn Class 1 to 12 (+2) subjects, read official textbooks online, watch one-shot video classes, and solve practice quizzes without physical books.",
+                text = "Study Class 1 to 12 (+2) subjects without expensive tuition or physical books. Search any topic live from open internet encyclopedias, read textbooks in-app, and practice board papers.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
             )
@@ -1289,7 +1666,7 @@ private fun DashboardHeroBanner(onExploreClasses: () -> Unit) {
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(
-                    text = "Explore Classes (1–12)",
+                    text = "Select State, Board & Class (1–12)",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                 )
             }
@@ -1297,17 +1674,25 @@ private fun DashboardHeroBanner(onExploreClasses: () -> Unit) {
     }
 }
 
+private data class QuickHubTile(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val accent: Color,
+    val dest: EducationDestination
+)
+
 @Composable
 private fun DashboardQuickAccessGrid(onNavigate: (EducationDestination) -> Unit) {
     val items = listOf(
-        Triple("School Learning", Icons.Rounded.School, EducationDestination.CLASSES),
-        Triple("Digital Library", Icons.Rounded.LibraryBooks, EducationDestination.LIBRARY),
-        Triple("Video Lessons", Icons.Rounded.PlayCircle, EducationDestination.VIDEOS),
-        Triple("Study Notes", Icons.Rounded.Description, EducationDestination.NOTES),
-        Triple("Practice Zone", Icons.Rounded.Quiz, EducationDestination.PRACTICE),
-        Triple("Exam Prep", Icons.Rounded.Quiz, EducationDestination.EXAMS),
-        Triple("Saved Resources", Icons.Rounded.Bookmark, EducationDestination.SAVED),
-        Triple("My Study", Icons.Rounded.Person, EducationDestination.MY_STUDY)
+        QuickHubTile("School Learning", "Class 1–12 Boards", Icons.Rounded.School, OfficialGold, EducationDestination.CLASSES),
+        QuickHubTile("Digital Library", "Books & PDF Reader", Icons.Rounded.LibraryBooks, ElectricCyan, EducationDestination.LIBRARY),
+        QuickHubTile("Video Lessons", "Hindi / Eng / Punjabi", Icons.Rounded.PlayCircle, SoftViolet, EducationDestination.VIDEOS),
+        QuickHubTile("Study Notes", "Formulas & Hinglish", Icons.Rounded.Description, OfficialGold, EducationDestination.NOTES),
+        QuickHubTile("Practice Zone", "MCQ Self-Tests", Icons.Rounded.Quiz, VerifiedGreen, EducationDestination.PRACTICE),
+        QuickHubTile("Exam Prep", "Sample Papers", Icons.Rounded.Quiz, ElectricCyan, EducationDestination.EXAMS),
+        QuickHubTile("Saved Items", "Offline Bookmarks", Icons.Rounded.Bookmark, SoftViolet, EducationDestination.SAVED),
+        QuickHubTile("My Study", "Scores & Progress", Icons.Rounded.Person, VerifiedGreen, EducationDestination.MY_STUDY)
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1320,121 +1705,48 @@ private fun DashboardQuickAccessGrid(onNavigate: (EducationDestination) -> Unit)
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MidnightSurfaceElevated,
-                        border = BorderStroke(1.dp, MidnightBorder),
+                        border = BorderStroke(1.dp, item.accent.copy(alpha = 0.25f)),
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { onNavigate(item.third) }
+                            .clickable { onNavigate(item.dest) }
                     ) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = MidnightSurfaceHigh,
-                                modifier = Modifier.size(36.dp)
+                                color = item.accent.copy(alpha = 0.14f),
+                                modifier = Modifier.size(38.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = item.second,
+                                        imageVector = item.icon,
                                         contentDescription = null,
-                                        tint = ElectricCyan,
+                                        tint = item.accent,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
-                            Text(
-                                text = item.first,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = item.subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DigitalBookItemCard(
-    book: DigitalBook,
-    onClick: () -> Unit,
-    onRead: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MidnightSurfaceElevated,
-        border = BorderStroke(1.dp, MidnightBorder),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MidnightSurfaceHigh,
-                border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.5f)),
-                modifier = Modifier
-                    .width(60.dp)
-                    .height(84.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                            contentDescription = null,
-                            tint = OfficialGold,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Text(
-                            text = "Cl ${book.classNum}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary
-                        )
-                    }
-                }
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${book.board} • ${book.language}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = OfficialGold
-                )
-                Text(
-                    text = book.title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary
-                )
-                Text(
-                    text = "Publisher: ${book.publisher}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Read Online ↗",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = ElectricCyan,
-                        modifier = Modifier.clickable(onClick = onRead)
-                    )
                 }
             }
         }
@@ -1453,6 +1765,10 @@ private fun SchoolLearningFlowView(
     activeSubject: EnhancedEducationSubject?,
     bookmarkedKeys: Set<String>,
     completedChapterKeys: Set<String>,
+    liveSyllabusCheck: LiveSyllabusCheckResult?,
+    isCheckingSyllabus: Boolean,
+    onCheckLiveSyllabus: () -> Unit,
+    onOpenOfficialSyllabusInApp: (String, String) -> Unit,
     onSelectState: (String) -> Unit,
     onSelectBoard: (String) -> Unit,
     onSelectGrade: (Int) -> Unit,
@@ -1467,7 +1783,7 @@ private fun SchoolLearningFlowView(
         // Step 1: State Selection
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                text = "Step 1: State",
+                text = "Step 1: Select State",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = OfficialGold
             )
@@ -1514,6 +1830,15 @@ private fun SchoolLearningFlowView(
             }
         }
 
+        // Live Official Syllabus Verifier Card
+        LiveSyllabusSyncBanner(
+            board = currentBoard,
+            liveCheck = liveSyllabusCheck,
+            isChecking = isCheckingSyllabus,
+            onCheckLiveSyllabus = onCheckLiveSyllabus,
+            onOpenOfficialSyllabusInApp = onOpenOfficialSyllabusInApp
+        )
+
         // Step 3: Class Selection
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
@@ -1539,11 +1864,11 @@ private fun SchoolLearningFlowView(
             }
         }
 
-        // Step 4: Medium Selection (if board supports multiple)
+        // Step 4: Medium Selection
         if (currentBoard.supportedMediums.size > 1) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Step 4: Medium of Instruction",
+                    text = "Step 4: Language / Medium",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = OfficialGold
                 )
@@ -1570,7 +1895,7 @@ private fun SchoolLearningFlowView(
         if (subjects.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Step 5: Subject",
+                    text = "Step 5: Subject (${subjects.size} Available)",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = OfficialGold
                 )
@@ -1607,7 +1932,7 @@ private fun SchoolLearningFlowView(
                 color = TextPrimary
             )
             Text(
-                text = "Tap Card to Open Full Lesson",
+                text = "Tap to Study ↗",
                 style = MaterialTheme.typography.labelSmall,
                 color = OfficialGold
             )
@@ -1622,7 +1947,10 @@ private fun SchoolLearningFlowView(
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MidnightSurfaceElevated,
-                border = BorderStroke(1.dp, MidnightBorder),
+                border = BorderStroke(
+                    1.dp,
+                    if (isCompleted) VerifiedGreen.copy(alpha = 0.45f) else MidnightBorder
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onOpenChapter(ch.chapterNum) }
@@ -1705,7 +2033,7 @@ private fun SchoolLearningFlowView(
                                     activeSubject.classNum,
                                     activeSubject.name,
                                     ch.title,
-                                    currentBoard.defaultMedium,
+                                    selectedMedium,
                                     true
                                 )
                                 onOpenUrl(ytUrl)
@@ -1729,14 +2057,15 @@ private fun MyStudyDashboardView(
     bookmarkedCount: Int,
     recentChapterKey: String?,
     quizHistory: List<QuizAttemptResult>,
-    activeSubjectName: String,
-    onResumeChapter: () -> Unit
+    onResumeChapter: (EnhancedEducationSubject, EnhancedEducationChapter) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(
-            text = "My Study Dashboard",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = TextPrimary
+        EduSectionHeaderBanner(
+            badge = "On-Device Progress",
+            title = "My Study & Achievement Tracker",
+            subtitle = "All chapters completed, bookmarks, and quiz scores are safely stored locally on your phone.",
+            backgroundRes = R.drawable.img_edu_slide_library,
+            accentColor = VerifiedGreen
         )
 
         // Statistics Row
@@ -1794,34 +2123,42 @@ private fun MyStudyDashboardView(
         }
 
         // Continue Learning Card
-        if (recentChapterKey != null) {
+        val resolvedRecent = remember(recentChapterKey) {
+            recentChapterKey?.let { EducationCurriculumRepository.findChapterByStorageKey(it) }
+        }
+        if (resolvedRecent != null) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = SoftVioletContainer,
                 border = BorderStroke(1.dp, SoftViolet.copy(alpha = 0.5f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onResumeChapter)
+                    .clickable { onResumeChapter(resolvedRecent.first, resolvedRecent.second) }
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Continue Learning",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = SoftViolet
                         )
                         Text(
-                            text = "Resume where you left off in $activeSubjectName",
+                            text = "Ch ${resolvedRecent.second.chapterNum}: ${resolvedRecent.second.title}",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary
                         )
+                        Text(
+                            text = "${resolvedRecent.first.curriculumMeta.boardCode} • Class ${resolvedRecent.first.classNum} ${resolvedRecent.first.name}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
                     }
                     Button(
-                        onClick = onResumeChapter,
+                        onClick = { onResumeChapter(resolvedRecent.first, resolvedRecent.second) },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SoftViolet,
                             contentColor = TextOnAccent
@@ -1870,7 +2207,7 @@ private fun MyStudyDashboardView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = attempt.quizTitle,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),

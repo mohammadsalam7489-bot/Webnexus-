@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -72,10 +73,26 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.example.data.ai.AiGeneratedLessonPack
+import com.example.data.ai.EduAiFetchState
+import com.example.data.ai.EduDoubtStreamState
+import com.example.data.ai.EducationAiService
 import com.example.data.local.EducationCurriculumRepository
+import com.example.data.local.EducationLocalProgressStore
+import com.example.data.network.EducationalTopicSample
+import com.example.data.network.UniversalEducationSearchService
 import com.example.model.EnhancedEducationChapter
 import com.example.model.EnhancedEducationSubject
 import com.example.ui.components.GlassCard
+import com.example.ui.screens.education.AiGeneratedMcqsSection
+import com.example.ui.screens.education.AiLessonStatusBanner
+import com.example.ui.screens.education.ChapterAiDoubtSection
+import com.example.ui.screens.education.DoubtTurnUi
+import com.example.ui.screens.education.LiveWebBackupChapterCard
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.ErrorCoral
@@ -94,9 +111,13 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.VerifiedGreenBg
+import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.content
+import kotlinx.coroutines.launch
 
 enum class ChapterSectionTab(val title: String) {
     OVERVIEW("Overview"),
+    AI_TUTOR("AI Tutor & Doubt"),
     EXPLANATION("Learn / Explanation"),
     TOPICS("Topics"),
     NOTES("Study Notes"),
@@ -122,6 +143,10 @@ fun ChapterLearningScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val localStore = remember(context) { EducationLocalProgressStore(context) }
+
     var activeTab by rememberSaveable { mutableStateOf(ChapterSectionTab.OVERVIEW) }
     val userSelectedMcqs = remember { mutableStateMapOf<String, Int>() }
     val revealedAnswers = remember { mutableStateMapOf<String, Boolean>() }
@@ -130,6 +155,100 @@ fun ChapterLearningScreen(
     val board = remember(subject.boardId) {
         EducationCurriculumRepository.getBoardById(subject.boardId)
     }
+
+    val aiCacheKey = "${subject.id}_${chapter.chapterNum}_${meta.medium}"
+    var aiFetchState by remember(aiCacheKey) { mutableStateOf<EduAiFetchState>(EduAiFetchState.Idle) }
+    var liveWebSample by remember(aiCacheKey) { mutableStateOf<EducationalTopicSample?>(null) }
+    var isFetchingLiveWeb by remember(aiCacheKey) { mutableStateOf(false) }
+
+    // AI Doubt chat state
+    var doubtQuery by remember(aiCacheKey) { mutableStateOf("") }
+    var doubtStreamState by remember(aiCacheKey) { mutableStateOf<EduDoubtStreamState>(EduDoubtStreamState.Idle) }
+    val doubtUiTurns = remember(aiCacheKey) { mutableStateListOf<DoubtTurnUi>() }
+    val doubtAiHistory = remember(aiCacheKey) { mutableListOf<Content>() }
+
+    // 1. Restore cached AI Lesson Pack instantly (0 Gemini quota) + auto-load keyless Live Web notes for thin chapters
+    LaunchedEffect(aiCacheKey) {
+        val cachedJson = localStore.loadCachedAiLessonPack(aiCacheKey)
+        if (cachedJson != null) {
+            AiGeneratedLessonPack.fromJsonString(cachedJson)?.let { cachedPack ->
+                aiFetchState = EduAiFetchState.Success(pack = cachedPack, fromCache = true)
+            }
+        }
+        if (chapter.topics.isEmpty() || chapter.studyNotes.isEmpty() || chapter.mcqs.isEmpty()) {
+            isFetchingLiveWeb = true
+            liveWebSample = UniversalEducationSearchService.searchTopicLive(
+                rawQuery = "${chapter.title} ${subject.name}",
+                preferredLanguage = meta.medium
+            )
+            isFetchingLiveWeb = false
+        }
+    }
+
+    val triggerAiLessonGeneration: (Boolean) -> Unit = { forceRefresh ->
+        scope.launch {
+            if (!forceRefresh) {
+                val cached = localStore.loadCachedAiLessonPack(aiCacheKey)
+                    ?.let { AiGeneratedLessonPack.fromJsonString(it) }
+                if (cached != null) {
+                    aiFetchState = EduAiFetchState.Success(pack = cached, fromCache = true)
+                    return@launch
+                }
+            }
+            aiFetchState = EduAiFetchState.Loading(0)
+            val result = EducationAiService.generateLessonPack(
+                boardName = board.name,
+                classNum = subject.classNum,
+                subjectName = subject.name,
+                topicOrChapter = chapter.title,
+                medium = meta.medium,
+                onCharProgress = { chars ->
+                    aiFetchState = EduAiFetchState.Loading(chars)
+                }
+            )
+            if (result is EduAiFetchState.Success) {
+                localStore.saveCachedAiLessonPack(aiCacheKey, result.pack.toJsonString())
+            }
+            aiFetchState = result
+        }
+    }
+
+    val sendDoubtQuestion: (String) -> Unit = { rawQ ->
+        val q = rawQ.trim()
+        if (q.isNotBlank()) {
+            doubtQuery = ""
+            doubtUiTurns.add(DoubtTurnUi(isUser = true, text = q))
+            scope.launch {
+                doubtStreamState = EduDoubtStreamState.Loading
+                val result = EducationAiService.askDoubt(
+                    boardName = board.name,
+                    classNum = subject.classNum,
+                    subjectName = subject.name,
+                    chapterTitle = chapter.title,
+                    medium = meta.medium,
+                    history = doubtAiHistory.toList(),
+                    studentQuestion = q,
+                    onStreamingText = { partial ->
+                        doubtStreamState = EduDoubtStreamState.Streaming(partial)
+                    }
+                )
+                when (result) {
+                    is EduDoubtStreamState.Success -> {
+                        doubtAiHistory.add(content("user") { text(q) })
+                        doubtAiHistory.add(content("model") { text(result.text) })
+                        doubtUiTurns.add(DoubtTurnUi(isUser = false, text = result.text, badge = "AI Teacher (${result.modelUsed})"))
+                        doubtStreamState = EduDoubtStreamState.Idle
+                    }
+                    is EduDoubtStreamState.Error -> {
+                        doubtStreamState = result
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    val activeAiPack = (aiFetchState as? EduAiFetchState.Success)?.pack
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -320,7 +439,13 @@ fun ChapterLearningScreen(
 
                             OutlinedButton(
                                 onClick = {
-                                    val bookUrl = chapter.officialTextbookUrl ?: board.officialWebsite
+                                    val bookUrl = EducationCurriculumRepository.buildOfficialChapterBookUrl(
+                                        boardId = board.id,
+                                        classNum = subject.classNum,
+                                        subjectName = subject.name,
+                                        chapterTitle = chapter.title,
+                                        medium = meta.medium
+                                    )
                                     onOpenUrl(bookUrl)
                                 },
                                 shape = RoundedCornerShape(12.dp),
@@ -336,14 +461,25 @@ fun ChapterLearningScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Official Book", color = OfficialGold, style = MaterialTheme.typography.labelMedium)
+                                Text("Chapter Book / DIKSHA", color = OfficialGold, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
             }
 
-            // 3. Section Selector Tabs (A to F)
+            // 2B. AI Teacher & Fallback Status Card (Always accessible)
+            item {
+                AiLessonStatusBanner(
+                    aiFetchState = aiFetchState,
+                    medium = meta.medium,
+                    onGenerateAiLesson = triggerAiLessonGeneration,
+                    onOpenUrl = onOpenUrl,
+                    onOpenInApp = { _, url -> onOpenUrl(url) }
+                )
+            }
+
+            // 3. Section Selector Tabs
             item {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -386,20 +522,65 @@ fun ChapterLearningScreen(
                     item {
                         SectionOverviewView(chapter = chapter)
                     }
+                    if (activeAiPack == null && chapter.topics.isEmpty()) {
+                        item {
+                            LiveWebBackupChapterCard(
+                                liveSample = liveWebSample,
+                                isFetching = isFetchingLiveWeb,
+                                onOpenUrl = onOpenUrl,
+                                onOpenInApp = { _, url -> onOpenUrl(url) }
+                            )
+                        }
+                    }
+                }
+                ChapterSectionTab.AI_TUTOR -> {
+                    item {
+                        ChapterAiDoubtSection(
+                            chapterTitle = chapter.title,
+                            medium = meta.medium,
+                            doubtQuery = doubtQuery,
+                            onQueryChange = { doubtQuery = it },
+                            doubtHistory = doubtUiTurns,
+                            doubtStreamState = doubtStreamState,
+                            onAskDoubt = sendDoubtQuestion,
+                            onOpenUrl = onOpenUrl,
+                            onOpenInApp = { _, url -> onOpenUrl(url) }
+                        )
+                    }
                 }
                 ChapterSectionTab.EXPLANATION -> {
                     item {
-                        SectionExplanationView(chapter = chapter)
+                        SectionExplanationView(
+                            chapter = chapter,
+                            aiPack = activeAiPack,
+                            liveSample = liveWebSample,
+                            isFetchingLiveWeb = isFetchingLiveWeb,
+                            onGenerateAi = { triggerAiLessonGeneration(false) },
+                            onOpenUrl = onOpenUrl
+                        )
                     }
                 }
                 ChapterSectionTab.TOPICS -> {
                     item {
-                        SectionTopicsView(chapter = chapter)
+                        SectionTopicsView(
+                            chapter = chapter,
+                            aiPack = activeAiPack,
+                            liveSample = liveWebSample,
+                            isFetchingLiveWeb = isFetchingLiveWeb,
+                            onOpenUrl = onOpenUrl
+                        )
                     }
                 }
                 ChapterSectionTab.NOTES -> {
                     item {
-                        SectionNotesView(chapter = chapter)
+                        SectionNotesView(
+                            chapter = chapter,
+                            aiPack = activeAiPack,
+                            liveSample = liveWebSample,
+                            isFetchingLiveWeb = isFetchingLiveWeb,
+                            onGenerateAi = { triggerAiLessonGeneration(false) },
+                            onOpenUrl = onOpenUrl
+                        )
                     }
                 }
                 ChapterSectionTab.VIDEOS -> {
@@ -418,6 +599,7 @@ fun ChapterLearningScreen(
                             board = board,
                             subject = subject,
                             chapter = chapter,
+                            aiPack = activeAiPack,
                             onOpenUrl = onOpenUrl
                         )
                     }
@@ -426,6 +608,7 @@ fun ChapterLearningScreen(
                     item {
                         SectionPracticeView(
                             chapter = chapter,
+                            aiPack = activeAiPack,
                             userSelectedMcqs = userSelectedMcqs,
                             revealedAnswers = revealedAnswers,
                             onSelectMcq = { qId, optIdx ->
@@ -433,18 +616,23 @@ fun ChapterLearningScreen(
                             },
                             onToggleAnswer = { qId ->
                                 revealedAnswers[qId] = !(revealedAnswers[qId] ?: false)
-                            }
+                            },
+                            onGenerateAi = { triggerAiLessonGeneration(false) }
                         )
                     }
                 }
                 ChapterSectionTab.EXERCISES -> {
                     item {
                         SectionExercisesOnlyView(
+                            board = board,
+                            subject = subject,
                             chapter = chapter,
+                            aiPack = activeAiPack,
                             revealedAnswers = revealedAnswers,
                             onToggleAnswer = { qId ->
                                 revealedAnswers[qId] = !(revealedAnswers[qId] ?: false)
-                            }
+                            },
+                            onOpenUrl = onOpenUrl
                         )
                     }
                 }
@@ -571,37 +759,123 @@ private fun SectionOverviewView(chapter: EnhancedEducationChapter) {
 // Section B: Easy Explanation
 // ========================================================
 @Composable
-private fun SectionExplanationView(chapter: EnhancedEducationChapter) {
-    if (chapter.topics.isEmpty()) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MidnightSurfaceElevated,
-            border = BorderStroke(1.dp, MidnightBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+private fun SectionExplanationView(
+    chapter: EnhancedEducationChapter,
+    aiPack: AiGeneratedLessonPack?,
+    liveSample: EducationalTopicSample?,
+    isFetchingLiveWeb: Boolean,
+    onGenerateAi: () -> Unit,
+    onOpenUrl: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (aiPack != null) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MidnightSurfaceElevated,
+                border = BorderStroke(1.dp, SoftViolet.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "Detailed Chapter Explanation",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary
-                )
-                Text(
-                    text = chapter.overview,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
-                )
-                Text(
-                    text = "Tip: Open the Video Library tab above to watch full animated one-shot explanations in Hindi, English, and Punjabi.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = OfficialGold
-                )
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = SoftViolet,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "AI Teacher Step-by-Step Explanation (${aiPack.modelUsed})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = SoftViolet
+                        )
+                    }
+                    Text(
+                        text = aiPack.simpleExplanation,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary
+                    )
+                    if (aiPack.realLifeExample.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MidnightSurfaceHigh,
+                            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "Real-Life Everyday Example",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = ElectricCyan
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = aiPack.realLifeExample,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextPrimary
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+
+        if (chapter.topics.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MidnightSurfaceElevated,
+                border = BorderStroke(1.dp, MidnightBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Chapter Core Explanation",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = chapter.overview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                    if (aiPack == null) {
+                        Button(
+                            onClick = onGenerateAi,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SoftViolet,
+                                contentColor = TextOnAccent
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Generate Easy Explanation (Gemini AI)",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+            if (aiPack == null) {
+                LiveWebBackupChapterCard(
+                    liveSample = liveSample,
+                    isFetching = isFetchingLiveWeb,
+                    onOpenUrl = onOpenUrl,
+                    onOpenInApp = { _, url -> onOpenUrl(url) }
+                )
+            }
+        } else {
             chapter.topics.forEach { topic ->
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -834,9 +1108,77 @@ private fun SectionVideosView(
 // Section D: Study Notes
 // ========================================================
 @Composable
-private fun SectionNotesView(chapter: EnhancedEducationChapter) {
+private fun SectionNotesView(
+    chapter: EnhancedEducationChapter,
+    aiPack: AiGeneratedLessonPack?,
+    liveSample: EducationalTopicSample?,
+    isFetchingLiveWeb: Boolean,
+    onGenerateAi: () -> Unit,
+    onOpenUrl: (String) -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Study Notes List
+        // AI Teacher Revision Bullets (if generated)
+        if (aiPack != null && aiPack.bulletNotes.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MidnightSurfaceElevated,
+                border = BorderStroke(1.dp, SoftViolet.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "AI Teacher Quick Revision Notes",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = SoftViolet
+                    )
+                    aiPack.bulletNotes.forEach { note ->
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(text = "•", color = SoftViolet, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (aiPack != null && aiPack.keyTerms.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MidnightSurfaceElevated,
+                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Important Terms & Formulas",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = ElectricCyan
+                    )
+                    aiPack.keyTerms.forEach { term ->
+                        Text(
+                            text = "• $term",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Bundled Study Notes List
         if (chapter.studyNotes.isNotEmpty()) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -940,6 +1282,58 @@ private fun SectionNotesView(chapter: EnhancedEducationChapter) {
                 }
             }
         }
+
+        // Non-blank structured fallback for chapters without bundled studyNotes/formulas/definitions
+        if (chapter.studyNotes.isEmpty() && chapter.formulas.isEmpty() && chapter.definitions.isEmpty() && aiPack == null) {
+            if (chapter.keyConcepts.isNotEmpty() || chapter.learningObjectives.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MidnightSurfaceElevated,
+                    border = BorderStroke(1.dp, MidnightBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Chapter Summary & Key Points",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = OfficialGold
+                        )
+                        chapter.learningObjectives.forEach { obj ->
+                            Text("• $obj", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                        }
+                        if (chapter.keyConcepts.isNotEmpty()) {
+                            Text(
+                                text = "Core Topics: ${chapter.keyConcepts.joinToString(" • ")}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ElectricCyan
+                            )
+                        }
+                        Button(
+                            onClick = onGenerateAi,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SoftViolet,
+                                contentColor = TextOnAccent
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Generate Detailed AI Revision Notes", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            LiveWebBackupChapterCard(
+                liveSample = liveSample,
+                isFetching = isFetchingLiveWeb,
+                onOpenUrl = onOpenUrl,
+                onOpenInApp = { _, url -> onOpenUrl(url) }
+            )
+        }
     }
 }
 
@@ -949,10 +1343,12 @@ private fun SectionNotesView(chapter: EnhancedEducationChapter) {
 @Composable
 private fun SectionPracticeView(
     chapter: EnhancedEducationChapter,
+    aiPack: AiGeneratedLessonPack?,
     userSelectedMcqs: Map<String, Int>,
     revealedAnswers: Map<String, Boolean>,
     onSelectMcq: (String, Int) -> Unit,
-    onToggleAnswer: (String) -> Unit
+    onToggleAnswer: (String) -> Unit,
+    onGenerateAi: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Interactive MCQs
@@ -1044,6 +1440,15 @@ private fun SectionPracticeView(
                     }
                 }
             }
+        }
+
+        // AI Generated Practice MCQs
+        if (aiPack != null) {
+            AiGeneratedMcqsSection(
+                pack = aiPack,
+                selectedAnswers = userSelectedMcqs,
+                onSelectOption = onSelectMcq
+            )
         }
 
         // Practice Questions with Model Answer Reveal
@@ -1141,6 +1546,84 @@ private fun SectionPracticeView(
                 }
             }
         }
+
+        // Interactive Concept Self-Check Flashcards & AI MCQ Generator when no bundled MCQs exist
+        if (chapter.mcqs.isEmpty() && (aiPack == null || aiPack.practiceMcqs.isEmpty())) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = SoftVioletContainer,
+                border = BorderStroke(1.dp, SoftViolet.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Interactive Chapter Practice",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "Generate 3 board-style interactive MCQs with instant explanations using Gemini AI, or test yourself on the concept checkpoints below.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    Button(
+                        onClick = onGenerateAi,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SoftViolet,
+                            contentColor = TextOnAccent
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Generate 3 AI Practice MCQs", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            if (chapter.keyConcepts.isNotEmpty()) {
+                Text(
+                    text = "Concept Self-Check Flashcards",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = ElectricCyan
+                )
+                chapter.keyConcepts.forEachIndexed { idx, concept ->
+                    val cardId = "flash_${chapter.chapterNum}_$idx"
+                    val isFlipped = revealedAnswers[cardId] == true
+                    val hintText = chapter.learningObjectives.getOrElse(idx) {
+                        chapter.overview
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MidnightSurfaceElevated,
+                        border = BorderStroke(1.dp, MidnightBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onToggleAnswer(cardId) }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Self-Check ${idx + 1}: Explain '$concept' in your own words",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = if (isFlipped) "Key Check: $hintText" else "Tap to reveal expected answer points",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isFlipped) VerifiedGreen else ElectricCyan
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1152,9 +1635,35 @@ private fun SectionExamPrepView(
     board: com.example.model.EducationBoard,
     subject: EnhancedEducationSubject,
     chapter: EnhancedEducationChapter,
+    aiPack: AiGeneratedLessonPack?,
     onOpenUrl: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (aiPack != null && aiPack.examTip.isNotBlank()) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = SoftVioletContainer,
+                border = BorderStroke(1.dp, SoftViolet.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "AI Teacher High-Scoring Exam Strategy",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = SoftViolet
+                    )
+                    Text(
+                        text = aiPack.examTip,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextPrimary
+                    )
+                }
+            }
+        }
+
         // High Yield Board Questions
         if (chapter.examQuestions.isNotEmpty()) {
             Surface(
@@ -1307,7 +1816,13 @@ private fun SectionExamPrepView(
 }
 
 @Composable
-private fun SectionTopicsView(chapter: EnhancedEducationChapter) {
+private fun SectionTopicsView(
+    chapter: EnhancedEducationChapter,
+    aiPack: AiGeneratedLessonPack?,
+    liveSample: EducationalTopicSample?,
+    isFetchingLiveWeb: Boolean,
+    onOpenUrl: (String) -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (chapter.topics.isEmpty()) {
             Surface(
@@ -1321,7 +1836,7 @@ private fun SectionTopicsView(chapter: EnhancedEducationChapter) {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Chapter Topics",
+                        text = "Chapter Topics Breakdown",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary
                     )
@@ -1330,8 +1845,43 @@ private fun SectionTopicsView(chapter: EnhancedEducationChapter) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
+                    chapter.keyConcepts.forEachIndexed { idx, concept ->
+                        Text(
+                            text = "${idx + 1}. $concept",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = ElectricCyan
+                        )
+                    }
                 }
             }
+            if (aiPack != null && aiPack.keyTerms.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MidnightSurfaceElevated,
+                    border = BorderStroke(1.dp, SoftViolet.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "AI Key Concepts & Terminology",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = SoftViolet
+                        )
+                        aiPack.keyTerms.forEach { term ->
+                            Text("• $term", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                        }
+                    }
+                }
+            }
+            LiveWebBackupChapterCard(
+                liveSample = liveSample,
+                isFetching = isFetchingLiveWeb,
+                onOpenUrl = onOpenUrl,
+                onOpenInApp = { _, url -> onOpenUrl(url) }
+            )
         } else {
             chapter.topics.forEach { topic ->
                 Surface(
@@ -1428,9 +1978,13 @@ private fun SectionTopicsView(chapter: EnhancedEducationChapter) {
 
 @Composable
 private fun SectionExercisesOnlyView(
+    board: com.example.model.EducationBoard,
+    subject: EnhancedEducationSubject,
     chapter: EnhancedEducationChapter,
+    aiPack: AiGeneratedLessonPack?,
     revealedAnswers: Map<String, Boolean>,
-    onToggleAnswer: (String) -> Unit
+    onToggleAnswer: (String) -> Unit,
+    onOpenUrl: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (chapter.practiceQuestions.isEmpty()) {
@@ -1440,17 +1994,69 @@ private fun SectionExercisesOnlyView(
                 border = BorderStroke(1.dp, MidnightBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
-                        text = "Chapter Exercises",
+                        text = "Chapter End Exercises & Solutions",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary
                     )
                     Text(
-                        text = "Exercises and chapter end question-answers aligned with the syllabus.",
+                        text = "Solved exercises for ${board.code} Class ${subject.classNum} ${subject.name} — ${chapter.title}.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
+                    if (aiPack != null && aiPack.realLifeExample.isNotBlank()) {
+                        Text(
+                            text = "Worked Application: ${aiPack.realLifeExample}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ElectricCyan
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                onOpenUrl(
+                                    EducationCurriculumRepository.buildGoogleSolutionsUrl(
+                                        board.code,
+                                        subject.classNum,
+                                        subject.name,
+                                        chapter.title
+                                    )
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ElectricCyan,
+                                contentColor = TextOnAccent
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Solved Exercises", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onOpenUrl(
+                                    EducationCurriculumRepository.buildDikshaChapterUrl(
+                                        classNum = subject.classNum,
+                                        subjectName = subject.name,
+                                        chapterTitle = chapter.title,
+                                        medium = subject.medium
+                                    )
+                                )
+                            },
+                            border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.55f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("DIKSHA Portal", color = OfficialGold, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                 }
             }
         } else {
@@ -1577,7 +2183,13 @@ private fun SectionRelatedBooksView(
                     color = TextSecondary
                 )
 
-                val bookUrl = chapter.officialTextbookUrl ?: board.officialWebsite
+                val bookUrl = chapter.officialTextbookUrl ?: EducationCurriculumRepository.buildOfficialChapterBookUrl(
+                    boardId = board.id,
+                    classNum = subject.classNum,
+                    subjectName = subject.name,
+                    chapterTitle = chapter.title,
+                    medium = subject.medium
+                )
                 Button(
                     onClick = { onOpenUrl(bookUrl) },
                     colors = ButtonDefaults.buttonColors(
@@ -1589,6 +2201,28 @@ private fun SectionRelatedBooksView(
                 ) {
                     Text(
                         text = "Open Official Digital Textbook (Free PDF)",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        onOpenUrl(
+                            EducationCurriculumRepository.buildDikshaChapterUrl(
+                                classNum = subject.classNum,
+                                subjectName = subject.name,
+                                chapterTitle = chapter.title,
+                                medium = subject.medium
+                            )
+                        )
+                    },
+                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Open DIKSHA / ePathshala Chapter Resources",
+                        color = ElectricCyan,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                     )
                 }

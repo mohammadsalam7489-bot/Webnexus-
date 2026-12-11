@@ -25,6 +25,8 @@ object EducationCurriculumRepository {
         EducationState("punjab", "Punjab"),
         EducationState("haryana", "Haryana"),
         EducationState("uttar_pradesh", "Uttar Pradesh"),
+        EducationState("bihar", "Bihar"),
+        EducationState("madhya_pradesh", "Madhya Pradesh"),
         EducationState("rajasthan", "Rajasthan"),
         EducationState("maharashtra", "Maharashtra"),
         EducationState("himachal_pradesh", "Himachal Pradesh")
@@ -43,6 +45,18 @@ object EducationCurriculumRepository {
             supportedMediums = listOf("English", "Hindi"),
             defaultMedium = "English",
             note = "National curriculum followed by all Kendriya Vidyalayas, Navodaya, and CBSE affiliated schools across India."
+        ),
+        EducationBoard(
+            id = "icse_cisce",
+            code = "ICSE / ISC",
+            name = "Council for the Indian School Certificate Examinations (CISCE)",
+            stateId = "national",
+            stateName = "All-India (National)",
+            officialWebsite = "https://cisce.org/",
+            officialSyllabusUrl = "https://cisce.org/regulations-and-syllabuses/",
+            supportedMediums = listOf("English"),
+            defaultMedium = "English",
+            note = "ICSE (Class 10) and ISC (Class 12) framework known for deep English Literature, Computer Applications (Java), and conceptual Science."
         ),
         EducationBoard(
             id = "pseb",
@@ -79,6 +93,30 @@ object EducationCurriculumRepository {
             supportedMediums = listOf("Hindi", "English"),
             defaultMedium = "Hindi",
             note = "Largest state board in India. Follows NCERT books in Hindi and English with state syllabus guidelines."
+        ),
+        EducationBoard(
+            id = "bseb",
+            code = "Bihar Board (BSEB)",
+            name = "Bihar School Examination Board (बिहार विद्यालय परीक्षा समिति)",
+            stateId = "bihar",
+            stateName = "Bihar",
+            officialWebsite = "https://biharboardonline.bihar.gov.in/",
+            officialSyllabusUrl = "https://biharboardonline.bihar.gov.in/",
+            supportedMediums = listOf("Hindi", "English"),
+            defaultMedium = "Hindi",
+            note = "Bihar State Board (SCERT / NCERT) featuring strong Hindi, Maths, Science & objective MCQ pattern."
+        ),
+        EducationBoard(
+            id = "mpbse",
+            code = "MP Board (MPBSE)",
+            name = "Madhya Pradesh Board of Secondary Education",
+            stateId = "madhya_pradesh",
+            stateName = "Madhya Pradesh",
+            officialWebsite = "https://mpbse.nic.in/",
+            officialSyllabusUrl = "https://mpbse.nic.in/",
+            supportedMediums = listOf("Hindi", "English"),
+            defaultMedium = "Hindi",
+            note = "MPBSE curriculum aligned with NCERT books and blueprint model papers."
         ),
         EducationBoard(
             id = "rbse",
@@ -147,6 +185,34 @@ object EducationCurriculumRepository {
         return board.officialSyllabusUrl
     }
 
+    fun buildDikshaChapterUrl(
+        classNum: Int,
+        subjectName: String,
+        chapterTitle: String,
+        medium: String
+    ): String {
+        val query = "Class $classNum $subjectName $chapterTitle $medium"
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        return "https://diksha.gov.in/explore?query=$encoded"
+    }
+
+    fun buildOfficialChapterBookUrl(
+        boardId: String,
+        classNum: Int,
+        subjectName: String,
+        chapterTitle: String,
+        medium: String
+    ): String {
+        return when (boardId) {
+            "msbshse" -> "https://books.ebalbharati.in/ebook.aspx"
+            "pseb" -> "https://www.pseb.ac.in/e-books"
+            "upmsp" -> "https://upmsp.edu.in/Syllabus.html"
+            "bseb" -> "https://bstbpc.gov.in/"
+            "cbse_ncert" -> buildDikshaChapterUrl(classNum, subjectName, chapterTitle, medium)
+            else -> getBoardById(boardId).officialSyllabusUrl
+        }
+    }
+
     fun buildGoogleSolutionsUrl(boardCode: String, classNum: Int, subjectName: String, chapterTitle: String): String {
         val query = "$boardCode Class $classNum $subjectName $chapterTitle solutions questions answers notes"
         val encoded = URLEncoder.encode(query, "UTF-8")
@@ -166,10 +232,33 @@ object EducationCurriculumRepository {
         medium: String = "English"
     ): List<EnhancedEducationSubject> {
         return when (boardId) {
+            "icse_cisce" -> getIcseSubjects(classNum, medium)
             "pseb" -> getPsebSubjects(classNum, medium)
-            "hbse", "upmsp", "rbse", "hpbose" -> getStateBoardSubjects(boardId, classNum, medium)
+            "hbse", "upmsp", "rbse", "hpbose", "bseb", "mpbse", "msbshse" ->
+                getStateBoardSubjects(boardId, classNum, medium)
             else -> getCbseNcertSubjects(classNum, medium)
         }
+    }
+
+    /**
+     * Resolves a stored chapter key ("boardId_class_subject_chapterNum") back into its subject and chapter.
+     */
+    fun findChapterByStorageKey(chapterKey: String): Pair<EnhancedEducationSubject, EnhancedEducationChapter>? {
+        val lastSep = chapterKey.lastIndexOf('_')
+        if (lastSep <= 0) return null
+        val subjectId = chapterKey.substring(0, lastSep)
+        val chNum = chapterKey.substring(lastSep + 1).toIntOrNull() ?: return null
+        for (b in boards) {
+            for (g in 1..12) {
+                val subs = getSubjects(b.id, g, b.defaultMedium)
+                val sub = subs.firstOrNull { it.id == subjectId }
+                if (sub != null) {
+                    val ch = sub.chapters.firstOrNull { it.chapterNum == chNum }
+                    if (ch != null) return sub to ch
+                }
+            }
+        }
+        return null
     }
 
     // ==========================================
@@ -197,23 +286,58 @@ object EducationCurriculumRepository {
                 createClass10Science(board.id, meta("Science")),
                 createClass10Maths(board.id, meta("Mathematics")),
                 createClass10SocialScience(board.id, meta("Social Science")),
-                createClass10English(board.id, meta("English (First Flight)"))
+                createClass10English(board.id, meta("English (First Flight)")),
+                createMiddleSubject(board.id, 10, "Hindi (Kshitij / Kritika)", "हिंदी (क्षितिज एवं कृतिका)", meta("Hindi"), listOf(
+                    "सूरदास के पद", "राम-लक्ष्मण-परशुराम संवाद", "आत्मकथ्य", "उत्साह और अट नहीं रही है",
+                    "नेताजी का चश्मा", "बालगोबिन भगत", "लखनवी अंदाज़", "माता का अँचल"
+                )),
+                createMiddleSubject(board.id, 10, "Computer / IT (402)", "कंप्यूटर एवं आईटी", meta("Computer"), listOf(
+                    "Digital Documentation (Advanced)", "Electronic Spreadsheet (Calc)", "Database Management System (SQL)", "Web Applications & Cyber Safety"
+                ))
             )
             12 -> listOf(
                 createClass12Physics(board.id, meta("Physics")),
                 createClass12Chemistry(board.id, meta("Chemistry")),
                 createClass12Maths(board.id, meta("Mathematics")),
-                createClass12Biology(board.id, meta("Biology"))
+                createClass12Biology(board.id, meta("Biology")),
+                createMiddleSubject(board.id, 12, "English Core (Flamingo)", "अंग्रेज़ी साहित्य", meta("English"), listOf(
+                    "The Last Lesson", "Lost Spring", "Deep Water", "The Rattrap", "Indigo", "My Mother at Sixty-Six"
+                )),
+                createMiddleSubject(board.id, 12, "Computer Science (Python & SQL)", "कंप्यूटर साइंस", meta("Computer Science"), listOf(
+                    "Revision Tour & Functions in Python", "Exception Handling & File Handling (Text/Binary/CSV)",
+                    "Data Structures: Stack", "Computer Networks & Protocols", "Database Concepts & MySQL Queries"
+                )),
+                createMiddleSubject(board.id, 12, "Accountancy & Business Studies", "लेखाशास्त्र एवं व्यवसाय अध्ययन", meta("Commerce"), listOf(
+                    "Accounting for Partnership Firms", "Reconstitution & Dissolution of Partnership",
+                    "Accounting for Share Capital & Debentures", "Nature & Significance of Management", "Marketing & Financial Management"
+                ))
             )
             9 -> listOf(
                 createClass9Science(board.id, meta("Science")),
                 createClass9Maths(board.id, meta("Mathematics")),
-                createClass9SocialScience(board.id, meta("Social Science"))
+                createClass9SocialScience(board.id, meta("Social Science")),
+                createMiddleSubject(board.id, 9, "English (Beehive)", "अंग्रेज़ी", meta("English"), listOf(
+                    "The Fun They Had", "The Sound of Music", "The Little Girl", "A Truly Beautiful Mind", "The Road Not Taken"
+                )),
+                createMiddleSubject(board.id, 9, "Hindi (Kshitij Part 1)", "हिंदी", meta("Hindi"), listOf(
+                    "दो बैलों की कथा", "ल्हासा की ओर", "साँवले सपनों की याद", "कबीर की साखियाँ एवं सबद"
+                ))
             )
             11 -> listOf(
                 createClass11Physics(board.id, meta("Physics")),
                 createClass11Chemistry(board.id, meta("Chemistry")),
-                createClass11Maths(board.id, meta("Mathematics"))
+                createClass11Maths(board.id, meta("Mathematics")),
+                createMiddleSubject(board.id, 11, "Biology", "जीव विज्ञान", meta("Biology"), listOf(
+                    "The Living World & Biological Classification", "Plant & Animal Kingdom",
+                    "Cell: The Unit of Life & Cell Cycle", "Photosynthesis & Respiration in Plants", "Human Physiology"
+                )),
+                createMiddleSubject(board.id, 11, "English Core (Hornbill)", "अंग्रेज़ी", meta("English"), listOf(
+                    "The Portrait of a Lady", "We're Not Afraid to Die", "Discovering Tut", "The Ailing Planet", "A Photograph"
+                )),
+                createMiddleSubject(board.id, 11, "Computer Science & Accountancy", "कंप्यूटर / कॉमर्स", meta("CS / Commerce"), listOf(
+                    "Computer System & Python Fundamentals", "Conditional Loops, Strings & Lists",
+                    "Introduction to Accounting & Journal Entries", "Ledger, Trial Balance & Financial Statements"
+                ))
             )
             8 -> listOf(
                 createMiddleSubject(board.id, 8, "Science", "विज्ञान", meta("Science"), listOf(
@@ -227,6 +351,13 @@ object EducationCurriculumRepository {
                     "Data Handling", "Squares and Square Roots", "Cubes and Cube Roots",
                     "Comparing Quantities", "Algebraic Expressions and Identities", "Mensuration",
                     "Exponents and Powers", "Direct and Inverse Proportions", "Factorisation"
+                )),
+                createMiddleSubject(board.id, 8, "Social Science", "सामाजिक विज्ञान", meta("Social Science"), listOf(
+                    "How, When and Where", "From Trade to Territory", "The Indian Constitution & Parliament",
+                    "Resources, Land, Soil & Water", "Industries & Human Resources"
+                )),
+                createMiddleSubject(board.id, 8, "English & Hindi", "अंग्रेज़ी एवं हिंदी", meta("Languages"), listOf(
+                    "The Best Christmas Present in the World", "The Tsunami", "लाख की चूड़ियाँ", "बस की यात्रा", "Tenses & Active-Passive Grammar"
                 ))
             )
             7 -> listOf(
@@ -239,6 +370,13 @@ object EducationCurriculumRepository {
                     "Integers", "Fractions and Decimals", "Data Handling", "Simple Equations",
                     "Lines and Angles", "The Triangle and its Properties", "Comparing Quantities",
                     "Rational Numbers", "Perimeter and Area", "Algebraic Expressions", "Exponents and Powers"
+                )),
+                createMiddleSubject(board.id, 7, "Social Science", "सामाजिक विज्ञान", meta("Social Science"), listOf(
+                    "Tracing Changes Through a Thousand Years", "The Delhi Sultans & Mughals", "Environment & Inside Our Earth",
+                    "On Equality & Role of Government in Health"
+                )),
+                createMiddleSubject(board.id, 7, "English & Hindi", "अंग्रेज़ी एवं हिंदी", meta("Languages"), listOf(
+                    "Three Questions", "A Gift of Chappals", "हम पंछी उन्मुक्त गगन के", "हिमालय की बेटियाँ"
                 ))
             )
             6 -> listOf(
@@ -251,9 +389,77 @@ object EducationCurriculumRepository {
                 createMiddleSubject(board.id, 6, "Mathematics (Ganita Prakash)", "गणित (गणित प्रकाश)", meta("Mathematics"), listOf(
                     "Patterns in Mathematics", "Lines and Angles", "Number Play", "Data Handling and Presentation",
                     "Prime Time", "Perimeter and Area", "Fractions", "Playing with Constructions", "Symmetry"
+                )),
+                createMiddleSubject(board.id, 6, "Social Science", "सामाजिक विज्ञान", meta("Social Science"), listOf(
+                    "Locating Places on the Earth", "Oceans and Continents", "Beginnings of Indian Civilisation",
+                    "Grassroots Democracy: Panchayati Raj"
+                )),
+                createMiddleSubject(board.id, 6, "English & Hindi", "अंग्रेज़ी एवं हिंदी", meta("Languages"), listOf(
+                    "A Bottle of Dew", "The Raven and the Fox", "मातृभूमि (कविता)", "हार की जीत"
                 ))
             )
             else -> getPrimarySubjects(board.id, classNum, meta)
+        }
+    }
+
+    // ==========================================
+    // 1B. ICSE / ISC (CISCE) Curriculum
+    // ==========================================
+    private fun getIcseSubjects(classNum: Int, medium: String): List<EnhancedEducationSubject> {
+        val board = getBoardById("icse_cisce")
+        val meta = { subName: String ->
+            CurriculumMetadata(
+                boardCode = board.code,
+                stateName = board.stateName,
+                classNum = classNum,
+                subjectName = subName,
+                medium = medium,
+                academicSession = "2026–27",
+                officialSourceUrl = board.officialSyllabusUrl,
+                lastVerifiedDate = "2026-12-01",
+                verificationStatus = CurriculumVerificationStatus.VERIFIED,
+                changeNotes = "Aligned with CISCE (ICSE / ISC) official syllabus structure."
+            )
+        }
+
+        return when (classNum) {
+            10 -> listOf(
+                createClass10Maths(board.id, meta("Mathematics (ICSE)")),
+                createMiddleSubject(board.id, 10, "Physics (ICSE)", "Force, Work, Light & Electricity", meta("Physics"), listOf(
+                    "Force, Torque & Work, Energy and Power", "Machines & Refraction of Light at Plane Surfaces",
+                    "Refraction through a Lens & Spectrum", "Sound & Current Electricity", "Calorimetry & Radioactivity"
+                )),
+                createMiddleSubject(board.id, 10, "Chemistry (ICSE)", "Periodic Table, Mole Concept & Organic", meta("Chemistry"), listOf(
+                    "Periodic Properties & Chemical Bonding", "Acids, Bases and Salts", "Mole Concept and Stoichiometry",
+                    "Electrolysis & Metallurgy", "Study of Compounds (HCl, NH3, HNO3, H2SO4) & Organic Chemistry"
+                )),
+                createMiddleSubject(board.id, 10, "Computer Applications (Java)", "Object Oriented Programming in Java", meta("Computer Applications"), listOf(
+                    "Class as Basis of All Computation (OOP)", "Constructors & User-Defined Methods",
+                    "Arrays (1D Searching & Sorting)", "String Handling & Library Classes"
+                )),
+                createMiddleSubject(board.id, 10, "English Literature (Julius Caesar)", "Drama & Treasure Chest", meta("English"), listOf(
+                    "Julius Caesar (Acts 3, 4, 5)", "Treasure Chest Stories: With the Photographer, The Elevator", "Haunted Houses & The Glove and the Lions"
+                ))
+            )
+            12 -> listOf(
+                createClass12Physics(board.id, meta("Physics (ISC)")),
+                createClass12Chemistry(board.id, meta("Chemistry (ISC)")),
+                createClass12Maths(board.id, meta("Mathematics (ISC)")),
+                createClass12Biology(board.id, meta("Biology (ISC)")),
+                createMiddleSubject(board.id, 12, "English (Macbeth & Prism)", "ISC Literature & Grammar", meta("English"), listOf(
+                    "Macbeth (Acts 3, 4, 5)", "Prism: Atithi, Indigo, The Medicine Bag", "Rhapsody: Telephone Conversation, Tithonus"
+                ))
+            )
+            else -> getCbseNcertSubjects(classNum, medium).map {
+                it.copy(
+                    id = "${board.id}_${classNum}_${it.name.lowercase().replace(" ", "_")}",
+                    boardId = board.id,
+                    curriculumMeta = it.curriculumMeta.copy(
+                        boardCode = board.code,
+                        officialSourceUrl = board.officialSyllabusUrl
+                    )
+                )
+            }
         }
     }
 
@@ -281,18 +487,27 @@ object EducationCurriculumRepository {
             10 -> listOf(
                 createPsebClass10Maths(board.id, meta("Mathematics (ਗਣਿਤ)"), medium),
                 createPsebClass10Science(board.id, meta("Science (ਵਿਗਿਆਨ)"), medium),
-                createPsebClass10Punjabi(board.id, meta("Punjabi (ਪੰਜਾਬੀ - ਸਾਹਿਤ ਮਾਲਾ ਤੇ ਵੰਨਗੀ)"))
+                createPsebClass10Punjabi(board.id, meta("Punjabi (ਪੰਜਾਬੀ - ਸਾਹਿਤ ਮਾਲਾ ਤੇ ਵੰਨਗੀ)")),
+                createClass10SocialScience(board.id, meta("Social Science (ਸਮਾਜਿਕ ਵਿਗਿਆਨ)")),
+                createClass10English(board.id, meta("English Main Course Book"))
             )
             12 -> listOf(
                 createClass12Physics(board.id, meta("Physics (ਭੌਤਿਕ ਵਿਗਿਆਨ)")),
                 createClass12Chemistry(board.id, meta("Chemistry (ਰਸਾਇਣ ਵਿਗਿਆਨ)")),
                 createClass12Maths(board.id, meta("Mathematics (ਗਣਿਤ)")),
+                createClass12Biology(board.id, meta("Biology (ਜੀਵ ਵਿਗਿਆਨ)")),
                 createPsebGeneralPunjabi(board.id, 12, meta("General Punjabi (ਲਾਜ਼ਮੀ ਪੰਜਾਬੀ)"))
             )
             9 -> listOf(
                 createClass9Science(board.id, meta("Science (ਵਿਗਿਆਨ)")),
                 createClass9Maths(board.id, meta("Mathematics (ਗਣਿਤ)")),
-                createPsebClass9Punjabi(board.id, meta("Punjabi (ਪੰਜਾਬੀ)"))
+                createPsebClass9Punjabi(board.id, meta("Punjabi (ਪੰਜਾਬੀ)")),
+                createClass9SocialScience(board.id, meta("Social Science (ਸਮਾਜਿਕ ਸਿੱਖਿਆ)"))
+            )
+            in 1..5 -> getPrimarySubjects(board.id, classNum, meta) + listOf(
+                createMiddleSubject(board.id, classNum, "Punjabi (ਪੰਜਾਬੀ ਪਹਿਲੀ/ਦੂਜੀ ਪੁਸਤਕ)", "ਪੰਜਾਬੀ ਵਰਣਮਾਲਾ ਅਤੇ ਕਵਿਤਾਵਾਂ", meta("Punjabi"), listOf(
+                    "ਪੈਂਤੀ ਅੱਖਰੀ ਅਤੇ ਮੁਹਾਰਨੀ", "ਮਾਤਰਾਵਾਂ ਦੀ ਪਛਾਣ (ਕੰਨਾ, ਸਿਹਾਰੀ, ਬਿਹਾਰੀ)", "ਬਾਲ ਕਵਿਤਾਵਾਂ ਅਤੇ ਲੋਕ ਗੀਤ", "ਸਾਡੀਆਂ ਚੰਗੀਆਂ ਆਦਤਾਂ"
+                ))
             )
             else -> listOf(
                 createMiddleSubject(board.id, classNum, "Mathematics (ਗਣਿਤ)", "ਗਣਿਤ", meta("Mathematics"), listOf(
@@ -303,13 +518,16 @@ object EducationCurriculumRepository {
                 )),
                 createMiddleSubject(board.id, classNum, "Punjabi (ਪੰਜਾਬੀ)", "ਪੰਜਾਬੀ", meta("Punjabi"), listOf(
                     "ਕਵਿਤਾਵਾਂ", "ਕਹਾਣੀਆਂ", "ਲੇਖ ਰਚਨਾ", "ਵਿਆਕਰਣ", "ਮੁਹਾਵਰੇ ਅਤੇ ਅਖਾਣ"
+                )),
+                createMiddleSubject(board.id, classNum, "Social Science & English", "ਸਮਾਜਿਕ ਵਿਗਿਆਨ ਅਤੇ ਅੰਗਰੇਜ਼ੀ", meta("SST & English"), listOf(
+                    "ਪੰਜਾਬ ਦਾ ਇਤਿਹਾਸ ਅਤੇ ਭੂਗੋਲ", "ਨਾਗਰਿਕ ਸ਼ਾਸਤਰ (ਭਾਰਤੀ ਸੰਵਿਧਾਨ)", "English Grammar & Reading Comprehension"
                 ))
             )
         }
     }
 
     // ==========================================
-    // 3. Other State Boards (HBSE, UP Board, etc.)
+    // 3. Other State Boards (Maharashtra, UP, Bihar, MP, HBSE, RBSE, HP)
     // ==========================================
     private fun getStateBoardSubjects(
         boardId: String,
@@ -328,29 +546,116 @@ object EducationCurriculumRepository {
                 officialSourceUrl = board.officialSyllabusUrl,
                 lastVerifiedDate = "2026-12-01",
                 verificationStatus = CurriculumVerificationStatus.VERIFIED,
-                changeNotes = "Curriculum synchronized with ${board.code} official board syllabus 2026-27."
+                changeNotes = "Curriculum synchronized with ${board.code} (${board.stateName}) official syllabus 2026-27."
             )
         }
 
+        // Maharashtra State Board (MSBSHSE / Balbharati) distinct structure
+        if (boardId == "msbshse") {
+            return when (classNum) {
+                10 -> listOf(
+                    createMiddleSubject(board.id, 10, "Mathematics Part I & II (Algebra & Geometry)", "गणित भाग १ व २ (बीजगणित व भूमिती)", meta("Mathematics"), listOf(
+                        "Linear Equations in Two Variables & Quadratic Equations",
+                        "Arithmetic Progression & Financial Planning (GST)",
+                        "Probability & Statistics",
+                        "Similarity & Pythagoras Theorem",
+                        "Circle, Geometric Constructions & Trigonometry"
+                    )),
+                    createMiddleSubject(board.id, 10, "Science & Technology (Part 1 & 2)", "विज्ञान आणि तंत्रज्ञान", meta("Science"), listOf(
+                        "Gravitation & Periodic Classification of Elements",
+                        "Chemical Reactions, Effects of Electric Current & Refraction",
+                        "Metallurgy, Carbon Compounds & Space Missions",
+                        "Heredity and Evolution & Life Processes in Living Organisms",
+                        "Towards Green Energy, Animal Classification & Disaster Management"
+                    )),
+                    createMiddleSubject(board.id, 10, "Marathi (कुमारभारती / अक्षरभारती)", "मराठी (SSC)", meta("Marathi"), listOf(
+                        "तू बुद्धी दे (प्रार्थना) व संतवाणी", "शाल, उपास व मोठे होत असलेल्या मुलांनो",
+                        "चूडीवाला, फुटप्रिन्टस् व ऊर्जाशक्तीचा जागर", "स्वप्न करू साकार व व्याकरण (समास, अलंकार)"
+                    )),
+                    createMiddleSubject(board.id, 10, "History, Political Science & Geography", "इतिहास, राज्यशास्त्र व भूगोल", meta("Social Science"), listOf(
+                        "Historiography: Development in the West & Indian Tradition", "Applied History & Mass Media",
+                        "Working of the Constitution & Electoral Process", "India and Brazil: Physiography, Climate & Economy"
+                    ))
+                )
+                12 -> listOf(
+                    createClass12Physics(board.id, meta("Physics (HSC Maharashtra)")),
+                    createClass12Chemistry(board.id, meta("Chemistry (HSC Maharashtra)")),
+                    createClass12Maths(board.id, meta("Mathematics & Statistics (HSC)")),
+                    createClass12Biology(board.id, meta("Biology (HSC Maharashtra)")),
+                    createMiddleSubject(board.id, 12, "Marathi / English Yuvakbharati", "युवकभारती (HSC)", meta("Languages"), listOf(
+                        "An Astrologer's Day & On Saying 'Please'", "The Cop and the Anthem & Song of the Open Road",
+                        "वेगवशता, रोज मातीत व आयुष्य आनंदाचा उत्सव"
+                    ))
+                )
+                in 1..5 -> getPrimarySubjects(board.id, classNum, meta) + listOf(
+                    createMiddleSubject(board.id, classNum, "Marathi Balbharati (बालभारती)", "मराठी अक्षरओळख व कविता", meta("Marathi"), listOf(
+                        "मुळाक्षरे व बाराखडी अभ्यास", "बालगीते: नाच रे मोरा व आजीचे घड्याळ", "गोष्टी व चित्रवाचन"
+                    ))
+                )
+                else -> getCbseNcertSubjects(classNum, medium).map {
+                    it.copy(
+                        id = "${board.id}_${classNum}_${it.name.lowercase().replace(" ", "_")}",
+                        boardId = board.id,
+                        curriculumMeta = it.curriculumMeta.copy(boardCode = board.code, stateName = board.stateName, officialSourceUrl = board.officialSyllabusUrl)
+                    )
+                }
+            }
+        }
+
+        // UPMSP (UP), BSEB (Bihar), MPBSE (MP), HBSE, RBSE, HPBOSE
         return when (classNum) {
+            in 1..5 -> getPrimarySubjects(board.id, classNum, meta)
             10 -> listOf(
                 createClass10Science(board.id, meta("Science / विज्ञान")),
                 createClass10Maths(board.id, meta("Mathematics / गणित")),
-                createClass10SocialScience(board.id, meta("Social Science / सामाजिक विज्ञान"))
+                createClass10SocialScience(board.id, meta("Social Science / सामाजिक विज्ञान")),
+                createMiddleSubject(
+                    board.id, 10,
+                    if (boardId == "bseb") "Hindi (गोधूलि एवं वर्णिका - Bihar Board)" else "Hindi (हिंदी - गद्य एवं काव्य खंड)",
+                    "हिंदी साहित्य एवं व्याकरण",
+                    meta("Hindi"),
+                    if (boardId == "bseb") {
+                        listOf("श्रम विभाजन और जाति प्रथा (भीमराव अंबेडकर)", "विष के दाँत एवं भारत से हम क्या सीखें", "राम नाम बिनु बिरथे जगि जनमा (गुरु नानक)", "दही वाली मंगम्मा एवं माँ (वर्णिका)")
+                    } else {
+                        listOf("मित्रता (आचार्य रामचंद्र शुक्ल) एवं ममता", "सूरदास के पद एवं तुलसीदास (धनुष-भंग)", "रस, छंद, अलंकार, समास एवं निबंध लेखन", "संस्कृत परिचयिका: वाराणसी एवं भारतीय संस्कृति")
+                    }
+                ),
+                createClass10English(board.id, meta("English"))
             )
             12 -> listOf(
                 createClass12Physics(board.id, meta("Physics / भौतिक विज्ञान")),
                 createClass12Chemistry(board.id, meta("Chemistry / रसायन विज्ञान")),
-                createClass12Maths(board.id, meta("Mathematics / गणित"))
-            )
-            else -> listOf(
-                createMiddleSubject(board.id, classNum, "Science", "विज्ञान", meta("Science"), listOf(
-                    "Living World", "Materials & Chemical Changes", "Force and Motion", "Energy and Environment"
-                )),
-                createMiddleSubject(board.id, classNum, "Mathematics", "गणित", meta("Mathematics"), listOf(
-                    "Number Systems", "Algebra", "Geometry & Mensuration", "Statistics"
+                createClass12Maths(board.id, meta("Mathematics / गणित")),
+                createClass12Biology(board.id, meta("Biology / जीव विज्ञान")),
+                createMiddleSubject(board.id, 12, "General Hindi (सामान्य हिंदी)", "सामान्य हिंदी एवं व्याकरण", meta("Hindi"), listOf(
+                    "राष्ट्र का स्वरूप (वासुदेवशरण अग्रवाल)", "पवन दूतिका (अयोध्यासिंह उपाध्याय) एवं श्रद्धा मनु", "पंचलाइट एवं बहादुर (कहानी समीक्षा)", "संस्कृत दिग्दर्शिका एवं पत्र-लेखन"
                 ))
             )
+            9 -> listOf(
+                createClass9Science(board.id, meta("Science / विज्ञान")),
+                createClass9Maths(board.id, meta("Mathematics / गणित")),
+                createClass9SocialScience(board.id, meta("Social Science / सामाजिक विज्ञान")),
+                createMiddleSubject(board.id, 9, "Hindi (हिंदी एवं व्याकरण)", "हिंदी साहित्य", meta("Hindi"), listOf(
+                    "बात (प्रतापनारायण मिश्र) एवं मंत्र (प्रेमचंद)", "कबीर साखी एवं मीराबाई पदावली", "संस्कृत खंड व हिंदी व्याकरण"
+                ))
+            )
+            11 -> listOf(
+                createClass11Physics(board.id, meta("Physics / भौतिक विज्ञान")),
+                createClass11Chemistry(board.id, meta("Chemistry / रसायन विज्ञान")),
+                createClass11Maths(board.id, meta("Mathematics / गणित")),
+                createClass12Biology(board.id, meta("Biology / जीव विज्ञान")).copy(id = "${board.id}_11_biology", classNum = 11)
+            )
+            else -> getCbseNcertSubjects(classNum, medium).map {
+                it.copy(
+                    id = "${board.id}_${classNum}_${it.name.lowercase().replace(" ", "_")}",
+                    boardId = board.id,
+                    curriculumMeta = it.curriculumMeta.copy(
+                        boardCode = board.code,
+                        stateName = board.stateName,
+                        officialSourceUrl = board.officialSyllabusUrl
+                    )
+                )
+            }
         }
     }
 
@@ -1594,10 +1899,45 @@ object EducationCurriculumRepository {
                 regionalName = "रिमझिम बाल कविताएँ एवं कहानियाँ",
                 curriculumMeta = metaFn("Hindi"),
                 chapters = listOf(
-                    EnhancedEducationChapter(1, "Jhoola (झूला)", "कविता", "अम्मा आज लगा दे झूला, इस झूले पर मैं झूलूंगा।"),
-                    EnhancedEducationChapter(2, "Titli Udi (तितली उड़ी)", "बाल कविता", "तितली उड़ी बस पर चढ़ी, सीट ना मिली तो रोने लगी।"),
+                    EnhancedEducationChapter(
+                        chapterNum = 1,
+                        title = "Jhoola (झूला)",
+                        regionalTitle = "कविता (Class $classNum)",
+                        overview = "अम्मा आज लगा दे झूला, इस झूले पर मैं झूलूँगा। इस पर चढ़कर, ऊपर बढ़कर, आसमान को मैं छू लूँगा।",
+                        learningObjectives = listOf("कविता को लय और आनंद से गाना", "कठिन शब्दों का अर्थ समझना"),
+                        keyConcepts = listOf("अम्मा (माँ)", "डाली (Branch)", "आसमान (Sky)"),
+                        topics = listOf(
+                            ChapterTopic("jh_1", 1, "कविता पाठ और भावार्थ", "एक नन्हा बच्चा अपनी माँ से कहता है कि आज झूला लगा दे ताकि वह उस पर झूलकर आसमान छू सके। पेड़ की डालियाँ और पत्ते भी उसके साथ झूलते लगते हैं।", "झूला झूल रही है डाली, झूल रहा है पत्ता-पत्ता!", "कवि: रामविलास शर्मा")
+                        ),
+                        studyNotes = listOf("झूला रस्सी, टायर या पेड़ की मज़बूत डाली पर बाँधा जाता है।", "यह कविता बचपन की कल्पना और प्रकृति प्रेम को दिखाती है।")
+                    ),
+                    EnhancedEducationChapter(
+                        chapterNum = 2,
+                        title = "Titli Udi (तितली उड़ी)",
+                        regionalTitle = "बाल कविता",
+                        overview = "तितली उड़ी बस पर चढ़ी, सीट ना मिली तो रोने लगी। ड्राइवर ने बोला आजा मेरे पास, तितली बोली ना बाबा ना मेरा घर है पास!",
+                        learningObjectives = listOf("तुकबंदी वाले शब्द पहचानना", "रंग-बिरंगी तितलियों और फूलों के बारे में जानना"),
+                        keyConcepts = listOf("तुकबंदी (Rhyme)", "तितली (Butterfly)", "फूल और रस"),
+                        topics = listOf(
+                            ChapterTopic("tu_1", 1, "पूरी बाल कविता और सीख", "तितली उड़ी बस पर चढ़ी, सीट ना मिली तो रोने लगी। ड्राइवर ने बोला - आजा मेरे पास, तितली बोली - ना बाबा ना, मेरा घर है पास! फूल-फूल पर जाती है, मीठा-मीठा रस पीती है।", "रंग-बिरंगे पंख फैलाकर सबके मन को भाती है!", "सीख: तितली आज़ाद उड़ना और अपने घर के फूलों का रस पीना पसंद करती है।")
+                        ),
+                        studyNotes = listOf("तितली फूलों से मीठा रस (Nectar) पीती है।", "तुकबंदी शब्द: उड़ी-चढ़ी, पास-खास।")
+                    ),
                     EnhancedEducationChapter(3, "Aam ki Kahani (आम की कहानी)", "चित्रकथा", "कौआ, लड़की और मीठा आम की सुंदर चित्रकथा।"),
-                    EnhancedEducationChapter(4, "Pakodi (पकोड़ी)", "कविता", "दौड़ी दौड़ी आई पकोड़ी, तेल में नाची प्लेट में आई पकोड़ी।")
+                    EnhancedEducationChapter(4, "Pakodi (पकोड़ी)", "कविता", "दौड़ी दौड़ी आई पकोड़ी, छुन-छुन छुन-छुन तेल में नाची प्लेट में आई पकोड़ी।")
+                )
+            ),
+            EnhancedEducationSubject(
+                id = "${boardId}_${classNum}_computer_gk",
+                boardId = boardId,
+                classNum = classNum,
+                medium = "English",
+                name = "Computer & General Knowledge",
+                regionalName = "कंप्यूटर एवं सामान्य ज्ञान",
+                curriculumMeta = metaFn("Computer & GK"),
+                chapters = listOf(
+                    EnhancedEducationChapter(1, "Parts of a Computer & Safe Use", "कंप्यूटर के भाग", "Monitor, keyboard, mouse, CPU, and how students use computers politely and safely."),
+                    EnhancedEducationChapter(2, "India: Symbols, Festivals & Clean Habits", "हमारा भारत और अच्छी आदतें", "National flag, peacock, lotus, healthy eating, and keeping surroundings clean.")
                 )
             )
         )

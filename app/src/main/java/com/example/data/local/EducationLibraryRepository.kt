@@ -183,6 +183,128 @@ object EducationLibraryRepository {
                 "UNIT 1: SOLUTIONS\n\n1.1 TYPES OF SOLUTIONS\nSolutions are homogeneous mixtures of two or more than two components. By homogeneous mixture we mean that its composition and properties are uniform throughout the mixture. Generally, the component that is present in the largest quantity is known as solvent. Solvent determines the physical state in which solution exists.\n\nOne or more components present in the solution other than solvent are called solutes.\n\n1.4 RAOULT'S LAW\nRaoult's law states that for a solution of volatile liquids, the partial vapour pressure of each component of the solution is directly proportional to its mole fraction present in solution.\n\np1 = p1° * x1\np2 = p2° * x2"
             ),
             officialPdfUrl = "https://ncert.nic.in/textbook.php"
+        ),
+        DigitalBook(
+            id = "ncert_1_rimjhim_hindi",
+            title = "रिमझिम भाग 1 (Class 1 Hindi Poems & Stories)",
+            board = "NCERT / CBSE",
+            publisher = "NCERT (Govt. of India)",
+            classNum = 1,
+            subject = "Hindi",
+            language = "Hindi",
+            academicSession = "2026–27",
+            category = "Textbook",
+            description = "कक्षा 1 के बच्चों के लिए रंग-बिरंगी बाल कविताएँ और चित्रकथाएँ: झूला, तितली उड़ी, आम की कहानी, और पकोड़ी।",
+            pageCount = 128,
+            tableOfContents = listOf(
+                "पाठ 1: झूला (Jhoola)",
+                "पाठ 2: आम की कहानी (Aam ki Kahani)",
+                "पाठ 3: तितली उड़ी (Titli Udi Bal Kavita)",
+                "पाठ 4: पकोड़ी (Pakodi)",
+                "पाठ 5: छुक-छुक गाड़ी (Chhuk-Chhuk Gaadi)"
+            ),
+            samplePages = listOf(
+                "पाठ 1: झूला\n\nअम्मा आज लगा दे झूला,\nइस झूले पर मैं झूलूँगा।\nइस पर चढ़कर, ऊपर बढ़कर,\nआसमान को मैं छू लूँगा।\n\nझूला झूल रही है डाली,\nझूल रहा है पत्ता-पत्ता,\nइस झूले पर बड़ा मज़ा है,\nचल दिल्ली, ले चल कलकत्ता!",
+                "बाल कविता: तितली उड़ी\n\nतितली उड़ी बस पर चढ़ी,\nसीट ना मिली तो रोने लगी।\nड्राइवर ने बोला - आजा मेरे पास,\nतितली बोली - ना बाबा ना, मेरा घर है पास!\n\nफूल-फूल पर जाती है,\nमीठा-मीठा रस पीती है,\nरंग-बिरंगे पंख फैलाकर,\nसबके मन को भाती है!"
+            ),
+            officialPdfUrl = "https://ncert.nic.in/textbook.php"
+        ),
+        DigitalBook(
+            id = "ncert_9_science",
+            title = "Science (Class IX)",
+            board = "NCERT / CBSE",
+            publisher = "NCERT (Govt. of India)",
+            classNum = 9,
+            subject = "Science",
+            language = "English",
+            academicSession = "2026–27",
+            category = "Textbook",
+            description = "Foundational Class 9 Science textbook: Matter, Atoms & Molecules, Cell Biology, Motion, Laws of Motion, Gravitation, and Sound.",
+            pageCount = 216,
+            tableOfContents = listOf(
+                "Chapter 1: Matter in Our Surroundings",
+                "Chapter 2: Is Matter Around Us Pure?",
+                "Chapter 3: Atoms and Molecules",
+                "Chapter 4: Structure of the Atom",
+                "Chapter 5: The Fundamental Unit of Life",
+                "Chapter 7: Motion & Newton's Laws"
+            ),
+            samplePages = listOf(
+                "CHAPTER 8: FORCE AND LAWS OF MOTION\n\nNewton's First Law (Law of Inertia): An object remains in a state of rest or of uniform motion in a straight line unless compelled to change that state by an applied unbalanced force.\n\nNewton's Second Law: The rate of change of momentum of an object is proportional to the applied unbalanced force in the direction of force: F = ma.\n\nNewton's Third Law: To every action there is an equal and opposite reaction."
+            ),
+            officialPdfUrl = "https://ncert.nic.in/textbook.php"
+        ),
+        DigitalBook(
+            id = "icse_10_computer_java",
+            title = "Computer Applications (ICSE Class X Java)",
+            board = "ICSE / ISC",
+            publisher = "CISCE Curriculum Framework",
+            classNum = 10,
+            subject = "Computer Applications",
+            language = "English",
+            academicSession = "2026–27",
+            category = "Programming Guide",
+            description = "Complete Object-Oriented Programming in Java, constructors, arrays, string handling, and wrapper classes for ICSE Board.",
+            pageCount = 240,
+            tableOfContents = listOf(
+                "Unit 1: Principles of OOP (Encapsulation, Inheritance, Polymorphism)",
+                "Unit 2: Class as Basis of All Computation",
+                "Unit 3: User-Defined Methods & Constructors",
+                "Unit 4: Arrays (Bubble Sort & Binary Search)",
+                "Unit 5: String Handling Methods"
+            ),
+            samplePages = listOf(
+                "UNIT 1: PRINCIPLES OF OBJECT-ORIENTED PROGRAMMING\n\n1. Encapsulation: Wrapping data (variables) and code (methods) together as a single unit (Class).\n2. Abstraction: Showing only essential features while hiding background implementation details.\n3. Inheritance: Mechanism where one class acquires properties of another class using 'extends'.\n4. Polymorphism: Ability of a function or method to take multiple forms (Method Overloading)."
+            ),
+            officialPdfUrl = "https://cisce.org/regulations-and-syllabuses/"
+        ),
+        DigitalBook(
+            id = "msbshse_10_science_part1",
+            title = "Science & Technology Part 1 (Maharashtra SSC)",
+            board = "MSBSHSE (Balbharati)",
+            publisher = "Maharashtra State Bureau (eBalbharati)",
+            classNum = 10,
+            subject = "Science",
+            language = "English / Marathi",
+            academicSession = "2026–27",
+            category = "Textbook",
+            description = "Official Maharashtra SSC Class 10 Science Part 1 covering Gravitation, Periodic Classification, Chemical Reactions, Refraction, and Space Missions.",
+            pageCount = 152,
+            tableOfContents = listOf(
+                "1. Gravitation (गुरुत्वाकर्षण)",
+                "2. Periodic Classification of Elements",
+                "3. Chemical Reactions and Equations",
+                "4. Effects of Electric Current",
+                "5. Heat & 6. Refraction of Light"
+            ),
+            samplePages = listOf(
+                "CHAPTER 1: GRAVITATION\n\nKepler's Laws of Planetary Motion:\n1. The orbit of a planet is an ellipse with the Sun at one of the foci.\n2. The line joining the planet and the Sun sweeps equal areas in equal intervals of time.\n3. The square of its period of revolution around the Sun is directly proportional to the cube of the mean distance of a planet from the Sun (T^2 proportional to r^3)."
+            ),
+            officialPdfUrl = "https://books.ebalbharati.in/ebook.aspx"
+        ),
+        DigitalBook(
+            id = "ncert_6_ganita_prakash",
+            title = "Ganita Prakash (NCERT Class VI Mathematics)",
+            board = "NCERT / CBSE",
+            publisher = "NCERT (New Curriculum)",
+            classNum = 6,
+            subject = "Mathematics",
+            language = "English / Hindi",
+            academicSession = "2026–27",
+            category = "Textbook",
+            description = "Latest NCERT Class 6 Ganita Prakash textbook featuring Patterns in Mathematics, Lines and Angles, Number Play, Prime Time, and Symmetry.",
+            pageCount = 248,
+            tableOfContents = listOf(
+                "Chapter 1: Patterns in Mathematics",
+                "Chapter 2: Lines and Angles",
+                "Chapter 3: Number Play (Kaprekar & Palindromes)",
+                "Chapter 5: Prime Time",
+                "Chapter 6: Perimeter and Area"
+            ),
+            samplePages = listOf(
+                "CHAPTER 1: PATTERNS IN MATHEMATICS\n\nMathematics is the search for patterns! Look at square numbers (1, 4, 9, 16, 25...), triangular numbers (1, 3, 6, 10, 15...), and Virahanka-Fibonacci numbers (1, 2, 3, 5, 8, 13...).\nNotice that the sum of consecutive odd numbers always equals a square number:\n1 = 1\n1 + 3 = 4 = 2x2\n1 + 3 + 5 = 9 = 3x3\n1 + 3 + 5 + 7 = 16 = 4x4."
+            ),
+            officialPdfUrl = "https://diksha.gov.in/explore?query=Ganita+Prakash+Class+6"
         )
     )
 
@@ -263,6 +385,39 @@ object EducationLibraryRepository {
             classNum = 12,
             subject = "Chemistry",
             duration = "1h 55m"
+        ),
+        CuratedVideo(
+            id = "vid_hindi_1_titli",
+            title = "Titli Udi & Jhoola - Animated Hindi Bal Kavita Class 1",
+            channelName = "NCERT Official / Kids Hindi Stories",
+            url = "https://www.youtube.com/results?search_query=titli+udi+bus+par+chadhi+animated+hindi+poem",
+            language = "Hindi",
+            board = "NCERT / CBSE",
+            classNum = 1,
+            subject = "Hindi",
+            duration = "12m"
+        ),
+        CuratedVideo(
+            id = "vid_eng_tenses_all",
+            title = "Complete English Tenses & Grammar Rules in Simple Hindi",
+            channelName = "Dear Sir",
+            url = "https://www.youtube.com/results?search_query=tenses+in+english+grammar+with+examples+in+hindi+dear+sir",
+            language = "Hindi / English",
+            board = "All Boards (Class 6-12)",
+            classNum = 8,
+            subject = "English",
+            duration = "58m"
+        ),
+        CuratedVideo(
+            id = "vid_icse_10_java",
+            title = "ICSE Class 10 Java Full Revision (Arrays & Strings)",
+            channelName = "Amplify Learning",
+            url = "https://www.youtube.com/results?search_query=ICSE+Class+10+Computer+Applications+Java+one+shot",
+            language = "English",
+            board = "ICSE / ISC",
+            classNum = 10,
+            subject = "Computer Applications",
+            duration = "1h 40m"
         )
     )
 
@@ -334,6 +489,51 @@ object EducationLibraryRepository {
             bulletPoints = listOf(
                 "ਵਾਰਿਸ ਸ਼ਾਹ ਨੂੰ ਪੰਜਾਬੀ ਦਾ ਸ਼ੈਕਸਪੀਅਰ ਕਿਹਾ ਜਾਂਦਾ ਹੈ ਜਿਸਨੇ ਹੀਰ ਦੀ ਅਮਰ ਗਾਥਾ ਲਿਖੀ।",
                 "ਸ਼ਾਹ ਮੁਹੰਮਦ ਨੇ 'ਜੰਗਨਾਮਾ ਸਿੰਘਾਂ ਤੇ ਫ਼ਰੰਗੀਆਂ' ਵਿੱਚ ਸਿੱਖ ਰਾਜ ਦੀ ਬਹਾਦਰੀ ਦਾ ਵਰਣਨ ਕੀਤਾ।"
+            )
+        ),
+        StudyNoteItem(
+            id = "note_12_physics_electro",
+            title = "Class 12 Physics: Electrostatics & Gauss Law Sheet",
+            subject = "Physics",
+            classNum = 12,
+            board = "CBSE / PSEB / ISC",
+            summary = "Coulomb's Law, Electric Dipole, Gauss's Theorem derivations, and Capacitor energy formulas in simple exam-ready points.",
+            keyDefinitions = listOf(
+                "Electric Dipole" to "Pair of equal and opposite point charges +q and -q separated by distance 2a.",
+                "Gauss's Law" to "Total electric flux through any closed surface equals q_enclosed / ε0."
+            ),
+            formulas = listOf(
+                "Coulomb Force: F = (1 / 4πε0) * (q1*q2 / r^2)",
+                "Electric Flux: Φ = E * A * cos(θ)",
+                "Capacitor Energy: U = (1/2) * C * V^2"
+            ),
+            bulletPoints = listOf(
+                "1 / 4πε0 = 9 x 10^9 N m^2 / C^2.",
+                "Equipotential surfaces never intersect each other.",
+                "Inside a hollow charged spherical shell, Electric Field E = 0."
+            ),
+            diagramNotes = "Electric field lines start from positive charge (+q) and terminate on negative charge (-q), never forming closed loops."
+        ),
+        StudyNoteItem(
+            id = "note_all_english_tenses",
+            title = "English Grammar Helper: 12 Tenses in Easy Hinglish",
+            subject = "English",
+            classNum = 8,
+            board = "All Indian Boards",
+            summary = "Bina coaching ke English sentence banana seekho: Present, Past aur Future tense ke simple formulas Hindi examples ke saath.",
+            keyDefinitions = listOf(
+                "Simple Present" to "Roz ki aadat ya sach (Subject + V1 + s/es). Ex: Sun rises in the east.",
+                "Present Continuous" to "Kaam abhi chal raha hai (is/am/are + V1+ing). Ex: I am studying.",
+                "Simple Past" to "Kaam beet chuka hai (Subject + V2). Ex: She wrote a letter."
+            ),
+            formulas = listOf(
+                "Present Perfect: Subject + has/have + V3",
+                "Future Simple: Subject + will/shall + V1",
+                "Passive Voice Trick: Object + helping verb + V3 + by + Subject"
+            ),
+            bulletPoints = listOf(
+                "He, She, It, Singular ke saath 'does / has / is / s-es' lagta hai.",
+                "Did ke saath hamesha Verb ki 1st form (V1) aati hai (e.g. Did you go?)."
             )
         )
     )
@@ -408,6 +608,55 @@ object EducationLibraryRepository {
                 "There are 33 questions in all. Section A has 16 MCQ questions including 4 assertion-reasoning.",
                 "Section D has 2 case study-based questions of 4 marks each.",
                 "Section E has 3 long answer questions of 5 marks each."
+            )
+        ),
+        ExamPaper(
+            id = "icse_10_math_2026",
+            title = "ICSE Class 10 Mathematics Specimen Paper 2026",
+            board = "ICSE / ISC",
+            classNum = 10,
+            subject = "Mathematics",
+            year = "2026 Specimen",
+            paperType = "Official Sample Paper",
+            durationMinutes = 150,
+            totalMarks = 80,
+            officialDownloadUrl = "https://cisce.org/regulations-and-syllabuses/",
+            keyInstructions = listOf(
+                "Section A (40 Marks) is compulsory: 15 MCQs and 2 structured questions.",
+                "Section B (40 Marks): Attempt any 4 out of 7 questions."
+            )
+        ),
+        ExamPaper(
+            id = "upmsp_10_sci_2026",
+            title = "UP Board Class 10 Vigyan (Science) Model Paper 2026",
+            board = "UP Board",
+            classNum = 10,
+            subject = "Science",
+            year = "2026 Model Paper",
+            paperType = "OMR + Subjective Blueprint",
+            durationMinutes = 195,
+            totalMarks = 70,
+            officialDownloadUrl = "https://upmsp.edu.in/Syllabus.html",
+            keyInstructions = listOf(
+                "प्रारंभ के 15 मिनट परीक्षार्थियों को प्रश्नपत्र पढ़ने के लिए निर्धारित हैं।",
+                "खंड अ में 20 बहुविकल्पीय प्रश्न हैं जिनके उत्तर OMR शीट पर देने हैं।",
+                "खंड ब में वर्णनात्मक प्रश्न (भौतिक, रसायन, जीव विज्ञान) दिए गए हैं।"
+            )
+        ),
+        ExamPaper(
+            id = "pseb_12_phys_2026",
+            title = "PSEB Class 12 Physics (ਭੌਤਿਕ ਵਿਗਿਆਨ) Model Paper 2026",
+            board = "PSEB",
+            classNum = 12,
+            subject = "Physics",
+            year = "2026 Model Paper",
+            paperType = "Model Blueprint",
+            durationMinutes = 180,
+            totalMarks = 70,
+            officialDownloadUrl = "https://www.pseb.ac.in/syllabus",
+            keyInstructions = listOf(
+                "Question 1 contains 20 one-mark objective questions.",
+                "Internal choice is provided in all 5-mark derivation questions."
             )
         )
     )
@@ -493,6 +742,196 @@ object EducationLibraryRepository {
                     options = listOf("1", "2", "Infinite", "0"),
                     correctOptionIndex = 1,
                     explanation = "Exactly two equal tangents can be drawn from an external point to a circle."
+                )
+            )
+        ),
+        PracticeQuiz(
+            id = "quiz_8_eng_grammar",
+            title = "English Tenses & Grammar Booster (Classes 6–12)",
+            subject = "English",
+            classNum = 8,
+            board = "All Indian Boards",
+            difficulty = "Easy",
+            questions = listOf(
+                ChapterMcqQuestion(
+                    id = "q_e1",
+                    question = "Choose the correct sentence:",
+                    options = listOf("She don't like tea.", "She doesn't likes tea.", "She doesn't like tea.", "She not like tea."),
+                    correctOptionIndex = 2,
+                    explanation = "With singular third-person subject 'She', use 'doesn't' + base verb (V1 'like')."
+                ),
+                ChapterMcqQuestion(
+                    id = "q_e2",
+                    question = "Fill in the blank: The train ____ before we reached the station.",
+                    options = listOf("left", "has left", "had left", "leaving"),
+                    correctOptionIndex = 2,
+                    explanation = "When two past actions occur, the earlier action uses Past Perfect ('had + V3')."
+                ),
+                ChapterMcqQuestion(
+                    id = "q_e3",
+                    question = "Identify the noun form of 'Educate':",
+                    options = listOf("Educational", "Education", "Educated", "Educating"),
+                    correctOptionIndex = 1,
+                    explanation = "'Education' is the abstract noun form of the verb 'Educate'."
+                ),
+                ChapterMcqQuestion(
+                    id = "q_e4",
+                    question = "Choose the correct passive voice: 'Ram writes a letter.'",
+                    options = listOf("A letter was written by Ram.", "A letter is written by Ram.", "A letter is writing by Ram.", "Ram is written by a letter."),
+                    correctOptionIndex = 1,
+                    explanation = "Simple Present active converts to: Object + is/am/are + V3 + by + Subject."
+                )
+            )
+        ),
+        PracticeQuiz(
+            id = "quiz_12_physics_basics",
+            title = "Class 12 Physics Quick Revision Quiz",
+            subject = "Physics",
+            classNum = 12,
+            board = "CBSE / PSEB / ISC",
+            difficulty = "Hard",
+            questions = listOf(
+                ChapterMcqQuestion(
+                    id = "q_p12_1",
+                    question = "What is the SI unit of electric flux?",
+                    options = listOf("N/C", "N·m²/C (V·m)", "V/m²", "Joule/C"),
+                    correctOptionIndex = 1,
+                    explanation = "Electric flux Φ = E·A has units (N/C)·m² = N·m²/C or Volt·meter."
+                ),
+                ChapterMcqQuestion(
+                    id = "q_p12_2",
+                    question = "Kirchhoff's Junction Rule (First Law) is based on conservation of:",
+                    options = listOf("Energy", "Linear Momentum", "Electric Charge", "Mass"),
+                    correctOptionIndex = 2,
+                    explanation = "Total current entering a junction equals total current leaving it, conserving electric charge."
+                ),
+                ChapterMcqQuestion(
+                    id = "q_p12_3",
+                    question = "A transformer works on the principle of:",
+                    options = listOf("Self Induction", "Mutual Induction", "Electrostatic Shielding", "Photoelectric Effect"),
+                    correctOptionIndex = 1,
+                    explanation = "Transformers transfer AC energy between primary and secondary coils via mutual electromagnetic induction."
+                ),
+                ChapterMcqQuestion(
+                    id = "q_p12_4",
+                    question = "Which semiconductor is formed by doping pure Silicon with Arsenic (Group 15)?",
+                    options = listOf("p-type", "n-type", "Intrinsic", "Insulator"),
+                    correctOptionIndex = 1,
+                    explanation = "Pentavalent impurity (Arsenic/Phosphorus) donates extra electrons, creating an n-type semiconductor."
+                )
+            )
+        ),
+        PracticeQuiz(
+            id = "quiz_primary_1_5_fun",
+            title = "Primary Explorer Quiz: Numbers, Hindi & EVS (Classes 1–5)",
+            subject = "Mathematics & Hindi",
+            classNum = 3,
+            board = "NCERT / All Boards",
+            difficulty = "Easy",
+            questions = listOf(
+                ChapterMcqQuestion(
+                    id = "q_pri_1",
+                    question = "एक हफ्ते (Week) में कितने दिन होते हैं और कौन-सा ग्रह हमें दिन में रोशनी देता है?",
+                    options = listOf("5 दिन और चाँद", "7 दिन और सूरज (Sun)", "10 दिन और तारे", "6 दिन और मंगल"),
+                    correctOptionIndex = 1,
+                    explanation = "एक हफ्ते में 7 दिन होते हैं (सोमवार से रविवार) और सूरज हमें दिन में रोशनी व गर्मी देता है।"
+                ),
+                ChapterMcqQuestion(
+                    id = "q_pri_2",
+                    question = "'तितली उड़ी' कविता के अनुसार तितली फूलों पर बैठकर क्या पीती है?",
+                    options = listOf("मीठा रस (Nectar)", "कड़वा पानी", "दूध", "तेल"),
+                    correctOptionIndex = 0,
+                    explanation = "तितली फूल-फूल पर जाती है और मीठा-मीठा रस पीती है!"
+                ),
+                ChapterMcqQuestion(
+                    id = "q_pri_3",
+                    question = "If you have 25 mangoes and give 9 mangoes to your friend, how many are left?",
+                    options = listOf("14", "15", "16", "17"),
+                    correctOptionIndex = 2,
+                    explanation = "25 - 9 = 16 mangoes left!"
+                ),
+                ChapterMcqQuestion(
+                    id = "q_pri_4",
+                    question = "Which part of a plant makes food using sunlight (प्रकाश संश्लेषण)?",
+                    options = listOf("Root (जड़)", "Green Leaf (हरी पत्ती)", "Flower (फूल)", "Seed (बीज)"),
+                    correctOptionIndex = 1,
+                    explanation = "Green leaves contain chlorophyll and make food for the plant using sunlight."
+                )
+            )
+        ),
+        PracticeQuiz(
+            id = "quiz_6_8_foundation",
+            title = "Middle School Science & Maths Foundation (Classes 6–8)",
+            subject = "Science & Maths",
+            classNum = 7,
+            board = "CBSE / State Boards",
+            difficulty = "Medium",
+            questions = listOf(
+                ChapterMcqQuestion(
+                    id = "q_mid_1",
+                    question = "What is the normal temperature of a healthy human body?",
+                    options = listOf("35°C", "37°C (98.6°F)", "42°C", "98.6°C"),
+                    correctOptionIndex = 1,
+                    explanation = "Normal human body temperature is 37°C or 98.6°F."
+                ),
+                ChapterMcqQuestion(
+                    id = "q_mid_2",
+                    question = "If a triangle has angles 50° and 60°, what is the third angle?",
+                    options = listOf("60°", "70°", "80°", "90°"),
+                    correctOptionIndex = 1,
+                    explanation = "Angle sum property of a triangle is 180°. 180 - (50 + 60) = 70°."
+                ),
+                ChapterMcqQuestion(
+                    id = "q_mid_3",
+                    question = "Which microorganism helps turn milk into curd (दही)?",
+                    options = listOf("Rhizobium", "Lactobacillus", "Amoeba", "Yeast"),
+                    correctOptionIndex = 1,
+                    explanation = "Lactobacillus bacteria multiply in milk and convert it into curd."
+                ),
+                ChapterMcqQuestion(
+                    id = "q_mid_4",
+                    question = "What is the value of (-4) x (-5) + 10?",
+                    options = listOf("-10", "30", "10", "-30"),
+                    correctOptionIndex = 1,
+                    explanation = "Product of two negative integers is positive: (-4) x (-5) = 20, and 20 + 10 = 30."
+                )
+            )
+        ),
+        PracticeQuiz(
+            id = "quiz_12_biology_neet",
+            title = "Class 12 Biology & Genetics Quick Booster",
+            subject = "Biology",
+            classNum = 12,
+            board = "CBSE / State Boards",
+            difficulty = "Hard",
+            questions = listOf(
+                ChapterMcqQuestion(
+                    id = "q_bio_1",
+                    question = "Which enzyme joins Okazaki fragments on the lagging strand during DNA replication?",
+                    options = listOf("DNA Helicase", "DNA Ligase", "RNA Primase", "Topoisomerase"),
+                    correctOptionIndex = 1,
+                    explanation = "DNA Ligase seals nicks and joins Okazaki fragments into a continuous DNA strand."
+                ),
+                ChapterMcqQuestion(
+                    id = "q_bio_2",
+                    question = "In a flowering plant embryo sac, how many cells and nuclei are present at maturity?",
+                    options = listOf("8-celled, 7-nucleate", "7-celled, 8-nucleate", "6-celled, 8-nucleate", "8-celled, 8-nucleate"),
+                    correctOptionIndex = 1,
+                    explanation = "A typical mature angiosperm embryo sac is 7-celled and 8-nucleate (central cell has 2 polar nuclei)."
+                ),
+                ChapterMcqQuestion(
+                    id = "q_bio_3",
+                    question = "Which antibody crosses the placenta to provide passive immunity to the newborn?",
+                    options = listOf("IgA", "IgM", "IgG", "IgE"),
+                    correctOptionIndex = 2,
+                    explanation = "IgG crosses the placenta, whereas IgA is abundant in mother's colostrum milk."
+                ),
+                ChapterMcqQuestion(
+                    id = "q_bio_4",
+                    question = "Bt toxin protein obtained from Bacillus thuringiensis activates inside the insect gut due to:",
+                    options = listOf("Acidic pH", "Alkaline pH", "Neutral pH", "High temperature"),
+                    correctOptionIndex = 1,
+                    explanation = "The alkaline pH of the insect gut solubilizes the protoxin crystals into active toxin."
                 )
             )
         )

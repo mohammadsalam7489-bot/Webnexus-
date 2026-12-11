@@ -13,9 +13,14 @@ import com.example.model.PremiumMediaCategory
 import com.example.model.TrustStatus
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
+import com.example.data.ai.AiGeneratedLessonPack
+import com.example.data.ai.AiMcqItem
+import com.example.data.ai.EducationAiService
 import com.example.data.local.EducationSyllabusData
 import com.example.data.local.EducationCurriculumRepository
 import com.example.data.local.EducationLibraryRepository
+import com.example.data.network.SyllabusVerificationService
+import com.example.data.network.UniversalEducationSearchService
 import com.example.model.CurriculumVerificationStatus
 import com.example.data.local.GovtGuidesData
 import com.example.security.AppCheckMode
@@ -529,6 +534,209 @@ class WebNexusUnitTest {
 
         val mathResults = EducationLibraryRepository.searchAll("Quadratic")
         assertTrue(mathResults.isNotEmpty())
+
+        assertTrue(books.any { it.id == "ncert_1_rimjhim_hindi" })
+        assertTrue(books.any { it.id == "ncert_9_science" })
+        assertTrue(books.any { it.id == "icse_10_computer_java" })
+        assertTrue(videos.any { it.id == "vid_hindi_1_titli" })
+        assertTrue(videos.any { it.id == "vid_icse_10_java" })
+        assertTrue(quizzes.any { it.id == "quiz_8_eng_grammar" })
+        assertTrue(quizzes.any { it.id == "quiz_12_physics_basics" })
+        assertTrue(exams.any { it.id == "icse_10_math_2026" })
+        assertTrue(exams.any { it.id == "upmsp_10_sci_2026" })
+        assertTrue(exams.any { it.id == "pseb_12_phys_2026" })
+    }
+
+    @Test
+    fun `universal education search resolves bundled poems and parses wikipedia dictionary and duckduckgo live json`() {
+        val titli = UniversalEducationSearchService.findTopicSample("titli udi")
+        assertTrue(titli.title.contains("Titli Udi", ignoreCase = true))
+        assertTrue(titli.sampleText.contains("तितली उड़ी"))
+        assertTrue(titli.youtubeVideoUrl.startsWith("https://www.youtube.com/"))
+        assertTrue(titli.officialPortalUrl.startsWith("https://diksha.gov.in/"))
+
+        val wikiJson = """
+            {
+              "query": {
+                "pages": {
+                  "42": {
+                    "index": 1,
+                    "title": "Photosynthesis",
+                    "extract": "Photosynthesis is a system of biological processes by which photosynthetic organisms convert light energy into chemical energy.",
+                    "fullurl": "https://en.wikipedia.org/wiki/Photosynthesis",
+                    "thumbnail": { "source": "https://upload.wikimedia.org/photo.jpg" }
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        val wikiParsed = UniversalEducationSearchService.parseWikipediaTopicJson(wikiJson, "en")
+        assertTrue(wikiParsed != null)
+        assertEquals("Photosynthesis", wikiParsed!!.title)
+        assertEquals("https://en.wikipedia.org/wiki/Photosynthesis", wikiParsed.pageUrl)
+        assertEquals("https://upload.wikimedia.org/photo.jpg", wikiParsed.thumbnailUrl)
+
+        val dictJson = """
+            [
+              {
+                "word": "gravity",
+                "phonetic": "/ˈɡrævɪti/",
+                "meanings": [
+                  {
+                    "partOfSpeech": "noun",
+                    "definitions": [
+                      {
+                        "definition": "The force that attracts a body towards the centre of the earth.",
+                        "example": "Newton studied the laws of gravity."
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+        val dictParsed = UniversalEducationSearchService.parseDictionaryJson(dictJson)
+        assertTrue(dictParsed != null)
+        assertEquals("Gravity", dictParsed!!.word)
+        assertEquals("noun", dictParsed.partOfSpeech)
+        assertTrue(dictParsed.definition.contains("force"))
+
+        val ddgJson = """
+            {
+              "Heading": "Newton's laws of motion",
+              "AbstractText": "Newton's laws of motion are three basic laws of classical mechanics that describe the relationship between the motion of an object and the forces acting on it.",
+              "AbstractSource": "Wikipedia",
+              "AbstractURL": "https://en.wikipedia.org/wiki/Newton%27s_laws_of_motion",
+              "Image": "/i/newton.png"
+            }
+        """.trimIndent()
+        val ddgParsed = UniversalEducationSearchService.parseDuckDuckGoEduJson(ddgJson, "newton laws")
+        assertTrue(ddgParsed != null)
+        assertTrue(ddgParsed!!.isLiveFromInternet)
+        assertEquals("https://duckduckgo.com/i/newton.png", ddgParsed.thumbnailUrl)
+    }
+
+    @Test
+    fun `syllabus verification parses official html title and 2026-27 academic session`() {
+        val html = """
+            <html>
+              <head><title>CBSE Academic Curriculum 2026-27 Portal</title></head>
+              <body>Updated Secondary and Senior Secondary Syllabus for 2026-27</body>
+            </html>
+        """.trimIndent()
+        val result = SyllabusVerificationService.parseSyllabusHtml(
+            boardId = "cbse_ncert",
+            boardCode = "CBSE / NCERT",
+            checkedUrl = "https://cbseacademic.nic.in/curriculum_2026.html",
+            httpCode = 200,
+            html = html,
+            timestamp = "11 Dec 2026"
+        )
+        assertTrue(result.isPortalReachable)
+        assertEquals("CBSE Academic Curriculum 2026-27 Portal", result.portalTitle)
+        assertTrue(result.detectedSessionLabel.contains("2026-27"))
+    }
+
+    @Test
+    fun `curriculum supports icse bihar mp boards primary rimjhim chapters and storage key resolution`() {
+        assertTrue(EducationCurriculumRepository.states.any { it.id == "bihar" })
+        assertTrue(EducationCurriculumRepository.states.any { it.id == "madhya_pradesh" })
+        assertTrue(EducationCurriculumRepository.boards.any { it.id == "icse_cisce" })
+        assertTrue(EducationCurriculumRepository.boards.any { it.id == "bseb" })
+        assertTrue(EducationCurriculumRepository.boards.any { it.id == "mpbse" })
+
+        val primarySubjects = EducationCurriculumRepository.getSubjects("cbse_ncert", 1, "Hindi")
+        val hindiRimjhim = primarySubjects.firstOrNull { it.name.contains("Rimjhim") }
+        assertTrue("Class 1 must include Hindi Rimjhim", hindiRimjhim != null)
+        assertTrue(hindiRimjhim!!.chapters.any { it.title.contains("Titli Udi") })
+        assertTrue(hindiRimjhim.chapters.any { it.title.contains("Jhoola") })
+
+        val resolved = EducationCurriculumRepository.findChapterByStorageKey("cbse_ncert_10_science_1")
+        assertTrue(resolved != null)
+        assertEquals(10, resolved!!.first.classNum)
+        assertEquals(1, resolved.second.chapterNum)
+    }
+
+    @Test
+    fun `ai lesson pack json round-trip preserves bilingual notes, key terms, and mcqs`() {
+        val original = AiGeneratedLessonPack(
+            topicTitle = "Photosynthesis (प्रकाश संश्लेषण)",
+            simpleExplanation = "Plants convert sunlight, CO2, and water into \"glucose\" and oxygen.",
+            bulletNotes = listOf("Occurs in chloroplasts", "Chlorophyll absorbs sunlight"),
+            keyTerms = listOf("Chloroplast" to "Organelle where photosynthesis happens"),
+            realLifeExample = "Green leaves in sunlight releasing O2 bubbles in water.",
+            examTip = "Always write the balanced equation: 6CO2 + 6H2O -> C6H12O6 + 6O2.",
+            practiceMcqs = listOf(
+                AiMcqItem(
+                    question = "Which pigment absorbs light energy?",
+                    options = listOf("Chlorophyll", "Haemoglobin", "Melanin", "Keratin"),
+                    correctIndex = 0,
+                    explanation = "Chlorophyll traps solar energy inside thylakoids."
+                )
+            ),
+            modelUsed = "gemini-4-hydrogen",
+            cachedAtMillis = 1700000000000L
+        )
+        val encoded = original.toJsonString()
+        val decoded = AiGeneratedLessonPack.fromJsonString(encoded)
+        assertTrue(decoded != null)
+        assertEquals(original.topicTitle, decoded!!.topicTitle)
+        assertEquals(original.simpleExplanation, decoded.simpleExplanation)
+        assertEquals(2, decoded.bulletNotes.size)
+        assertEquals(1, decoded.keyTerms.size)
+        assertEquals("Chloroplast", decoded.keyTerms.first().first)
+        assertEquals(1, decoded.practiceMcqs.size)
+        assertEquals(0, decoded.practiceMcqs.first().correctIndex)
+        assertEquals("gemini-4-hydrogen", decoded.modelUsed)
+    }
+
+    @Test
+    fun `gemini ai error handling identifies quota exhaustion and transient server failures cleanly`() {
+        val quotaMsg = EducationAiService.formatFriendlyAiError(
+            IllegalStateException("429 RESOURCE_EXHAUSTED quota exceeded")
+        )
+        assertTrue(quotaMsg.contains("live web study backup", ignoreCase = true))
+
+        val appCheckMsg = EducationAiService.formatFriendlyAiError(
+            IllegalStateException("403 App Check token invalid")
+        )
+        assertTrue(appCheckMsg.contains("App Check", ignoreCase = true))
+
+        assertTrue(EducationAiService.isTransientStatusOrMessage("503 service unavailable"))
+        assertTrue(EducationAiService.isTransientStatusOrMessage("429 Too Many Requests quota"))
+        assertFalse(EducationAiService.isTransientStatusOrMessage("403 App Check token invalid"))
+        assertFalse(EducationAiService.isTransientAiFailure(IllegalArgumentException("bad argument")))
+    }
+
+    @Test
+    fun `expanded maharashtra bihar biology books quizzes and diksha links resolve cleanly`() {
+        val mhScience = EducationCurriculumRepository.getSubjects("msbshse", 10, "Marathi")
+        assertTrue(mhScience.isNotEmpty())
+        assertTrue(mhScience.any { it.name.contains("Science") || it.name.contains("विज्ञान") })
+
+        val biharHindi = EducationCurriculumRepository.getSubjects("bseb", 10, "Hindi")
+        assertTrue(biharHindi.isNotEmpty())
+
+        val class11Bio = EducationCurriculumRepository.getSubjects("cbse_ncert", 11, "English")
+        assertTrue(class11Bio.any { it.name == "Biology" })
+
+        val dikshaUrl = EducationCurriculumRepository.buildDikshaChapterUrl(10, "Science", "Life Processes", "English")
+        assertTrue(dikshaUrl.startsWith("https://diksha.gov.in/"))
+
+        val officialBookUrl = EducationCurriculumRepository.buildOfficialChapterBookUrl(
+            boardId = "msbshse",
+            classNum = 10,
+            subjectName = "Science",
+            chapterTitle = "Gravitation",
+            medium = "Marathi"
+        )
+        assertTrue(officialBookUrl.startsWith("https://books.ebalbharati.in/"))
+
+        assertTrue(EducationLibraryRepository.books.any { it.id == "msbshse_10_science_part1" })
+        assertTrue(EducationLibraryRepository.books.any { it.id == "ncert_6_ganita_prakash" })
+        assertTrue(EducationLibraryRepository.practiceQuizzes.any { it.id == "quiz_primary_1_5_fun" })
+        assertTrue(EducationLibraryRepository.practiceQuizzes.any { it.id == "quiz_6_8_foundation" })
+        assertTrue(EducationLibraryRepository.practiceQuizzes.any { it.id == "quiz_12_biology_neet" })
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {
