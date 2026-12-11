@@ -90,6 +90,7 @@ import com.example.ui.screens.EducationPremiumScreen
 import com.example.ui.screens.GamingPremiumScreen
 import com.example.ui.screens.GovtServicesScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MusicPremiumScreen
 import com.example.ui.screens.PremiumScreen
 import com.example.ui.screens.SearchResultsScreen
 import com.example.ui.screens.ToolsScreen
@@ -301,13 +302,16 @@ fun WebNexusAppRoot(
             activeTab = when (activeTab) {
                 AppTab.GAMING_PREMIUM -> AppTab.GAMING
                 AppTab.EDUCATION_PREMIUM -> AppTab.EDUCATION
+                AppTab.MUSIC_PREMIUM -> AppTab.ENTERTAINMENT
                 else -> AppTab.DISCOVER
             }
         }
     }
 
     val showNavigationChrome = !isShowingResults && !isShowingDirectory && !isShowingTools &&
-        activeTab != AppTab.GAMING_PREMIUM && activeTab != AppTab.EDUCATION_PREMIUM
+        activeTab != AppTab.GAMING_PREMIUM &&
+        activeTab != AppTab.EDUCATION_PREMIUM &&
+        activeTab != AppTab.MUSIC_PREMIUM
 
     val contentScale = if (splashFinished) 1f else 0.94f + 0.06f * revealProgress
     val contentAlpha = if (splashFinished) 1f else revealProgress.coerceIn(0f, 1f)
@@ -511,7 +515,19 @@ fun WebNexusAppRoot(
                                         onAskAiTask = { prompt ->
                                             activeTab = AppTab.DISCOVER
                                             viewModel.submitSearch(prompt)
-                                        }
+                                        },
+                                        onOpenMusicPremium = { activeTab = AppTab.MUSIC_PREMIUM }
+                                    )
+
+                                    AppTab.MUSIC_PREMIUM -> MusicPremiumScreen(
+                                        onOpenUrl = { url ->
+                                            if (url.isNotBlank() && !openExternalUrl(context, url)) {
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(browserUnavailableMsg)
+                                                }
+                                            }
+                                        },
+                                        onBack = { activeTab = AppTab.ENTERTAINMENT }
                                     )
 
                                     AppTab.GOVERNMENT -> GovtServicesScreen(

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WorkspacePremium
@@ -149,6 +150,7 @@ fun CategoryHubScreen(
     onAskAiTask: (String) -> Unit,
     onOpenGamingPremium: () -> Unit = {},
     onOpenEducationPremium: () -> Unit = {},
+    onOpenMusicPremium: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val meta = remember(category) { hubMetadataFor(category) }
@@ -301,6 +303,36 @@ fun CategoryHubScreen(
                                             )
                                             Text(
                                                 text = "Premium",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = OfficialGold
+                                            )
+                                        }
+                                    }
+                                } else if (category == WebsiteCategory.ENTERTAINMENT) {
+                                    Surface(
+                                        onClick = onOpenMusicPremium,
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = OfficialGoldBg,
+                                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.55f)),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("media_header_music_premium_button")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.MusicNote,
+                                                contentDescription = "Music Premium",
+                                                tint = OfficialGold,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = "Music Premium",
                                                 style = MaterialTheme.typography.labelMedium.copy(
                                                     fontWeight = FontWeight.Bold
                                                 ),

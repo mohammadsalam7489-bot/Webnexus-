@@ -19,9 +19,14 @@ import com.example.data.ai.EducationAiService
 import com.example.data.local.EducationSyllabusData
 import com.example.data.local.EducationCurriculumRepository
 import com.example.data.local.EducationLibraryRepository
+import com.example.data.local.LocalPhoneAudioHelper
+import com.example.data.local.MusicCatalogRepository
+import com.example.data.network.MusicOnlineSearchService
 import com.example.data.network.SyllabusVerificationService
 import com.example.data.network.UniversalEducationSearchService
 import com.example.model.CurriculumVerificationStatus
+import com.example.model.MusicMood
+import com.example.model.MusicTrack
 import com.example.data.local.GovtGuidesData
 import com.example.security.AppCheckMode
 import com.example.security.resolveAppCheckMode
@@ -737,6 +742,174 @@ class WebNexusUnitTest {
         assertTrue(EducationLibraryRepository.practiceQuizzes.any { it.id == "quiz_primary_1_5_fun" })
         assertTrue(EducationLibraryRepository.practiceQuizzes.any { it.id == "quiz_6_8_foundation" })
         assertTrue(EducationLibraryRepository.practiceQuizzes.any { it.id == "quiz_12_biology_neet" })
+    }
+
+    @Test
+    fun `music studio provides real viral reel queries, mood query feeds, and parses live 600px itunes json`() {
+        val reels = MusicCatalogRepository.viralReelQueries
+        assertTrue(reels.size >= 6)
+        assertTrue(reels.all { it.first.isNotBlank() && it.second.isNotBlank() })
+
+        MusicMood.entries.forEach { mood ->
+            val (itunesQ, _) = MusicCatalogRepository.getMoodQueryPair(mood, 0)
+            val (itunesNext, _) = MusicCatalogRepository.getMoodQueryPair(mood, 1)
+            assertTrue(itunesQ.isNotBlank())
+            assertTrue(itunesNext.isNotBlank())
+        }
+
+        val itunesSample = """
+            {
+              "resultCount": 1,
+              "results": [
+                {
+                  "trackId": 16234987,
+                  "trackName": "Kesariya (From Brahmastra)",
+                  "artistName": "Arijit Singh & Pritam",
+                  "collectionName": "Brahmastra (Original Motion Picture Soundtrack)",
+                  "primaryGenreName": "Bollywood",
+                  "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music122/100x100bb.jpg",
+                  "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/sample_kesariya.m4a",
+                  "trackTimeMillis": 268000,
+                  "releaseDate": "2022-07-17T07:00:00Z"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = MusicOnlineSearchService.parseItunesSearchJson(itunesSample)
+        assertEquals(1, parsed.size)
+        val track = parsed.first()
+        assertEquals("Kesariya (From Brahmastra)", track.title)
+        assertEquals("Arijit Singh & Pritam", track.artist)
+        assertTrue(track.isOnlineLive)
+        assertEquals("https://is1-ssl.mzstatic.com/image/thumb/Music122/600x600bb.jpg", track.artworkUrl)
+        assertEquals("https://audio-ssl.itunes.apple.com/itunes-assets/sample_kesariya.m4a", track.previewAudioUrl)
+        assertEquals("4:28", track.durationLabel)
+        assertEquals("30s Preview", track.sourceBadge)
+        assertFalse(track.isFullStream)
+        assertEquals(MusicMood.BOLLYWOOD, track.mood)
+
+        val audiusSample = """
+            {
+              "data": [
+                {
+                  "id": "D7KyD",
+                  "title": "Midnight Lofi Study",
+                  "duration": 215,
+                  "genre": "Lo-Fi",
+                  "mood": "Chill",
+                  "release_date": "2025-11-01T00:00:00Z",
+                  "is_streamable": true,
+                  "artwork": {
+                    "480x480": "https://creatornode.audius.co/content/art480.jpg"
+                  },
+                  "user": {
+                    "name": "Kaito LoFi"
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val audiusParsed = MusicOnlineSearchService.parseAudiusJson(audiusSample, "https://discoveryprovider.audius.co")
+        assertEquals(1, audiusParsed.size)
+        val fullTrack = audiusParsed.first()
+        assertEquals("Midnight Lofi Study", fullTrack.title)
+        assertEquals("Kaito LoFi", fullTrack.artist)
+        assertTrue(fullTrack.isOnlineLive)
+        assertTrue(fullTrack.isFullStream)
+        assertEquals("Full • Ad-Free", fullTrack.sourceBadge)
+        assertEquals("3:35", fullTrack.durationLabel)
+        assertEquals("https://discoveryprovider.audius.co/v1/tracks/D7KyD/stream?app_name=WebNexus", fullTrack.previewAudioUrl)
+    }
+
+    @Test
+    fun `local phone audio helper serializes and deserializes offline tracks preserving content uris`() {
+        val sampleTracks = listOf(
+            MusicTrack(
+                id = "phone_101",
+                title = "Apna Bana Le (Offline MP3)",
+                artist = "Arijit Singh",
+                album = "Phone Downloads",
+                mood = MusicMood.BOLLYWOOD,
+                language = "Offline MP3",
+                durationLabel = "4:21",
+                durationMillis = 261_000L,
+                bpm = 100,
+                artworkUrl = null,
+                previewAudioUrl = "content://com.android.externalstorage.documents/document/primary%3ADownload%2Fapna_bana_le.mp3",
+                externalListenUrl = "https://music.youtube.com/search?q=Apna+Bana+Le",
+                accentHex = 0xFF22E58A,
+                isOnlineLive = false,
+                isFullStream = true,
+                sourceBadge = "Offline • Ad-Free",
+                releaseYear = "Local"
+            )
+        )
+
+        val json = LocalPhoneAudioHelper.serializeTracks(sampleTracks)
+        val decoded = LocalPhoneAudioHelper.deserializeTracks(json)
+        assertEquals(1, decoded.size)
+        val restored = decoded.first()
+        assertEquals("phone_101", restored.id)
+        assertEquals("Apna Bana Le (Offline MP3)", restored.title)
+        assertEquals("Arijit Singh", restored.artist)
+        assertEquals("4:21", restored.durationLabel)
+        assertEquals(261_000L, restored.durationMillis)
+        assertEquals(
+            "content://com.android.externalstorage.documents/document/primary%3ADownload%2Fapna_bana_le.mp3",
+            restored.previewAudioUrl
+        )
+        assertTrue(restored.isFullStream)
+        assertFalse(restored.isOnlineLive)
+        assertEquals("Offline • Ad-Free", restored.sourceBadge)
+    }
+
+    @Test
+    fun `music online search parses internet archive json and constructs full mp3 stream urls`() {
+        val archiveSearchJson = """
+            {
+              "response": {
+                "docs": [
+                  {
+                    "identifier": "raaga_yaman_instrumental_2025",
+                    "title": ["Raaga Yaman Evening Flute"],
+                    "creator": "Pandit Hariprasad Studio",
+                    "year": "2025"
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val docs = MusicOnlineSearchService.parseArchiveSearchJson(archiveSearchJson)
+        assertEquals(1, docs.size)
+        val doc = docs.first()
+        assertEquals("raaga_yaman_instrumental_2025", doc.identifier)
+        assertEquals("Raaga Yaman Evening Flute", doc.title)
+        assertEquals("Pandit Hariprasad Studio", doc.creator)
+        assertEquals("2025", doc.year)
+
+        val archiveFilesJson = """
+            {
+              "result": [
+                { "name": "cover.jpg", "format": "JPEG" },
+                { "name": "flute_sample.ogg", "format": "Ogg Vorbis", "length": "30" },
+                { "name": "01 Raaga Yaman Full.mp3", "format": "VBR MP3", "source": "original", "length": "04:15" }
+              ]
+            }
+        """.trimIndent()
+        val track = MusicOnlineSearchService.pickBestArchiveAudioFile(archiveFilesJson, doc)
+        assertTrue(track != null)
+        assertEquals("archive_raaga_yaman_instrumental_2025", track!!.id)
+        assertTrue(track.isFullStream)
+        assertTrue(track.isOnlineLive)
+        assertEquals("Archive Full • Ad-Free", track.sourceBadge)
+        assertEquals("4:15", track.durationLabel)
+        assertEquals(255_000L, track.durationMillis)
+        assertEquals(
+            "https://archive.org/download/raaga_yaman_instrumental_2025/01%20Raaga%20Yaman%20Full.mp3",
+            track.previewAudioUrl
+        )
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {
