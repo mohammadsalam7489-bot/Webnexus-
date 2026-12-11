@@ -80,7 +80,7 @@ fun EducationShowcaseCarousel(
                 title = "Free Official Textbooks & Reading",
                 subtitle = "Read NCERT, PSEB, and State Board books with internal reader & PDF downloads.",
                 buttonText = "Explore Books",
-                drawableRes = R.drawable.img_edu_slide_library,
+                drawableRes = R.drawable.img_banner_education_1796743951517,
                 targetDestination = "library"
             ),
             EducationSlideItem(
@@ -89,7 +89,7 @@ fun EducationShowcaseCarousel(
                 title = "Formulas, Tools & Visual Lessons",
                 subtitle = "Animated one-shot classes, experiment walkthroughs, and step-by-step solutions.",
                 buttonText = "Study Notes",
-                drawableRes = R.drawable.img_edu_slide_tools,
+                drawableRes = R.drawable.img_banner_tools_1796743950381,
                 targetDestination = "notes"
             ),
             EducationSlideItem(
@@ -98,7 +98,7 @@ fun EducationShowcaseCarousel(
                 title = "Titli Udi, Stories & Poem Classes",
                 subtitle = "Joyful rhymes, English vocabulary helper, and foundational stories for young learners.",
                 buttonText = "Poems & Rhymes",
-                drawableRes = R.drawable.img_edu_slide_kids,
+                drawableRes = R.drawable.img_nexus_header,
                 targetDestination = "classes"
             ),
             EducationSlideItem(
@@ -107,7 +107,7 @@ fun EducationShowcaseCarousel(
                 title = "CBSE & State Board Sample Papers",
                 subtitle = "High-scoring blueprints, previous year question papers (PYQs), and answer writing secrets.",
                 buttonText = "Exam Papers",
-                drawableRes = R.drawable.img_banner_education_1796743951517,
+                drawableRes = R.drawable.img_banner_govt_1796743950319,
                 targetDestination = "exams"
             )
         )

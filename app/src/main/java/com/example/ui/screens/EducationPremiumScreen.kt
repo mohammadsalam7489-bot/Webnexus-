@@ -1033,7 +1033,7 @@ fun EducationPremiumScreen(
                                     badge = "Multi-State & Board Curriculum",
                                     title = "Class 1 to +2 Structured Syllabus",
                                     subtitle = "Select your State, Board (CBSE, ICSE, PSEB, UP, Bihar, HBSE, RBSE, MH, MP, HP), Class & Language.",
-                                    backgroundRes = R.drawable.img_edu_slide_kids,
+                                    backgroundRes = R.drawable.img_nexus_header,
                                     accentColor = OfficialGold
                                 )
                             }
@@ -1093,7 +1093,7 @@ fun EducationPremiumScreen(
                                     badge = "Free Bookless Library",
                                     title = "Official Digital Textbooks & Readers",
                                     subtitle = "Read chapters inside WebNexus with zoom & bookmarks, or open official NCERT/CISCE/PSEB portals.",
-                                    backgroundRes = R.drawable.img_edu_slide_library,
+                                    backgroundRes = R.drawable.img_banner_education_1796743951517,
                                     accentColor = ElectricCyan
                                 )
                             }
@@ -1135,7 +1135,7 @@ fun EducationPremiumScreen(
                                     badge = "Visual Video Classroom",
                                     title = "Certified Animated Video Lessons",
                                     subtitle = "Hindi, English & Punjabi medium lectures from top free educational teachers.",
-                                    backgroundRes = R.drawable.img_edu_slide_tools,
+                                    backgroundRes = R.drawable.img_banner_tools_1796743950381,
                                     accentColor = SoftViolet
                                 )
                             }
@@ -1155,7 +1155,7 @@ fun EducationPremiumScreen(
                                     badge = "Quick Revision & Hinglish Helper",
                                     title = "Formulas, Definitions & Easy Notes",
                                     subtitle = "Clear exam-ready revision sheets designed so you never need expensive coaching.",
-                                    backgroundRes = R.drawable.img_edu_slide_tools,
+                                    backgroundRes = R.drawable.img_banner_tools_1796743950381,
                                     accentColor = OfficialGold
                                 )
                             }
@@ -1227,7 +1227,7 @@ fun EducationPremiumScreen(
                                     badge = "Interactive Self-Test",
                                     title = "Practice Zone: Instant Score Quizzes",
                                     subtitle = "Check your preparation with instant explanations and local score tracking.",
-                                    backgroundRes = R.drawable.img_edu_slide_kids,
+                                    backgroundRes = R.drawable.img_nexus_header,
                                     accentColor = VerifiedGreen
                                 )
                             }
@@ -2064,7 +2064,7 @@ private fun MyStudyDashboardView(
             badge = "On-Device Progress",
             title = "My Study & Achievement Tracker",
             subtitle = "All chapters completed, bookmarks, and quiz scores are safely stored locally on your phone.",
-            backgroundRes = R.drawable.img_edu_slide_library,
+            backgroundRes = R.drawable.img_banner_education_1796743951517,
             accentColor = VerifiedGreen
         )
 

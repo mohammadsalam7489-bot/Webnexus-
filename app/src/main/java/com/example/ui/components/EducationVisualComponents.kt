@@ -235,10 +235,10 @@ fun LiveTopicDiscoveryCard(
                         } else {
                             val fallbackArt = when {
                                 sample.category.contains("Poem", ignoreCase = true) ||
-                                    sample.category.contains("Rimjhim", ignoreCase = true) -> R.drawable.img_edu_slide_kids
+                                    sample.category.contains("Rimjhim", ignoreCase = true) -> R.drawable.img_nexus_header
                                 sample.category.contains("Math", ignoreCase = true) ||
-                                    sample.category.contains("Physics", ignoreCase = true) -> R.drawable.img_edu_slide_tools
-                                else -> R.drawable.img_edu_slide_library
+                                    sample.category.contains("Physics", ignoreCase = true) -> R.drawable.img_banner_tools_1796743950381
+                                else -> R.drawable.img_banner_education_1796743951517
                             }
                             Image(
                                 painter = painterResource(id = fallbackArt),
@@ -375,12 +375,12 @@ fun RichBookCoverCard(
     modifier: Modifier = Modifier
 ) {
     val (spineColor, coverArtwork) = when {
-        book.subject.contains("Hindi", ignoreCase = true) -> OfficialGold to R.drawable.img_edu_slide_kids
+        book.subject.contains("Hindi", ignoreCase = true) -> OfficialGold to R.drawable.img_nexus_header
         book.subject.contains("Physics", ignoreCase = true) ||
             book.subject.contains("Chemistry", ignoreCase = true) ||
-            book.subject.contains("Science", ignoreCase = true) -> ElectricCyan to R.drawable.img_edu_slide_tools
-        book.subject.contains("Punjabi", ignoreCase = true) -> SoftViolet to R.drawable.img_edu_slide_library
-        else -> VerifiedGreen to R.drawable.img_edu_slide_library
+            book.subject.contains("Science", ignoreCase = true) -> ElectricCyan to R.drawable.img_banner_tools_1796743950381
+        book.subject.contains("Punjabi", ignoreCase = true) -> SoftViolet to R.drawable.img_banner_education_1796743951517
+        else -> VerifiedGreen to R.drawable.img_banner_education_1796743951517
     }
 
     Surface(
@@ -546,10 +546,10 @@ fun VisualVideoLessonCard(
     modifier: Modifier = Modifier
 ) {
     val thumbArt = when {
-        video.subject.contains("Hindi", ignoreCase = true) -> R.drawable.img_edu_slide_kids
+        video.subject.contains("Hindi", ignoreCase = true) -> R.drawable.img_nexus_header
         video.subject.contains("Physics", ignoreCase = true) ||
             video.subject.contains("Science", ignoreCase = true) ||
-            video.subject.contains("Chemistry", ignoreCase = true) -> R.drawable.img_edu_slide_tools
+            video.subject.contains("Chemistry", ignoreCase = true) -> R.drawable.img_banner_tools_1796743950381
         else -> R.drawable.img_banner_education_1796743951517
     }
 
