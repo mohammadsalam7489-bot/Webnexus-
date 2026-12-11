@@ -86,10 +86,13 @@ import com.example.ui.components.WebNexusSplashOverlay
 import com.example.ui.components.WebsiteDetailSheet
 import com.example.ui.screens.CategoryHubScreen
 import com.example.ui.screens.DirectoryScreen
+import com.example.ui.screens.EducationPremiumScreen
+import com.example.ui.screens.GamingPremiumScreen
 import com.example.ui.screens.GovtServicesScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.PremiumScreen
 import com.example.ui.screens.SearchResultsScreen
+import com.example.ui.screens.ToolsScreen
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightSurface
@@ -179,6 +182,8 @@ fun WebNexusAppRoot(
     val searchUiState by viewModel.searchUiState.collectAsStateWithLifecycle()
     val isShowingResults by viewModel.isShowingResultsScreen.collectAsStateWithLifecycle()
     val isShowingDirectory by viewModel.isShowingDirectoryOverlay.collectAsStateWithLifecycle()
+    val isShowingTools by viewModel.isShowingToolsOverlay.collectAsStateWithLifecycle()
+    val selectedToolTab by viewModel.selectedToolTab.collectAsStateWithLifecycle()
     val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
     val pricingFilter by viewModel.pricingFilter.collectAsStateWithLifecycle()
     val catalogWebsites by viewModel.catalogWebsites.collectAsStateWithLifecycle()
@@ -198,9 +203,11 @@ fun WebNexusAppRoot(
     val websitePreviewUrls by viewModel.websitePreviewUrls.collectAsStateWithLifecycle()
     val isFetchingPosters by viewModel.isFetchingPosters.collectAsStateWithLifecycle()
     val isPremiumUnlocked by viewModel.isPremiumUnlocked.collectAsStateWithLifecycle()
+    val isGamingPremiumUnlocked by viewModel.isGamingPremiumUnlocked.collectAsStateWithLifecycle()
 
     var activeTab by rememberSaveable { mutableStateOf(AppTab.DISCOVER) }
     var showPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
+    var showGamingPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var splashFinished by rememberSaveable { mutableStateOf(false) }
     var revealProgress by remember { mutableFloatStateOf(if (splashFinished) 1f else 0f) }
 
@@ -209,6 +216,14 @@ fun WebNexusAppRoot(
             activeTab = AppTab.PREMIUM
         } else {
             showPremiumPasswordDialog = true
+        }
+    }
+
+    val requestGamingPremiumAccess: () -> Unit = {
+        if (isGamingPremiumUnlocked) {
+            activeTab = AppTab.GAMING_PREMIUM
+        } else {
+            showGamingPremiumPasswordDialog = true
         }
     }
 
@@ -281,13 +296,18 @@ fun WebNexusAppRoot(
         }
     }
 
-    if (activeTab != AppTab.DISCOVER && !isShowingResults && !isShowingDirectory) {
+    if (activeTab != AppTab.DISCOVER && !isShowingResults && !isShowingDirectory && !isShowingTools) {
         BackHandler {
-            activeTab = AppTab.DISCOVER
+            activeTab = when (activeTab) {
+                AppTab.GAMING_PREMIUM -> AppTab.GAMING
+                AppTab.EDUCATION_PREMIUM -> AppTab.EDUCATION
+                else -> AppTab.DISCOVER
+            }
         }
     }
 
-    val showNavigationChrome = !isShowingResults && !isShowingDirectory
+    val showNavigationChrome = !isShowingResults && !isShowingDirectory && !isShowingTools &&
+        activeTab != AppTab.GAMING_PREMIUM && activeTab != AppTab.EDUCATION_PREMIUM
 
     val contentScale = if (splashFinished) 1f else 0.94f + 0.06f * revealProgress
     val contentAlpha = if (splashFinished) 1f else revealProgress.coerceIn(0f, 1f)
@@ -389,13 +409,17 @@ fun WebNexusAppRoot(
 
                     Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                         AnimatedContent(
-                            targetState = Triple(isShowingResults, isShowingDirectory, activeTab),
+                            targetState = listOf(isShowingResults, isShowingDirectory, isShowingTools, activeTab),
                             transitionSpec = {
                                 fadeIn(animationSpec = tween(220)) togetherWith
                                     fadeOut(animationSpec = tween(180))
                             },
                             label = "main_navigation"
-                        ) { (showingResults, showingDirectory, tab) ->
+                        ) { stateList ->
+                            val showingResults = stateList[0] as Boolean
+                            val showingDirectory = stateList[1] as Boolean
+                            val showingTools = stateList[2] as Boolean
+                            val tab = stateList[3] as AppTab
                             when {
                                 showingResults -> {
                                     SearchResultsScreen(
@@ -431,6 +455,20 @@ fun WebNexusAppRoot(
                                     )
                                 }
 
+                                showingTools -> {
+                                    ToolsScreen(
+                                        initialTab = selectedToolTab,
+                                        onOpenOfficialUrl = { url ->
+                                            if (!openExternalUrl(context, url)) {
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(browserUnavailableMsg)
+                                                }
+                                            }
+                                        },
+                                        onBack = viewModel::closeToolsOverlay
+                                    )
+                                }
+
                                 else -> when (tab) {
                                     AppTab.DISCOVER -> HomeScreen(
                                         searchQuery = searchQuery,
@@ -461,6 +499,7 @@ fun WebNexusAppRoot(
                                             viewModel.openDirectoryForCategory(null)
                                         },
                                         onOpenPremium = requestPremiumAccess,
+                                        onOpenTools = { toolTab -> viewModel.openToolsOverlay(toolTab) },
                                         onOpenWebsite = openWebsiteInBrowser
                                     )
 
@@ -484,7 +523,8 @@ fun WebNexusAppRoot(
                                         onSubmitSearch = viewModel::submitGovtSearch,
                                         onClearSearch = viewModel::clearGovtSearch,
                                         onOpenWebsite = openWebsiteInBrowser,
-                                        onShowDetails = viewModel::openWebsiteDetails
+                                        onShowDetails = viewModel::openWebsiteDetails,
+                                        onOpenTool = { toolTab -> viewModel.openToolsOverlay(toolTab) }
                                     )
 
                                     AppTab.GAMING -> CategoryHubScreen(
@@ -495,8 +535,20 @@ fun WebNexusAppRoot(
                                         onAskAiTask = { prompt ->
                                             activeTab = AppTab.DISCOVER
                                             viewModel.submitSearch(prompt)
-                                        }
+                                        },
+                                        onOpenGamingPremium = requestGamingPremiumAccess
                                     )
+
+                                    AppTab.GAMING_PREMIUM -> if (isGamingPremiumUnlocked) {
+                                        GamingPremiumScreen(
+                                            onBack = { activeTab = AppTab.GAMING }
+                                        )
+                                    } else {
+                                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                                            activeTab = AppTab.GAMING
+                                            showGamingPremiumPasswordDialog = true
+                                        }
+                                    }
 
                                     AppTab.EDUCATION -> CategoryHubScreen(
                                         category = WebsiteCategory.EDUCATION,
@@ -506,7 +558,19 @@ fun WebNexusAppRoot(
                                         onAskAiTask = { prompt ->
                                             activeTab = AppTab.DISCOVER
                                             viewModel.submitSearch(prompt)
-                                        }
+                                        },
+                                        onOpenEducationPremium = { activeTab = AppTab.EDUCATION_PREMIUM }
+                                    )
+
+                                    AppTab.EDUCATION_PREMIUM -> EducationPremiumScreen(
+                                        onOpenUrl = { url ->
+                                            if (!openExternalUrl(context, url)) {
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(browserUnavailableMsg)
+                                                }
+                                            }
+                                        },
+                                        onBack = { activeTab = AppTab.EDUCATION }
                                     )
 
                                     AppTab.SHOPPING -> CategoryHubScreen(
@@ -601,6 +665,22 @@ fun WebNexusAppRoot(
                 unlocked
             },
             onDismiss = { showPremiumPasswordDialog = false }
+        )
+    }
+
+    if (showGamingPremiumPasswordDialog) {
+        PremiumPasswordDialog(
+            onSubmitPassword = { entered ->
+                val unlocked = viewModel.unlockGamingPremium(entered)
+                if (unlocked) {
+                    showGamingPremiumPasswordDialog = false
+                    activeTab = AppTab.GAMING_PREMIUM
+                }
+                unlocked
+            },
+            onDismiss = { showGamingPremiumPasswordDialog = false },
+            titleText = "Gaming Premium Access",
+            subtitleText = "Enter the Gaming Premium passkey to unlock this section."
         )
     }
 

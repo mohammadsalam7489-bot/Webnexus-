@@ -41,8 +41,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.WorkspacePremium
@@ -86,6 +89,7 @@ import com.example.ui.components.InAppUpdateBanner
 import com.example.ui.components.LiveWebsiteHeroCarousel
 import com.example.ui.components.categoryAccentColor
 import com.example.ui.components.categoryIcon
+import com.example.ui.screens.DeviceToolTab
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBorder
@@ -119,6 +123,7 @@ fun HomeScreen(
     onCategoryClick: (WebsiteCategory) -> Unit,
     onOpenAllDirectory: () -> Unit,
     onOpenPremium: () -> Unit = {},
+    onOpenTools: (DeviceToolTab) -> Unit = {},
     onOpenWebsite: (WebsiteEntry) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -491,6 +496,102 @@ fun HomeScreen(
                                         tint = ElectricCyan,
                                         modifier = Modifier.size(14.dp)
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3b. On-Device Zero-Storage Quick Tools (No Cloud DB)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "On-Device Utility Tools",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Device Only • 0% Cloud",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ElectricCyan
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val toolCards = listOf(
+                            Triple(
+                                DeviceToolTab.SCAM_CHECKER,
+                                "Scam Check" to "Inspect SMS links",
+                                Icons.Rounded.Security to ElectricCyan
+                            ),
+                            Triple(
+                                DeviceToolTab.PHOTO_COMPRESSOR,
+                                "Photo & PDF" to "Resize to KB",
+                                Icons.Rounded.Compress to SoftViolet
+                            ),
+                            Triple(
+                                DeviceToolTab.DOC_GUIDES,
+                                "Form Guides" to "Docs & steps",
+                                Icons.Rounded.FactCheck to OfficialGold
+                            )
+                        )
+                        toolCards.forEach { (tab, titles, iconTint) ->
+                            val (title, sub) = titles
+                            val (iconVec, accent) = iconTint
+                            GlassCard(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { onOpenTools(tab) }
+                                    .testTag("home_tool_${tab.name.lowercase()}"),
+                                borderColor = accent.copy(alpha = 0.35f),
+                                cornerRadius = 16.dp
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(accent.copy(alpha = 0.15f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = iconVec,
+                                            contentDescription = title,
+                                            tint = accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = title,
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = sub,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }

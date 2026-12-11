@@ -74,7 +74,9 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun PremiumPasswordDialog(
     onSubmitPassword: (String) -> Boolean,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    titleText: String = stringResource(R.string.premium_lock_title),
+    subtitleText: String = stringResource(R.string.premium_lock_subtitle)
 ) {
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -146,13 +148,13 @@ fun PremiumPasswordDialog(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = stringResource(R.string.premium_lock_title),
+                        text = titleText,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary,
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = stringResource(R.string.premium_lock_subtitle),
+                        text = subtitleText,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                         textAlign = TextAlign.Center

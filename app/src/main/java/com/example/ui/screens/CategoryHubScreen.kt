@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -146,6 +147,8 @@ fun CategoryHubScreen(
     onOpenWebsite: (WebsiteEntry) -> Unit,
     onShowDetails: (WebsiteEntry) -> Unit,
     onAskAiTask: (String) -> Unit,
+    onOpenGamingPremium: () -> Unit = {},
+    onOpenEducationPremium: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val meta = remember(category) { hubMetadataFor(category) }
@@ -244,6 +247,67 @@ fun CategoryHubScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = accent
                                     )
+                                }
+                                if (category == WebsiteCategory.GAMING) {
+                                    Surface(
+                                        onClick = onOpenGamingPremium,
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = OfficialGoldBg,
+                                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.55f)),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("gaming_header_premium_button")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.WorkspacePremium,
+                                                contentDescription = "Gaming Premium",
+                                                tint = OfficialGold,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = "Premium",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = OfficialGold
+                                            )
+                                        }
+                                    }
+                                } else if (category == WebsiteCategory.EDUCATION) {
+                                    Surface(
+                                        onClick = onOpenEducationPremium,
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = OfficialGoldBg,
+                                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.55f)),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("education_header_premium_button")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.WorkspacePremium,
+                                                contentDescription = "Education Premium",
+                                                tint = OfficialGold,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = "Premium",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = OfficialGold
+                                            )
+                                        }
+                                    }
                                 }
                             }
 

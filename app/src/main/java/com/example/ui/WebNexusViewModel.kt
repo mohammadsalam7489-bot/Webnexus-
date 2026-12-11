@@ -21,6 +21,7 @@ import com.example.model.SortOption
 import com.example.model.TrustStatus
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
+import com.example.ui.screens.DeviceToolTab
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -72,7 +73,9 @@ enum class AppTab(val route: String) {
     GAMING("gaming"),
     EDUCATION("education"),
     SHOPPING("shopping"),
-    PREMIUM("premium")
+    PREMIUM("premium"),
+    GAMING_PREMIUM("gaming_premium"),
+    EDUCATION_PREMIUM("education_premium")
 }
 
 class WebNexusViewModel(application: Application) : AndroidViewModel(application) {
@@ -101,6 +104,9 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
 
     private val _isPremiumUnlocked = MutableStateFlow(false)
     val isPremiumUnlocked: StateFlow<Boolean> = _isPremiumUnlocked.asStateFlow()
+
+    private val _isGamingPremiumUnlocked = MutableStateFlow(false)
+    val isGamingPremiumUnlocked: StateFlow<Boolean> = _isGamingPremiumUnlocked.asStateFlow()
 
     private val _appUpdateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     val appUpdateState: StateFlow<AppUpdateState> = _appUpdateState.asStateFlow()
@@ -131,6 +137,12 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
 
     private val _isShowingDirectoryOverlay = MutableStateFlow(false)
     val isShowingDirectoryOverlay: StateFlow<Boolean> = _isShowingDirectoryOverlay.asStateFlow()
+
+    private val _isShowingToolsOverlay = MutableStateFlow(false)
+    val isShowingToolsOverlay: StateFlow<Boolean> = _isShowingToolsOverlay.asStateFlow()
+
+    private val _selectedToolTab = MutableStateFlow(DeviceToolTab.SCAM_CHECKER)
+    val selectedToolTab: StateFlow<DeviceToolTab> = _selectedToolTab.asStateFlow()
 
     private val _sortOption = MutableStateFlow(SortOption.RELEVANCE)
     val sortOption: StateFlow<SortOption> = _sortOption.asStateFlow()
@@ -217,6 +229,14 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
         val valid = isValidPremiumPassword(password)
         if (valid) {
             _isPremiumUnlocked.value = true
+        }
+        return valid
+    }
+
+    fun unlockGamingPremium(password: String): Boolean {
+        val valid = isValidGamingPremiumPassword(password)
+        if (valid) {
+            _isGamingPremiumUnlocked.value = true
         }
         return valid
     }
@@ -381,11 +401,23 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
     fun openDirectoryForCategory(category: WebsiteCategory?) {
         _selectedDirectoryCategory.value = category
         _directorySearchFilter.value = ""
+        _isShowingToolsOverlay.value = false
         _isShowingDirectoryOverlay.value = true
     }
 
     fun closeDirectoryOverlay() {
         _isShowingDirectoryOverlay.value = false
+    }
+
+    fun openToolsOverlay(tab: DeviceToolTab = DeviceToolTab.SCAM_CHECKER) {
+        _selectedToolTab.value = tab
+        _isShowingDirectoryOverlay.value = false
+        _isShowingResultsScreen.value = false
+        _isShowingToolsOverlay.value = true
+    }
+
+    fun closeToolsOverlay() {
+        _isShowingToolsOverlay.value = false
     }
 
     fun selectDirectoryCategory(category: WebsiteCategory?) {
@@ -463,6 +495,10 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
     companion object {
         fun isValidPremiumPassword(input: String): Boolean {
             return input.trim() == "WEBNEXUS0"
+        }
+
+        fun isValidGamingPremiumPassword(input: String): Boolean {
+            return input.trim() == "WEBNEXUS1"
         }
     }
 }

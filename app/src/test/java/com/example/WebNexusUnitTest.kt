@@ -13,10 +13,17 @@ import com.example.model.PremiumMediaCategory
 import com.example.model.TrustStatus
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
+import com.example.data.local.EducationSyllabusData
+import com.example.data.local.EducationCurriculumRepository
+import com.example.data.local.EducationLibraryRepository
+import com.example.model.CurriculumVerificationStatus
+import com.example.data.local.GovtGuidesData
 import com.example.security.AppCheckMode
 import com.example.security.resolveAppCheckMode
 import com.example.ui.WebNexusViewModel
 import com.example.ui.components.buildShowcaseSlides
+import com.example.util.LinkSafetyVerdict
+import com.example.util.ScamLinkAnalyzer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -365,12 +372,163 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `premium access password accepts exact WEBNEXUS0 and rejects invalid inputs`() {
+    fun `scam link analyzer verifies official govt links and catches apk or phishing traps`() {
+        val official = ScamLinkAnalyzer.analyze("https://uidai.gov.in/")
+        assertEquals(LinkSafetyVerdict.OFFICIAL_SAFE, official.verdict)
+
+        val fakeApk = ScamLinkAnalyzer.analyze("http://pm-kisan-free-money.tk/claim.apk")
+        assertEquals(LinkSafetyVerdict.HIGH_RISK, fakeApk.verdict)
+
+        val fakeAadhaar = ScamLinkAnalyzer.analyze("https://aadhaar-kyc-update.xyz/login")
+        assertEquals(LinkSafetyVerdict.HIGH_RISK, fakeAadhaar.verdict)
+
+        val shortener = ScamLinkAnalyzer.analyze("https://bit.ly/free-govt-scheme")
+        assertEquals(LinkSafetyVerdict.CAUTION, shortener.verdict)
+    }
+
+    @Test
+    fun `offline govt document guides cover major tasks with valid https official urls`() {
+        val guides = GovtGuidesData.guides
+        assertTrue(guides.size >= 8)
+        assertTrue(guides.all { it.requiredDocs.isNotEmpty() && it.steps.isNotEmpty() })
+        assertTrue(guides.all { it.officialPortalUrl.startsWith("https://") })
+        assertTrue(guides.all { it.photoSpec.isNotBlank() })
+    }
+
+    @Test
+    fun `premium access password accepts exact WEBNEXUS0 and gaming premium accepts WEBNEXUS1`() {
         assertTrue(WebNexusViewModel.isValidPremiumPassword("WEBNEXUS0"))
         assertTrue(WebNexusViewModel.isValidPremiumPassword("  WEBNEXUS0  "))
+        assertFalse(WebNexusViewModel.isValidPremiumPassword("WEBNEXUS1"))
         assertFalse(WebNexusViewModel.isValidPremiumPassword("webnexus0"))
-        assertFalse(WebNexusViewModel.isValidPremiumPassword("WEBNEXUS"))
         assertFalse(WebNexusViewModel.isValidPremiumPassword(""))
+
+        assertTrue(WebNexusViewModel.isValidGamingPremiumPassword("WEBNEXUS1"))
+        assertTrue(WebNexusViewModel.isValidGamingPremiumPassword("  WEBNEXUS1  "))
+        assertFalse(WebNexusViewModel.isValidGamingPremiumPassword("WEBNEXUS0"))
+        assertFalse(WebNexusViewModel.isValidGamingPremiumPassword("webnexus1"))
+        assertFalse(WebNexusViewModel.isValidGamingPremiumPassword(""))
+    }
+
+    @Test
+    fun `education syllabus dataset covers Class 1 to Class 12 with genuine subjects and valid youtube and ncert links`() {
+        val grades = EducationSyllabusData.grades
+        assertEquals(12, grades.size)
+        (1..12).forEach { gradeNum ->
+            val subjects = EducationSyllabusData.getSubjectsForGrade(gradeNum)
+            assertTrue("Class $gradeNum must have at least 2 subjects", subjects.size >= 2)
+            assertTrue(
+                "Class $gradeNum subjects must have real chapters",
+                subjects.all { it.chapters.isNotEmpty() }
+            )
+        }
+
+        val class10 = EducationSyllabusData.getSubjectsForGrade(10)
+        assertTrue(class10.any { it.id == "science_10" && it.chapters.size >= 10 })
+        assertTrue(class10.any { it.id == "maths_10" && it.chapters.size >= 10 })
+
+        val class12 = EducationSyllabusData.getSubjectsForGrade(12)
+        assertTrue(class12.any { it.id == "physics_12" && it.chapters.size >= 10 })
+        assertTrue(class12.any { it.id == "chemistry_12" && it.chapters.size >= 8 })
+        assertTrue(class12.any { it.id == "maths_12" && it.chapters.size >= 8 })
+        assertTrue(class12.any { it.id == "biology_12" && it.chapters.size >= 5 })
+
+        val ytUrl = EducationSyllabusData.buildYoutubeLectureUrl(10, "Science", "Life Processes")
+        assertTrue(ytUrl.startsWith("https://www.youtube.com/results?search_query="))
+        assertTrue(ytUrl.contains("Life+Processes") || ytUrl.contains("Life%20Processes"))
+
+        val ncertUrl = EducationSyllabusData.buildNcertBookUrl(10, "Science")
+        assertTrue(ncertUrl.startsWith("https://ncert.nic.in/"))
+
+        val portals = EducationSyllabusData.nationalPortals
+        assertTrue(portals.size >= 5)
+        assertTrue(portals.all { it.officialUrl.startsWith("https://") })
+    }
+
+    @Test
+    fun `education curriculum repository supports multi-board state selection authentic 2026-27 session and rich chapter learning data`() {
+        val states = EducationCurriculumRepository.states
+        assertTrue(states.size >= 7)
+        assertTrue(states.any { it.id == "punjab" })
+        assertTrue(states.any { it.isNational })
+
+        val boards = EducationCurriculumRepository.boards
+        assertTrue(boards.any { it.id == "cbse_ncert" })
+        assertTrue(boards.any { it.id == "pseb" })
+        assertTrue(boards.any { it.id == "hbse" })
+        assertTrue(boards.any { it.id == "upmsp" })
+
+        // Check CBSE Class 10 Science has full rich learning sections
+        val cbse10 = EducationCurriculumRepository.getSubjects("cbse_ncert", 10, "English")
+        val science = cbse10.first { it.name == "Science" }
+        assertEquals(CurriculumVerificationStatus.VERIFIED, science.curriculumMeta.verificationStatus)
+        assertEquals("2026–27", science.curriculumMeta.academicSession)
+        val ch1 = science.chapters.first { it.chapterNum == 1 }
+        assertTrue("Chapter 1 must have detailed topics", ch1.topics.isNotEmpty())
+        assertTrue("Chapter 1 must have interactive MCQs", ch1.mcqs.isNotEmpty())
+        assertTrue("Chapter 1 must have practice questions with model answers", ch1.practiceQuestions.isNotEmpty())
+        assertTrue("Chapter 1 must have board exam questions", ch1.examQuestions.isNotEmpty())
+
+        // Check PSEB Class 10 Punjabi medium Mathematics
+        val pseb10 = EducationCurriculumRepository.getSubjects("pseb", 10, "Punjabi")
+        assertTrue(pseb10.any { it.name.contains("Mathematics") || it.name.contains("ਗਣਿਤ") })
+        val psebMath = pseb10.first { it.name.contains("Mathematics") || it.name.contains("ਗਣਿਤ") }
+        assertEquals("PSEB", psebMath.curriculumMeta.boardCode)
+        val psebCh4 = psebMath.chapters.first { it.chapterNum == 4 }
+        assertTrue(psebCh4.regionalTitle.contains("ਦੋ ਘਾਤੀ ਸਮੀਕਰਣ"))
+        assertTrue(psebCh4.topics.isNotEmpty())
+
+        // Test dynamic YouTube URL generation
+        val dynamicYt = EducationCurriculumRepository.buildDynamicYoutubeUrl(
+            boardCode = "Punjab Board",
+            classNum = 10,
+            subjectName = "Mathematics",
+            chapterTitle = "Quadratic Equations",
+            medium = "Punjabi",
+            isOneShot = true
+        )
+        assertTrue(dynamicYt.startsWith("https://www.youtube.com/results?search_query="))
+        assertTrue(dynamicYt.contains("Punjab+Board") || dynamicYt.contains("Punjab%20Board"))
+        assertTrue(dynamicYt.contains("Quadratic+Equations") || dynamicYt.contains("Quadratic%20Equations"))
+        assertTrue(dynamicYt.contains("Punjabi"))
+    }
+
+    @Test
+    fun `digital library video lessons study notes quizzes and global search are fully functional`() {
+        val books = EducationLibraryRepository.books
+        assertTrue("Digital Library must contain books", books.isNotEmpty())
+        assertTrue(books.any { it.id == "ncert_10_science" })
+        assertTrue(books.any { it.id == "pseb_10_maths_pb" })
+        val scBook = EducationLibraryRepository.getBookById("ncert_10_science")!!
+        assertTrue(scBook.tableOfContents.isNotEmpty())
+        assertTrue(scBook.samplePages.isNotEmpty())
+        assertTrue(scBook.officialPdfUrl.startsWith("https://"))
+
+        val videos = EducationLibraryRepository.videoLessons
+        assertTrue(videos.isNotEmpty())
+        assertTrue(videos.any { it.language.contains("Punjabi") })
+
+        val notes = EducationLibraryRepository.studyNotes
+        assertTrue(notes.isNotEmpty())
+        val chemNote = notes.first { it.subject == "Science" }
+        assertTrue(chemNote.formulas.isNotEmpty())
+        assertTrue(chemNote.keyDefinitions.isNotEmpty())
+
+        val quizzes = EducationLibraryRepository.practiceQuizzes
+        assertTrue(quizzes.isNotEmpty())
+        val sciQuiz = quizzes.first { it.subject == "Science" }
+        assertTrue(sciQuiz.questions.size >= 4)
+
+        val exams = EducationLibraryRepository.examPapers
+        assertTrue(exams.isNotEmpty())
+
+        // Global search test
+        val sciResults = EducationLibraryRepository.searchAll("Science")
+        assertTrue(sciResults.isNotEmpty())
+        assertTrue(sciResults.any { it.type == "Book" })
+
+        val mathResults = EducationLibraryRepository.searchAll("Quadratic")
+        assertTrue(mathResults.isNotEmpty())
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {

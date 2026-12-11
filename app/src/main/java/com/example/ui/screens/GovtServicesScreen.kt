@@ -30,6 +30,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
@@ -75,6 +77,7 @@ import com.example.ui.GovtSearchUiState
 import com.example.ui.components.GlassCard
 import com.example.ui.components.WebsiteResultCard
 import com.example.ui.components.categoryBannerDrawable
+import com.example.ui.screens.DeviceToolTab
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBorder
 import com.example.ui.theme.MidnightBorderBright
@@ -107,6 +110,7 @@ fun GovtServicesScreen(
     onClearSearch: () -> Unit,
     onOpenWebsite: (WebsiteEntry) -> Unit,
     onShowDetails: (WebsiteEntry) -> Unit,
+    onOpenTool: (DeviceToolTab) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
@@ -252,6 +256,63 @@ fun GovtServicesScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            // Offline Form Helper Strip (Photo KB Resizer + Document Checklists)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { onOpenTool(DeviceToolTab.PHOTO_COMPRESSOR) },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, SoftViolet.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("govt_open_compressor_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Compress,
+                            contentDescription = null,
+                            tint = SoftViolet,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Photo / PDF KB",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SoftViolet,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenTool(DeviceToolTab.DOC_GUIDES) },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("govt_open_guides_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FactCheck,
+                            contentDescription = null,
+                            tint = OfficialGold,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Docs & Steps",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OfficialGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
