@@ -29,5 +29,6 @@ data class MusicTrack(
     val isFullStream: Boolean = false,
     val sourceBadge: String = if (isFullStream) "Full • Ad-Free" else "Live Preview",
     val releaseYear: String = "2026",
-    val viralBadge: String? = null
+    val viralBadge: String? = null,
+    val isLiveRadio: Boolean = false
 )

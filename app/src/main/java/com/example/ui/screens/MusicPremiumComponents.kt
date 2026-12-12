@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -85,6 +84,7 @@ fun MusicHeroVinylBanner(
     favoritesCount: Int,
     phoneSongsCount: Int = 0,
     onJumpToOnlineSearch: () -> Unit,
+    onJumpToLiveRadio: (() -> Unit)? = null,
     onPickPhoneSongs: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -158,12 +158,12 @@ fun MusicHeroVinylBanner(
                         }
                         Column {
                             Text(
-                                text = "Hi-Fi Studio • 100% Real Music",
+                                text = "Hi-Fi Studio • Full Songs Only",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = TextPrimary
                             )
                             Text(
-                                text = "$loadedLibraryCount Live Tracks • $phoneSongsCount Phone MP3 • $favoritesCount Saved",
+                                text = "$loadedLibraryCount Full Tracks • $phoneSongsCount Phone MP3 • $favoritesCount Saved",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = OfficialGold
                             )
@@ -188,7 +188,7 @@ fun MusicHeroVinylBanner(
                 }
 
                 Text(
-                    text = "Stream live ad-free tracks from Audius & Internet Archive, explore viral reel charts, or play your own downloaded MP3s offline.",
+                    text = "100% Full-length ad-free songs (Audius & Archive), nonstop 24/7 Bollywood/Punjabi Radio, aur offline Phone MP3s — sab seedha aapke app me hi bajega.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
@@ -208,7 +208,7 @@ fun MusicHeroVinylBanner(
                             .testTag("music_banner_online_search_btn")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
@@ -218,14 +218,48 @@ fun MusicHeroVinylBanner(
                                 tint = ElectricCyan,
                                 modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = "Live Online",
+                                text = "Search Full",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = ElectricCyan,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                    }
+
+                    if (onJumpToLiveRadio != null) {
+                        Surface(
+                            onClick = onJumpToLiveRadio,
+                            shape = RoundedCornerShape(12.dp),
+                            color = OfficialGoldBg,
+                            border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("music_banner_live_radio_btn")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.GraphicEq,
+                                    contentDescription = null,
+                                    tint = OfficialGold,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "24/7 Radio",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = OfficialGold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
 
@@ -241,7 +275,7 @@ fun MusicHeroVinylBanner(
                                 .testTag("music_banner_pick_phone_btn")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
@@ -251,9 +285,9 @@ fun MusicHeroVinylBanner(
                                     tint = VerifiedGreen,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = if (phoneSongsCount > 0) "Phone MP3 ($phoneSongsCount)" else "Pick Phone MP3",
+                                    text = if (phoneSongsCount > 0) "MP3 ($phoneSongsCount)" else "Phone MP3",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = VerifiedGreen,
                                     maxLines = 1,
@@ -277,7 +311,6 @@ fun MusicTrackRowCard(
     isFavorite: Boolean,
     onPlayClick: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onOpenFullSong: () -> Unit,
     onRemoveTrack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -404,18 +437,6 @@ fun MusicTrackRowCard(
                             modifier = Modifier.size(19.dp)
                         )
                     }
-                } else {
-                    IconButton(
-                        onClick = onOpenFullSong,
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = "Open Full Song on YouTube Music",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
                 }
 
                 Surface(
@@ -461,7 +482,6 @@ fun MusicMiniPlayerDock(
     onTogglePlayPause: () -> Unit,
     onNextTrack: () -> Unit,
     onClosePlayer: () -> Unit,
-    onOpenFullSong: () -> Unit,
     onExpandPlayer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -528,24 +548,17 @@ fun MusicMiniPlayerDock(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${track.artist} • Tap for Studio View",
+                            text = if (track.isLiveRadio) {
+                                "${track.artist} • 24/7 Continuous"
+                            } else {
+                                "${track.artist} • Tap for Studio View"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (track.isFullStream) VerifiedGreen else ElectricCyan,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
-
-                IconButton(
-                    onClick = onOpenFullSong,
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = "Open Song Externally",
-                        tint = OfficialGold
-                    )
                 }
 
                 IconButton(
@@ -592,7 +605,7 @@ fun MusicMiniPlayerDock(
                 }
             }
 
-            if (totalDurationMs > 0L) {
+            if (!track.isLiveRadio && totalDurationMs > 0L) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

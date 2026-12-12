@@ -761,16 +761,19 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `music studio provides real viral reel queries, mood query feeds, and parses live 600px itunes json`() {
-        val reels = MusicCatalogRepository.viralReelQueries
-        assertTrue(reels.size >= 6)
-        assertTrue(reels.all { it.first.isNotBlank() && it.second.isNotBlank() })
+    fun `music studio provides full viral showcase queries, radio presets, mood feeds, and parses live 600px itunes json`() {
+        val fullShowcase = MusicCatalogRepository.fullViralShowcaseQueries
+        assertTrue(fullShowcase.size >= 4)
+        assertTrue(fullShowcase.all { it.first.isNotBlank() && it.second.isNotBlank() })
+        assertTrue(MusicCatalogRepository.radioPresets.size >= 6)
 
         MusicMood.entries.forEach { mood ->
             val (itunesQ, _) = MusicCatalogRepository.getMoodQueryPair(mood, 0)
             val (itunesNext, _) = MusicCatalogRepository.getMoodQueryPair(mood, 1)
+            val archiveQ = MusicCatalogRepository.getArchiveMoodQuery(mood, 0)
             assertTrue(itunesQ.isNotBlank())
             assertTrue(itunesNext.isNotBlank())
+            assertTrue(archiveQ.isNotBlank())
         }
 
         val itunesSample = """
@@ -926,6 +929,97 @@ class WebNexusUnitTest {
             "https://archive.org/download/raaga_yaman_instrumental_2025/01%20Raaga%20Yaman%20Full.mp3",
             track.previewAudioUrl
         )
+    }
+
+    @Test
+    fun `radio browser parser filters only healthy https mp3 aac streams for 24 7 playback`() {
+        val radioJson = """
+            [
+              {
+                "stationuuid": "st-valid-1",
+                "name": "Bollywood Hungama 24/7",
+                "url_resolved": "https://stream.example.com/bollywood.mp3",
+                "favicon": "https://stream.example.com/logo.png",
+                "tags": "bollywood,hindi,hits",
+                "country": "India",
+                "codec": "MP3",
+                "bitrate": 128,
+                "lastcheckok": 1
+              },
+              {
+                "stationuuid": "st-http-blocked",
+                "name": "Insecure HTTP Station",
+                "url_resolved": "http://stream.example.com/old.mp3",
+                "tags": "hindi",
+                "codec": "MP3",
+                "bitrate": 128,
+                "lastcheckok": 1
+              },
+              {
+                "stationuuid": "st-hls-skip",
+                "name": "HLS Playlist Station",
+                "url_resolved": "https://stream.example.com/live.m3u8",
+                "tags": "pop",
+                "codec": "AAC",
+                "bitrate": 96,
+                "lastcheckok": 1
+              },
+              {
+                "stationuuid": "st-broken-0",
+                "name": "Offline Broken Station",
+                "url_resolved": "https://stream.example.com/down.mp3",
+                "tags": "punjabi",
+                "codec": "MP3",
+                "bitrate": 128,
+                "lastcheckok": 0
+              }
+            ]
+        """.trimIndent()
+
+        val stations = MusicOnlineSearchService.parseRadioBrowserJson(radioJson)
+        assertEquals(1, stations.size)
+        val station = stations.first()
+        assertEquals("radio_st-valid-1", station.id)
+        assertEquals("Bollywood Hungama 24/7", station.title)
+        assertTrue(station.isLiveRadio)
+        assertTrue(station.isFullStream)
+        assertTrue(station.isOnlineLive)
+        assertEquals("LIVE 24/7", station.durationLabel)
+        assertEquals("24/7 Radio • 128kbps", station.sourceBadge)
+        assertEquals("https://stream.example.com/bollywood.mp3", station.previewAudioUrl)
+    }
+
+    @Test
+    fun `smart radio tag inference and audius multi query expansion map indian and global searches cleanly`() {
+        assertEquals("bollywood", MusicCatalogRepository.inferSmartRadioTag("Arijit Singh Kesariya"))
+        assertEquals("punjabi", MusicCatalogRepository.inferSmartRadioTag("Karan Aujla Tauba Tauba"))
+        assertEquals("lofi", MusicCatalogRepository.inferSmartRadioTag("Hindi Lofi Study Mix"))
+        assertEquals("hindi", MusicCatalogRepository.inferSmartRadioTag("90s Kumar Sanu Retro"))
+        assertEquals("indian", MusicCatalogRepository.inferSmartRadioTag("Nusrat Fateh Ali Khan Sufi"))
+
+        val expanded = MusicOnlineSearchService.buildAudiusExpansionTerms(
+            cleaned = "arijit singh lofi",
+            tokens = listOf("arijit", "singh", "lofi")
+        )
+        assertTrue(expanded.contains("arijit singh"))
+        assertTrue(expanded.contains("singh lofi"))
+        assertTrue(expanded.contains("arijit lofi"))
+    }
+
+    @Test
+    fun `manifest declares background MusicPlaybackService with mediaPlayback type and notification permission`() {
+        val manifestFile = listOf(
+            File("src/main/AndroidManifest.xml"),
+            File("app/src/main/AndroidManifest.xml")
+        ).firstOrNull { it.exists() }
+        assertTrue("AndroidManifest.xml must exist", manifestFile != null)
+        val xml = manifestFile!!.readText()
+        assertTrue(xml.contains("android.permission.FOREGROUND_SERVICE"))
+        assertTrue(xml.contains("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"))
+        assertTrue(xml.contains("android.permission.POST_NOTIFICATIONS"))
+        assertTrue(xml.contains(".service.MusicPlaybackService"))
+        assertTrue(xml.contains("android:foregroundServiceType=\"mediaPlayback\""))
+        assertTrue(xml.contains("androidx.media3.session.MediaSessionService"))
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {

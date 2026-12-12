@@ -29,7 +29,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -84,7 +83,6 @@ fun TrendingReelsCarousel(
     isPlayingNow: Boolean,
     isBufferingTrackId: String?,
     onPlayTrack: (MusicTrack) -> Unit,
-    onOpenExternal: (MusicTrack) -> Unit,
     onRetryLoad: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -111,7 +109,7 @@ fun TrendingReelsCarousel(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Trending Reels & Viral Hits",
+                    text = "Trending Full Hits & Live Radio",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = TextPrimary
                 )
@@ -122,7 +120,7 @@ fun TrendingReelsCarousel(
                 border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.45f))
             ) {
                 Text(
-                    text = if (tracks.isNotEmpty()) "${tracks.size} LIVE" else "LIVE CHARTS",
+                    text = if (tracks.isNotEmpty()) "${tracks.size} FULL" else "FULL LIVE",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = OfficialGold,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -357,22 +355,6 @@ fun TrendingReelsCarousel(
                                 color = Color.White.copy(alpha = 0.82f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        IconButton(
-                            onClick = { onOpenExternal(track) },
-                            modifier = Modifier
-                                .size(44.dp)
-                                .minimumInteractiveComponentSize()
-                                .clip(CircleShape)
-                                .background(Color(0x990A0F1F))
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                contentDescription = "Open Full Video/Song",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
                             )
                         }
 

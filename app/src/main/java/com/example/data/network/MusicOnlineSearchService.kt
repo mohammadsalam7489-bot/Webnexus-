@@ -32,14 +32,19 @@ internal data class ArchiveSearchDoc(
 )
 
 /**
- * Triple-source keyless live online music search:
- * 1) Audius Open Streaming API -> Full-length real songs (2-6 mins), ZERO ads, high-res cover art.
- * 2) Internet Archive (archive.org) -> Open full-length MP3/M4A/OGG recordings (classical, indie, devotional, retro), ZERO ads.
- * 3) iTunes Search API (India + Global) -> Official commercial film/album catalog with 30s ad-free previews.
+ * Multi-source keyless full-length native audio engine (100% in-app playback, zero external hops):
+ * 1) Audius Open Streaming API -> Full-length real tracks, remixes, lo-fi & covers (2-8 mins), ZERO ads.
+ * 2) Internet Archive (archive.org) -> Full-length MP3/M4A/OGG recordings, ZERO ads.
+ * 3) Radio Browser Open API -> Continuous 24/7 HTTPS live music stations (Bollywood, Punjabi, Lo-Fi, Retro, Sufi).
  */
 object MusicOnlineSearchService {
 
     private const val FALLBACK_AUDIUS_HOST = "https://discoveryprovider.audius.co"
+    private val RADIO_BROWSER_HOSTS = listOf(
+        "https://de1.api.radio-browser.info",
+        "https://fi1.api.radio-browser.info",
+        "https://nl1.api.radio-browser.info"
+    )
 
     @Volatile
     private var cachedAudiusHost: String? = null
@@ -62,86 +67,104 @@ object MusicOnlineSearchService {
     }
 
     /**
-     * Fetches real trending & viral Instagram/YouTube Reel songs + Audius Trending full songs
-     * with HD cover art for the interactive Viral Reels Showcase Carousel.
+     * Fetches 100% FULL-LENGTH trending & viral showcase tracks (Audius Trending + Viral Hindi/Punjabi/Lo-Fi
+     * full remixes + Live 24/7 Bollywood/Punjabi Radio) with HD cover art. Zero 30s cutoffs.
      */
     suspend fun fetchViralReelShowcase(): List<MusicTrack> = withContext(Dispatchers.IO) {
         coroutineScope {
-            val audiusDeferred = async {
-                val host = resolveAudiusHost()
+            val host = resolveAudiusHost()
+            val trendingDeferred = async {
                 fetchAudiusEndpoint(
                     url = "$host/v1/tracks/trending?app_name=WebNexus&limit=10",
                     host = host
                 ).filter { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
                     .take(5)
                     .mapIndexed { idx, track ->
-                        track.copy(viralBadge = if (idx == 0) "VIRAL FULL • AD-FREE" else "TRENDING FULL • AD-FREE")
+                        track.copy(viralBadge = if (idx == 0) "TRENDING FULL #1" else "FULL • AD-FREE")
                     }
             }
 
-            val reelQueriesDeferred = MusicCatalogRepository.viralReelQueries.map { (query, badge) ->
+            val viralFullDeferred = MusicCatalogRepository.fullViralShowcaseQueries.map { (query, badge) ->
                 async {
-                    val hit = fetchFromItunes(query, countryCode = "IN", limit = 2)
-                        .ifEmpty { fetchFromItunes(query, countryCode = "US", limit = 2) }
-                        .firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
-                    hit?.copy(viralBadge = badge)
+                    val encoded = URLEncoder.encode(query, "UTF-8")
+                    fetchAudiusEndpoint(
+                        url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=4",
+                        host = host
+                    ).firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
+                        ?.copy(viralBadge = badge)
                 }
             }
 
-            val viralItunes = reelQueriesDeferred.awaitAll().filterNotNull()
-            val viralAudius = audiusDeferred.await()
+            val radioDeferred = async {
+                fetchLiveRadioStations(queryOrTag = "bollywood", byTag = true, limit = 4)
+                    .filter { !it.previewAudioUrl.isNullOrBlank() }
+                    .take(2)
+                    .map { it.copy(viralBadge = "24/7 LIVE RADIO") }
+            }
+
+            val viralFull = viralFullDeferred.awaitAll().filterNotNull()
+            val trendingFull = trendingDeferred.await()
+            val liveRadio = radioDeferred.await()
 
             val combined = mutableListOf<MusicTrack>()
-            val maxLen = maxOf(viralItunes.size, viralAudius.size)
+            val maxLen = maxOf(viralFull.size, trendingFull.size)
             for (i in 0 until maxLen) {
-                if (i < viralItunes.size) combined += viralItunes[i]
-                if (i < viralAudius.size) combined += viralAudius[i]
+                if (i < viralFull.size) combined += viralFull[i]
+                if (i < trendingFull.size) combined += trendingFull[i]
             }
+            combined += liveRadio
             combined.distinctBy { it.id }
         }
     }
 
     /**
-     * Fetches real live songs across Audius (Full Ad-Free), Internet Archive (Full MP3), and iTunes
-     * for any selected MusicMood and pagination index. Zero fake/dummy items.
+     * Fetches 100% FULL-LENGTH songs across Audius, Internet Archive, and 24/7 Live Radio
+     * for any selected MusicMood and page. Zero 30-second previews.
      */
     suspend fun fetchLiveMoodFeed(mood: MusicMood, page: Int = 0): List<MusicTrack> = withContext(Dispatchers.IO) {
-        val (itunesQuery, audiusQuery) = MusicCatalogRepository.getMoodQueryPair(mood, page)
+        val (_, audiusQuery) = MusicCatalogRepository.getMoodQueryPair(mood, page)
+        val archiveQuery = MusicCatalogRepository.getArchiveMoodQuery(mood, page)
+        val radioTag = MusicCatalogRepository.getRadioTagForMood(mood)
+
         coroutineScope {
             val audiusDeferred = async {
                 val host = resolveAudiusHost()
                 val url = if (audiusQuery.isBlank()) {
-                    val offset = page * 12
-                    "$host/v1/tracks/trending?app_name=WebNexus&limit=12&offset=$offset"
+                    val offset = page * 14
+                    "$host/v1/tracks/trending?app_name=WebNexus&limit=14&offset=$offset"
                 } else {
                     val encoded = URLEncoder.encode(audiusQuery, "UTF-8")
-                    "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=12"
+                    "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=14"
                 }
                 fetchAudiusEndpoint(url = url, host = host)
             }
 
-            val itunesDeferred = async {
-                fetchFromItunes(itunesQuery, countryCode = "IN", limit = 16)
-                    .ifEmpty { fetchFromItunes(itunesQuery, countryCode = "US", limit = 16) }
+            val archiveDeferred = async {
+                fetchArchiveAudioTracks(archiveQuery, maxDocs = 6)
             }
 
-            val archiveDeferred = async {
-                if (page == 0 && (mood == MusicMood.SUFI_BHAKTI || mood == MusicMood.RETRO_90S || mood == MusicMood.ALL)) {
-                    fetchArchiveAudioTracks(itunesQuery.split(" ").take(2).joinToString(" "))
+            val radioDeferred = async {
+                if (page == 0) {
+                    fetchLiveRadioStations(queryOrTag = radioTag, byTag = true, limit = 6).take(3)
                 } else {
                     emptyList()
                 }
             }
 
-            val fullSongs = interleaveFullSources(
+            val fullTracks = interleaveFullSources(
                 audiusSongs = audiusDeferred.await(),
                 archiveSongs = archiveDeferred.await()
             )
-            val previewSongs = itunesDeferred.await()
-            interleaveResults(fullSongs = fullSongs, previewSongs = previewSongs)
+            val stations = radioDeferred.await()
+            if (stations.isEmpty()) fullTracks else (fullTracks + stations).distinctBy { it.id }
         }
     }
 
+    /**
+     * Native in-app multi-query search across Audius, Internet Archive, and Smart 24/7 Radio.
+     * Automatically expands multi-word Bollywood/Punjabi queries so users get full-length
+     * tracks, remixes, lo-fi versions, and matching live radio right inside WebNexus's player.
+     */
     suspend fun searchOnlineSongs(query: String): MusicOnlineSearchState = withContext(Dispatchers.IO) {
         val cleaned = cleanMusicQuery(query)
         if (cleaned.length < 2) {
@@ -149,28 +172,58 @@ object MusicOnlineSearchService {
         }
 
         val combined = coroutineScope {
-            val audiusDeferred = async {
-                val host = resolveAudiusHost()
+            val host = resolveAudiusHost()
+            val audiusPrimaryDeferred = async {
                 val encoded = URLEncoder.encode(cleaned, "UTF-8")
                 fetchAudiusEndpoint(
                     url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=20",
                     host = host
                 )
             }
-            val archiveDeferred = async {
-                fetchArchiveAudioTracks(cleaned)
-            }
-            val itunesDeferred = async {
-                fetchFromItunes(cleaned, countryCode = "IN", limit = 20)
-                    .ifEmpty { fetchFromItunes(cleaned, countryCode = "US", limit = 20) }
+
+            val tokens = cleaned.split(" ").filter { it.length >= 3 }
+            val expansionTerms = buildAudiusExpansionTerms(cleaned, tokens)
+            val audiusExpandedDeferred = expansionTerms.map { term ->
+                async {
+                    val encoded = URLEncoder.encode(term, "UTF-8")
+                    fetchAudiusEndpoint(
+                        url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=8",
+                        host = host
+                    )
+                }
             }
 
+            val archiveDeferred = async {
+                fetchArchiveAudioTracks(cleaned, maxDocs = 8)
+            }
+
+            val radioByNameDeferred = async {
+                fetchLiveRadioStations(queryOrTag = cleaned, byTag = false, limit = 6)
+            }
+            val smartRadioTag = MusicCatalogRepository.inferSmartRadioTag(cleaned)
+            val radioBySmartTagDeferred = async {
+                fetchLiveRadioStations(queryOrTag = smartRadioTag, byTag = true, limit = 6)
+            }
+
+            val primaryAudius = audiusPrimaryDeferred.await()
+            val extraAudius = if (primaryAudius.size < 6) {
+                audiusExpandedDeferred.awaitAll().flatten()
+            } else {
+                emptyList()
+            }
+            val allAudius = (primaryAudius + extraAudius).distinctBy { it.id }
+
+            val archiveHits = archiveDeferred.await()
             val fullSongs = interleaveFullSources(
-                audiusSongs = audiusDeferred.await(),
-                archiveSongs = archiveDeferred.await()
+                audiusSongs = allAudius,
+                archiveSongs = archiveHits
             )
-            val previewSongs = itunesDeferred.await()
-            interleaveResults(fullSongs = fullSongs, previewSongs = previewSongs)
+
+            val namedStations = radioByNameDeferred.await()
+            val tagStations = radioBySmartTagDeferred.await()
+            val radios = (namedStations + tagStations).distinctBy { it.id }.take(5)
+
+            (fullSongs + radios).distinctBy { it.id }
         }
 
         if (combined.isNotEmpty()) {
@@ -178,8 +231,137 @@ object MusicOnlineSearchService {
         } else {
             MusicOnlineSearchState.Empty(
                 query = query.trim(),
-                message = "Online server se koi stream nahi mila ya internet slow hai. Neeche YouTube Music par full song open kar sakte ho."
+                message = "Abhi is keyword ke liye stream nahi mila. Chhota keyword (jaise singer ka naam) try karo ya 24/7 Radio chalao."
             )
+        }
+    }
+
+    internal fun buildAudiusExpansionTerms(cleaned: String, tokens: List<String>): List<String> {
+        if (tokens.size < 2) return emptyList()
+        val candidates = mutableListOf<String>()
+        candidates += tokens.take(2).joinToString(" ")
+        if (tokens.size >= 3) {
+            candidates += tokens.takeLast(2).joinToString(" ")
+        }
+        candidates += "${tokens.first()} lofi"
+        return candidates
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.equals(cleaned, ignoreCase = true) }
+            .distinct()
+            .take(3)
+    }
+
+    suspend fun fetchLiveRadioStations(
+        queryOrTag: String,
+        byTag: Boolean = true,
+        limit: Int = 20
+    ): List<MusicTrack> = withContext(Dispatchers.IO) {
+        val safeTerm = queryOrTag.trim().lowercase().take(50)
+        if (safeTerm.length < 2) return@withContext emptyList()
+        val encoded = URLEncoder.encode(safeTerm, "UTF-8").replace("+", "%20")
+
+        val pathSuffix = if (byTag) {
+            "/json/stations/bytag/$encoded?hidebroken=true&order=clickcount&reverse=true&limit=$limit"
+        } else {
+            "/json/stations/search?name=$encoded&hidebroken=true&order=clickcount&reverse=true&limit=$limit"
+        }
+
+        for (host in RADIO_BROWSER_HOSTS) {
+            try {
+                val req = Request.Builder()
+                    .url("$host$pathSuffix")
+                    .header("User-Agent", "WebNexusMusic/1.0")
+                    .build()
+                val parsed = client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isBlank()) return@use null
+                    parseRadioBrowserJson(body)
+                }
+                if (parsed != null) {
+                    if (parsed.isNotEmpty() || byTag) return@withContext parsed
+                    val tagPath = "/json/stations/bytag/$encoded?hidebroken=true&order=clickcount&reverse=true&limit=$limit"
+                    val tagReq = Request.Builder()
+                        .url("$host$tagPath")
+                        .header("User-Agent", "WebNexusMusic/1.0")
+                        .build()
+                    val byTagFallback = client.newCall(tagReq).execute().use { resp ->
+                        if (!resp.isSuccessful) emptyList()
+                        else parseRadioBrowserJson(resp.body?.string().orEmpty())
+                    }
+                    return@withContext byTagFallback
+                }
+            } catch (_: Exception) {
+                // Try next Radio Browser mirror
+            }
+        }
+        emptyList()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun parseRadioBrowserJson(rawJson: String): List<MusicTrack> {
+        return try {
+            val items = SimpleJson.parse(rawJson) as? List<Any?> ?: return emptyList()
+            val seen = mutableSetOf<String>()
+
+            items.mapNotNull { entry ->
+                val obj = entry as? Map<String, Any?> ?: return@mapNotNull null
+                val uuid = (obj["stationuuid"] as? String)?.trim().orEmpty()
+                val name = (obj["name"] as? String)?.trim().orEmpty()
+                if (uuid.isBlank() || name.isBlank()) return@mapNotNull null
+
+                val lastCheckOk = (obj["lastcheckok"] as? Number)?.toInt() ?: 1
+                if (lastCheckOk != 1) return@mapNotNull null
+
+                val rawResolved = (obj["url_resolved"] as? String)?.trim().orEmpty()
+                val streamUrl = rawResolved.ifBlank { (obj["url"] as? String)?.trim().orEmpty() }
+                if (!streamUrl.startsWith("https://", ignoreCase = true)) return@mapNotNull null
+                val lowerUrl = streamUrl.lowercase()
+                if (lowerUrl.endsWith(".m3u8") || lowerUrl.endsWith(".pls")) return@mapNotNull null
+
+                val codec = (obj["codec"] as? String)?.trim().orEmpty().uppercase()
+                if (codec.isNotBlank() && codec !in setOf("MP3", "AAC", "AAC+", "OGG", "OPUS", "FLAC")) {
+                    return@mapNotNull null
+                }
+
+                val id = "radio_$uuid"
+                if (!seen.add(id)) return@mapNotNull null
+
+                val tags = (obj["tags"] as? String)?.trim().orEmpty()
+                val country = (obj["country"] as? String)?.trim().orEmpty().ifBlank { "Global" }
+                val bitrate = (obj["bitrate"] as? Number)?.toInt() ?: 128
+                val favicon = (obj["favicon"] as? String)?.trim()?.takeIf {
+                    it.startsWith("https://", ignoreCase = true)
+                }
+
+                val mood = inferMoodFromGenre(tags, name, country)
+                val qualityText = if (bitrate > 0) "${bitrate}kbps" else "Live"
+                MusicTrack(
+                    id = id,
+                    title = name,
+                    artist = "24/7 Live Radio • $country",
+                    album = tags.split(',').take(3).filter { it.isNotBlank() }.joinToString(" • ")
+                        .ifBlank { "Nonstop Ad-Free Stream" },
+                    mood = mood,
+                    language = codec.ifBlank { "MP3" },
+                    durationLabel = "LIVE 24/7",
+                    durationMillis = 0L,
+                    bpm = 110,
+                    artworkUrl = favicon,
+                    previewAudioUrl = streamUrl,
+                    externalListenUrl = (obj["homepage"] as? String)?.trim()
+                        ?.takeIf { it.startsWith("https://") }
+                        ?: MusicCatalogRepository.buildYoutubeMusicSearchUrl(name, "live radio"),
+                    accentHex = accentForMood(mood),
+                    isOnlineLive = true,
+                    isFullStream = true,
+                    sourceBadge = "24/7 Radio • $qualityText",
+                    releaseYear = "LIVE",
+                    isLiveRadio = true
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
@@ -198,55 +380,52 @@ object MusicOnlineSearchService {
         return merged.distinctBy { it.id }
     }
 
-    private fun interleaveResults(
-        fullSongs: List<MusicTrack>,
-        previewSongs: List<MusicTrack>
-    ): List<MusicTrack> {
-        if (fullSongs.isEmpty()) return previewSongs
-        if (previewSongs.isEmpty()) return fullSongs
-        val merged = mutableListOf<MusicTrack>()
-        // Show top official catalog hits + full ad-free tracks together cleanly
-        val maxLen = maxOf(fullSongs.size, previewSongs.size)
-        for (i in 0 until maxLen) {
-            if (i < fullSongs.size) merged += fullSongs[i]
-            if (i < previewSongs.size) merged += previewSongs[i]
-        }
-        return merged.distinctBy { it.id }
-    }
-
-    suspend fun findFirstPlayablePreview(title: String, artist: String): Pair<String, Boolean>? = withContext(Dispatchers.IO) {
+    suspend fun findFirstPlayableFullStream(title: String, artist: String): String? = withContext(Dispatchers.IO) {
         val cleaned = cleanMusicQuery("$title $artist")
         if (cleaned.length < 2) return@withContext null
 
         val host = resolveAudiusHost()
         val encoded = URLEncoder.encode(cleaned, "UTF-8")
-        val fullHit = fetchAudiusEndpoint(
+        val audiusHit = fetchAudiusEndpoint(
             url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=5",
             host = host
-        ).firstOrNull { !it.previewAudioUrl.isNullOrBlank() }
-        if (fullHit?.previewAudioUrl != null) {
-            return@withContext fullHit.previewAudioUrl to true
-        }
+        ).firstOrNull { !it.previewAudioUrl.isNullOrBlank() }?.previewAudioUrl
+        if (!audiusHit.isNullOrBlank()) return@withContext audiusHit
 
-        val itunesHits = fetchFromItunes(cleaned, countryCode = "IN", limit = 5)
-            .ifEmpty { fetchFromItunes(cleaned, countryCode = "US", limit = 5) }
-        val preview = itunesHits.firstOrNull { !it.previewAudioUrl.isNullOrBlank() }?.previewAudioUrl
-        preview?.let { it to false }
+        fetchArchiveAudioTracks(cleaned, maxDocs = 3)
+            .firstOrNull { !it.previewAudioUrl.isNullOrBlank() }
+            ?.previewAudioUrl
     }
 
     /**
-     * Resolves 302 CDN redirects on Audius / streaming URLs before handing the direct HTTPS CDN URL
-     * to Android MediaPlayer so playback starts reliably without redirect stalls.
+     * Resolves 302 CDN redirects on Audius / Archive streaming URLs before handing the direct HTTPS CDN URL
+     * to Android MediaPlayer. Live 24/7 radio URLs are passed directly without Range probes.
      */
-    suspend fun resolveFinalStreamUrl(rawUrl: String): String = withContext(Dispatchers.IO) {
+    suspend fun resolveFinalStreamUrl(rawUrl: String, isLiveRadio: Boolean = false): String = withContext(Dispatchers.IO) {
+        if (isLiveRadio) return@withContext rawUrl
         try {
-            val req = Request.Builder()
+            val headReq = Request.Builder()
+                .url(rawUrl)
+                .header("User-Agent", "WebNexusMusic/1.0")
+                .head()
+                .build()
+            client.newCall(headReq).execute().use { resp ->
+                val resolved = resp.request.url.toString()
+                if (resp.isSuccessful && (resolved.startsWith("https://") || resolved.startsWith("http://"))) {
+                    return@withContext resolved
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        try {
+            val getReq = Request.Builder()
                 .url(rawUrl)
                 .header("User-Agent", "WebNexusMusic/1.0")
                 .header("Range", "bytes=0-1")
                 .get()
                 .build()
-            client.newCall(req).execute().use { resp ->
+            client.newCall(getReq).execute().use { resp ->
                 val resolved = resp.request.url.toString()
                 if (resolved.startsWith("https://") || resolved.startsWith("http://")) resolved else rawUrl
             }
@@ -297,33 +476,14 @@ object MusicOnlineSearchService {
         }
     }
 
-    private fun fetchFromItunes(query: String, countryCode: String, limit: Int): List<MusicTrack> {
-        return try {
-            val encoded = URLEncoder.encode(query, "UTF-8")
-            val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=song&country=$countryCode&limit=$limit"
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", "WebNexusMusic/1.0")
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return emptyList()
-                val body = resp.body?.string().orEmpty()
-                if (body.isBlank()) return emptyList()
-                parseItunesSearchJson(body)
-            }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
-    private suspend fun fetchArchiveAudioTracks(query: String): List<MusicTrack> = coroutineScope {
+    private suspend fun fetchArchiveAudioTracks(query: String, maxDocs: Int = 6): List<MusicTrack> = coroutineScope {
         try {
             val safeTerm = query.replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").trim()
             if (safeTerm.length < 2) return@coroutineScope emptyList()
             val luceneQuery = "(title:($safeTerm) OR creator:($safeTerm) OR subject:($safeTerm)) AND mediatype:(audio)"
             val encodedQuery = URLEncoder.encode(luceneQuery, "UTF-8")
             val searchUrl = "https://archive.org/advancedsearch.php?q=$encodedQuery" +
-                "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=year&rows=8&output=json"
+                "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=year&rows=${maxDocs + 3}&output=json"
             val req = Request.Builder()
                 .url(searchUrl)
                 .header("User-Agent", "WebNexusMusic/1.0")
@@ -334,7 +494,7 @@ object MusicOnlineSearchService {
             }
             if (docs.isEmpty()) return@coroutineScope emptyList()
 
-            docs.take(5).map { doc ->
+            docs.take(maxDocs).map { doc ->
                 async {
                     fetchArchiveMetadataTrack(doc)
                 }
@@ -427,16 +587,19 @@ object MusicOnlineSearchService {
                 if (extScore < 0) return@forEach
 
                 val format = (obj["format"] as? String).orEmpty().lowercase()
+                val lenSec = parseArchiveLengthSeconds(obj["length"]?.toString())
                 val isSampleOrPreview = "sample" in lower && "full" !in lower
+                val isSongDuration = lenSec in 45L..900L
                 val score = extScore +
                     (if ("mp3" in format) 20 else 0) +
-                    (if ((obj["source"] as? String) == "original") 10 else 0) -
+                    (if ((obj["source"] as? String) == "original") 10 else 0) +
+                    (if (isSongDuration) 15 else 0) -
                     (if (isSampleOrPreview) 30 else 0)
 
                 if (score > bestScore) {
                     bestScore = score
                     bestName = name
-                    bestLengthSec = parseArchiveLengthSeconds(obj["length"]?.toString())
+                    bestLengthSec = lenSec
                 }
             }
 

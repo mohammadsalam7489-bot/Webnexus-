@@ -48,4 +48,5 @@
     <string name="premium_lock_error">Incorrect password. Try again.</string>
     <string name="premium_lock_show_cd">Show password</string>
     <string name="premium_lock_hide_cd">Hide password</string>
+    <string name="music_notification_channel_name">WebNexus Music Player</string>
 </resources>

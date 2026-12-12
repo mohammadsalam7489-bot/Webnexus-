@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -84,8 +83,7 @@ fun MusicFullPlayerSheet(
     onTogglePlayPause: () -> Unit,
     onPreviousTrack: () -> Unit,
     onNextTrack: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onOpenFullSong: () -> Unit
+    onToggleFavorite: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accentColor by animateColorAsState(
@@ -153,13 +151,13 @@ fun MusicFullPlayerSheet(
                 }
 
                 IconButton(
-                    onClick = onOpenFullSong,
+                    onClick = onToggleFavorite,
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = "Open Song Externally",
-                        tint = OfficialGold
+                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = if (isFavorite) "Remove Favorite" else "Save Favorite",
+                        tint = if (isFavorite) ErrorCoral else TextSecondary
                     )
                 }
             }
@@ -235,32 +233,48 @@ fun MusicFullPlayerSheet(
                 }
             }
 
-            // Seek Slider & Clocks
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Slider(
-                    value = progressFraction.coerceIn(0f, 1f),
-                    onValueChange = onSeekToFraction,
-                    colors = SliderDefaults.colors(
-                        thumbColor = accentColor,
-                        activeTrackColor = accentColor,
-                        inactiveTrackColor = MidnightSurfaceHigh
-                    ),
+            // Seek Slider & Clocks (or Continuous Live Radio badge)
+            if (track.isLiveRadio) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = VerifiedGreenBg,
+                    border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = formatFullPlayerClock(currentPositionMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
+                        text = "LIVE 24/7 CONTINUOUS STREAM • NONSTOP FULL SONGS",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = VerifiedGreen,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                     )
-                    Text(
-                        text = formatFullPlayerClock(totalDurationMs.takeIf { it > 0L } ?: track.durationMillis),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Slider(
+                        value = progressFraction.coerceIn(0f, 1f),
+                        onValueChange = onSeekToFraction,
+                        colors = SliderDefaults.colors(
+                            thumbColor = accentColor,
+                            activeTrackColor = accentColor,
+                            inactiveTrackColor = MidnightSurfaceHigh
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = formatFullPlayerClock(currentPositionMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
+                        Text(
+                            text = formatFullPlayerClock(totalDurationMs.takeIf { it > 0L } ?: track.durationMillis),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
+                    }
                 }
             }
 

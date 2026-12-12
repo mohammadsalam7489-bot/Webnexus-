@@ -102,18 +102,36 @@ import com.example.ui.theme.WebNexusTheme
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import com.example.service.MusicPlaybackService
+
 class MainActivity : ComponentActivity() {
+    private var openMusicStudioNonce by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // Configure App Check with launch intent before any UI or Firebase operations
         configureAppCheck(this, intent)
 
+        if (intent?.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO, false) == true) {
+            openMusicStudioNonce++
+        }
+
         enableEdgeToEdge()
         setContent {
             WebNexusTheme {
-                WebNexusAppRoot()
+                WebNexusAppRoot(openMusicStudioNonce = openMusicStudioNonce)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO, false)) {
+            openMusicStudioNonce++
         }
     }
 }
@@ -173,7 +191,8 @@ private val mainTabs = listOf(
 
 @Composable
 fun WebNexusAppRoot(
-    viewModel: WebNexusViewModel = viewModel()
+    viewModel: WebNexusViewModel = viewModel(),
+    openMusicStudioNonce: Int = 0
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -215,6 +234,16 @@ fun WebNexusAppRoot(
     var showMusicPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var splashFinished by rememberSaveable { mutableStateOf(false) }
     var revealProgress by remember { mutableFloatStateOf(if (splashFinished) 1f else 0f) }
+
+    LaunchedEffect(openMusicStudioNonce) {
+        if (openMusicStudioNonce > 0) {
+            if (isMusicPremiumUnlocked) {
+                activeTab = AppTab.MUSIC_PREMIUM
+            } else {
+                showMusicPremiumPasswordDialog = true
+            }
+        }
+    }
 
     val requestPremiumAccess: () -> Unit = {
         if (isPremiumUnlocked) {
