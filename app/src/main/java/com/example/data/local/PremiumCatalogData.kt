@@ -29,6 +29,192 @@ object PremiumCatalogData {
             isTrending = true
         ),
 
+        // === LATEST DECEMBER 2026 ADDITIONS ===
+        PremiumMovieEntry(
+            id = "hollywood_fall_2_deadpoint_2026",
+            title = "Fall 2 - Deadpoint",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "HOLLYWOOD • 2026",
+            genre = "Survival • Action Thriller",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 High-Altitude Survival Thriller Sequel",
+                "100% Free • Direct Cloud Link",
+                "Dual Audio HD Support"
+            ),
+            directRedirectUrl = "https://new6.filesdl.top/cloud/mltTMzWBIQ",
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_proxies_2026",
+            title = "Proxies",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "SCI-FI • 2026",
+            genre = "Sci-Fi • Mystery Thriller",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Sci-Fi & Cyber Thriller",
+                "100% Free • Direct Cloud Link",
+                "HD Quality Ready"
+            ),
+            directRedirectUrl = "https://new6.filesdl.top/cloud/kZ1tvwDmyF"
+        ),
+        PremiumMovieEntry(
+            id = "bollywood_om_operation_mole_2026",
+            title = "O.M - Operation Mole",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "ACTION • 2026",
+            genre = "Spy • Espionage Thriller",
+            languages = listOf("Hindi", "English"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 Undercover Spy Action Feature",
+                "100% Free • Direct Cloud Link",
+                "HD Clear Audio & Print"
+            ),
+            directRedirectUrl = "https://new6.filesdl.top/cloud/5X0v7SfKOU",
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "south_secret_of_kalinga_2026",
+            title = "Secret of Kalinga",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "SOUTH • 2026",
+            genre = "Mystery • Historical Action",
+            languages = listOf("Hindi Dubbed", "South Audio"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Historical Mystery Adventure",
+                "100% Free • Direct Cloud Link",
+                "HD Playback Ready"
+            ),
+            directRedirectUrl = "https://new6.filesdl.top/cloud/YoyX9kUQNZ"
+        ),
+        PremiumMovieEntry(
+            id = "south_bhogi_2026",
+            title = "Bhogi",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "SOUTH • 2026",
+            genre = "Action • Intense Drama",
+            languages = listOf("Telugu", "Hindi Dubbed"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 South Action Drama Release",
+                "100% Free • Direct Cloud Link",
+                "Full HD Print"
+            ),
+            directRedirectUrl = "https://new6.filesdl.top/cloud/xCkhYYxoDd"
+        ),
+        PremiumMovieEntry(
+            id = "bollywood_dnk_2026",
+            title = "DNK",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "THRILLER • 2026",
+            genre = "Action • Suspense Thriller",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Action & Suspense Release",
+                "100% Free • Direct Cloud Link",
+                "HD Quality Available"
+            ),
+            directRedirectUrl = "https://new6.filesdl.top/cloud/7y5sjQGefj"
+        ),
+        PremiumMovieEntry(
+            id = "south_itllu_arjuna_2026",
+            title = "Itllu Arjuna",
+            category = PremiumMediaCategory.SOUTH,
+            releaseYear = "2026",
+            releaseBadge = "SOUTH • 2026",
+            genre = "Romantic • Family Drama",
+            languages = listOf("Telugu", "Hindi Dubbed"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "2026 South Romantic Action Entertainer",
+                "100% Free • Direct Cloud Link",
+                "HD Video & Audio"
+            ),
+            directRedirectUrl = "https://new6.filesdl.top/cloud/qgtovwnPTe"
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_how_to_make_a_killing_2026",
+            title = "How to Make a Killing",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "HOLLYWOOD • 2026",
+            genre = "Crime • Dark Comedy Thriller",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "2026 Hollywood Dark Comedy Heist Thriller",
+                "100% Free • Direct Cloud Link",
+                "Crisp HD Playback"
+            ),
+            directRedirectUrl = "https://new6.filesdl.top/cloud/bpvYJ5SccP",
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "bollywood_aaram_2026",
+            title = "Aaram",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "BOLLYWOOD • 2026",
+            genre = "Drama • Storytelling",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "2026 Hindi Feature Film",
+                "100% Free • Direct Cloud Link",
+                "HD Print Ready"
+            ),
+            directRedirectUrl = "https://new6.filesdl.top/cloud/T9blRdU0Id"
+        ),
+        PremiumMovieEntry(
+            id = "bollywood_kheti_2026",
+            title = "Kheti",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "HINDI • 2026",
+            genre = "Rural • Social Drama",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Full Movie • 1080p HDTC",
+            qualityOptions = listOf("1080p HDTC", "720p HD"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Hindi Movie (1080p HDTC)",
+                "100% Free • Direct Server Link",
+                "Clean Hindi Audio"
+            ),
+            directRedirectUrl = "https://www.filmyzilla97.com/server/40572/Kheti-(2026)-Hindi-Movie-1080p-HDTC.mkv.html",
+            isTrending = true
+        ),
+
         // === NEWLY ADDED MOVIES & SERIES ===
         PremiumMovieEntry(
             id = "series_lotr_rings_of_power_s03",

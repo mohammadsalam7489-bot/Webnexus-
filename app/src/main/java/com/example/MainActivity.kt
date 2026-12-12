@@ -205,10 +205,14 @@ fun WebNexusAppRoot(
     val isFetchingPosters by viewModel.isFetchingPosters.collectAsStateWithLifecycle()
     val isPremiumUnlocked by viewModel.isPremiumUnlocked.collectAsStateWithLifecycle()
     val isGamingPremiumUnlocked by viewModel.isGamingPremiumUnlocked.collectAsStateWithLifecycle()
+    val isEducationPremiumUnlocked by viewModel.isEducationPremiumUnlocked.collectAsStateWithLifecycle()
+    val isMusicPremiumUnlocked by viewModel.isMusicPremiumUnlocked.collectAsStateWithLifecycle()
 
     var activeTab by rememberSaveable { mutableStateOf(AppTab.DISCOVER) }
     var showPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var showGamingPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
+    var showEducationPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
+    var showMusicPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var splashFinished by rememberSaveable { mutableStateOf(false) }
     var revealProgress by remember { mutableFloatStateOf(if (splashFinished) 1f else 0f) }
 
@@ -225,6 +229,22 @@ fun WebNexusAppRoot(
             activeTab = AppTab.GAMING_PREMIUM
         } else {
             showGamingPremiumPasswordDialog = true
+        }
+    }
+
+    val requestEducationPremiumAccess: () -> Unit = {
+        if (isEducationPremiumUnlocked) {
+            activeTab = AppTab.EDUCATION_PREMIUM
+        } else {
+            showEducationPremiumPasswordDialog = true
+        }
+    }
+
+    val requestMusicPremiumAccess: () -> Unit = {
+        if (isMusicPremiumUnlocked) {
+            activeTab = AppTab.MUSIC_PREMIUM
+        } else {
+            showMusicPremiumPasswordDialog = true
         }
     }
 
@@ -516,19 +536,26 @@ fun WebNexusAppRoot(
                                             activeTab = AppTab.DISCOVER
                                             viewModel.submitSearch(prompt)
                                         },
-                                        onOpenMusicPremium = { activeTab = AppTab.MUSIC_PREMIUM }
+                                        onOpenMusicPremium = requestMusicPremiumAccess
                                     )
 
-                                    AppTab.MUSIC_PREMIUM -> MusicPremiumScreen(
-                                        onOpenUrl = { url ->
-                                            if (url.isNotBlank() && !openExternalUrl(context, url)) {
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar(browserUnavailableMsg)
+                                    AppTab.MUSIC_PREMIUM -> if (isMusicPremiumUnlocked) {
+                                        MusicPremiumScreen(
+                                            onOpenUrl = { url ->
+                                                if (url.isNotBlank() && !openExternalUrl(context, url)) {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(browserUnavailableMsg)
+                                                    }
                                                 }
-                                            }
-                                        },
-                                        onBack = { activeTab = AppTab.ENTERTAINMENT }
-                                    )
+                                            },
+                                            onBack = { activeTab = AppTab.ENTERTAINMENT }
+                                        )
+                                    } else {
+                                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                                            activeTab = AppTab.ENTERTAINMENT
+                                            showMusicPremiumPasswordDialog = true
+                                        }
+                                    }
 
                                     AppTab.GOVERNMENT -> GovtServicesScreen(
                                         allSites = catalogWebsites,
@@ -575,19 +602,26 @@ fun WebNexusAppRoot(
                                             activeTab = AppTab.DISCOVER
                                             viewModel.submitSearch(prompt)
                                         },
-                                        onOpenEducationPremium = { activeTab = AppTab.EDUCATION_PREMIUM }
+                                        onOpenEducationPremium = requestEducationPremiumAccess
                                     )
 
-                                    AppTab.EDUCATION_PREMIUM -> EducationPremiumScreen(
-                                        onOpenUrl = { url ->
-                                            if (!openExternalUrl(context, url)) {
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar(browserUnavailableMsg)
+                                    AppTab.EDUCATION_PREMIUM -> if (isEducationPremiumUnlocked) {
+                                        EducationPremiumScreen(
+                                            onOpenUrl = { url ->
+                                                if (!openExternalUrl(context, url)) {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(browserUnavailableMsg)
+                                                    }
                                                 }
-                                            }
-                                        },
-                                        onBack = { activeTab = AppTab.EDUCATION }
-                                    )
+                                            },
+                                            onBack = { activeTab = AppTab.EDUCATION }
+                                        )
+                                    } else {
+                                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                                            activeTab = AppTab.EDUCATION
+                                            showEducationPremiumPasswordDialog = true
+                                        }
+                                    }
 
                                     AppTab.SHOPPING -> CategoryHubScreen(
                                         category = WebsiteCategory.SHOPPING,
@@ -697,6 +731,38 @@ fun WebNexusAppRoot(
             onDismiss = { showGamingPremiumPasswordDialog = false },
             titleText = "Gaming Premium Access",
             subtitleText = "Enter the Gaming Premium passkey to unlock this section."
+        )
+    }
+
+    if (showEducationPremiumPasswordDialog) {
+        PremiumPasswordDialog(
+            onSubmitPassword = { entered ->
+                val unlocked = viewModel.unlockEducationPremium(entered)
+                if (unlocked) {
+                    showEducationPremiumPasswordDialog = false
+                    activeTab = AppTab.EDUCATION_PREMIUM
+                }
+                unlocked
+            },
+            onDismiss = { showEducationPremiumPasswordDialog = false },
+            titleText = "Education Premium Access",
+            subtitleText = "Enter the Education Premium passkey to unlock this section."
+        )
+    }
+
+    if (showMusicPremiumPasswordDialog) {
+        PremiumPasswordDialog(
+            onSubmitPassword = { entered ->
+                val unlocked = viewModel.unlockMusicPremium(entered)
+                if (unlocked) {
+                    showMusicPremiumPasswordDialog = false
+                    activeTab = AppTab.MUSIC_PREMIUM
+                }
+                unlocked
+            },
+            onDismiss = { showMusicPremiumPasswordDialog = false },
+            titleText = "Music Premium Access",
+            subtitleText = "Enter the Music Premium passkey to unlock this section."
         )
     }
 

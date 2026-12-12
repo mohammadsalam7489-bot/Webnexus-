@@ -109,6 +109,12 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
     private val _isGamingPremiumUnlocked = MutableStateFlow(false)
     val isGamingPremiumUnlocked: StateFlow<Boolean> = _isGamingPremiumUnlocked.asStateFlow()
 
+    private val _isEducationPremiumUnlocked = MutableStateFlow(false)
+    val isEducationPremiumUnlocked: StateFlow<Boolean> = _isEducationPremiumUnlocked.asStateFlow()
+
+    private val _isMusicPremiumUnlocked = MutableStateFlow(false)
+    val isMusicPremiumUnlocked: StateFlow<Boolean> = _isMusicPremiumUnlocked.asStateFlow()
+
     private val _appUpdateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     val appUpdateState: StateFlow<AppUpdateState> = _appUpdateState.asStateFlow()
 
@@ -238,6 +244,22 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
         val valid = isValidGamingPremiumPassword(password)
         if (valid) {
             _isGamingPremiumUnlocked.value = true
+        }
+        return valid
+    }
+
+    fun unlockEducationPremium(password: String): Boolean {
+        val valid = isValidEducationPremiumPassword(password)
+        if (valid) {
+            _isEducationPremiumUnlocked.value = true
+        }
+        return valid
+    }
+
+    fun unlockMusicPremium(password: String): Boolean {
+        val valid = isValidMusicPremiumPassword(password)
+        if (valid) {
+            _isMusicPremiumUnlocked.value = true
         }
         return valid
     }
@@ -494,12 +516,22 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
     }
 
     companion object {
+        const val UNIFIED_PREMIUM_PASSWORD = "WEBNEXUS01"
+
         fun isValidPremiumPassword(input: String): Boolean {
-            return input.trim() == "WEBNEXUS0"
+            return input.trim() == UNIFIED_PREMIUM_PASSWORD
         }
 
         fun isValidGamingPremiumPassword(input: String): Boolean {
-            return input.trim() == "WEBNEXUS1"
+            return input.trim() == UNIFIED_PREMIUM_PASSWORD
+        }
+
+        fun isValidEducationPremiumPassword(input: String): Boolean {
+            return input.trim() == UNIFIED_PREMIUM_PASSWORD
+        }
+
+        fun isValidMusicPremiumPassword(input: String): Boolean {
+            return input.trim() == UNIFIED_PREMIUM_PASSWORD
         }
     }
 }

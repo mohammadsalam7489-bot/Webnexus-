@@ -251,15 +251,15 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `premium catalog contains 33 released titles and 7 locked upcoming December 2026 movies`() {
+    fun `premium catalog contains 43 released titles and 7 locked upcoming December 2026 movies`() {
         val allItems = PremiumCatalogData.newReleases
-        assertEquals(40, allItems.size)
+        assertEquals(50, allItems.size)
         assertEquals(allItems.size, allItems.map { it.id }.toSet().size)
         assertTrue(allItems.all { it.features.isNotEmpty() })
 
         val released = allItems.filter { !it.isUpcoming }
         val upcoming = allItems.filter { it.isUpcoming }
-        assertEquals(33, released.size)
+        assertEquals(43, released.size)
         assertEquals(7, upcoming.size)
         assertTrue(released.all { it.directRedirectUrl.startsWith("https://") })
         assertTrue(released.any { it.isTrending })
@@ -276,6 +276,18 @@ class WebNexusUnitTest {
         val scene = released.first { it.id == "south_scene_movie" }
         assertEquals("https://new6.filesdl.top/cloud/LdraUCQelV", scene.directRedirectUrl)
         assertTrue(scene.hasOriginalPosterArtwork)
+
+        val fall2 = released.first { it.id == "hollywood_fall_2_deadpoint_2026" }
+        assertEquals("https://new6.filesdl.top/cloud/mltTMzWBIQ", fall2.directRedirectUrl)
+
+        val kheti = released.first { it.id == "bollywood_kheti_2026" }
+        assertEquals("https://www.filmyzilla97.com/server/40572/Kheti-(2026)-Hindi-Movie-1080p-HDTC.mkv.html", kheti.directRedirectUrl)
+
+        val howToMakeAKilling = released.first { it.id == "hollywood_how_to_make_a_killing_2026" }
+        assertEquals("https://new6.filesdl.top/cloud/bpvYJ5SccP", howToMakeAKilling.directRedirectUrl)
+
+        val itlluArjuna = released.first { it.id == "south_itllu_arjuna_2026" }
+        assertEquals("https://new6.filesdl.top/cloud/qgtovwnPTe", itlluArjuna.directRedirectUrl)
 
         val jailer2 = released.first { it.id == "south_jailer_2" }
         assertEquals("https://new8.filesdl.top/drive/ZFIjaAnMBQ?d=1", jailer2.directRedirectUrl)
@@ -406,18 +418,22 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `premium access password accepts exact WEBNEXUS0 and gaming premium accepts WEBNEXUS1`() {
-        assertTrue(WebNexusViewModel.isValidPremiumPassword("WEBNEXUS0"))
-        assertTrue(WebNexusViewModel.isValidPremiumPassword("  WEBNEXUS0  "))
-        assertFalse(WebNexusViewModel.isValidPremiumPassword("WEBNEXUS1"))
-        assertFalse(WebNexusViewModel.isValidPremiumPassword("webnexus0"))
-        assertFalse(WebNexusViewModel.isValidPremiumPassword(""))
+    fun `all premium sections accept unified WEBNEXUS01 password and reject legacy passwords`() {
+        val legacyPasswords = listOf("WEBNEXUS0", "WEBNEXUS1", "WEBNEXUS2", "webnexus01", "")
+        val validators: List<(String) -> Boolean> = listOf(
+            WebNexusViewModel::isValidPremiumPassword,
+            WebNexusViewModel::isValidGamingPremiumPassword,
+            WebNexusViewModel::isValidEducationPremiumPassword,
+            WebNexusViewModel::isValidMusicPremiumPassword
+        )
 
-        assertTrue(WebNexusViewModel.isValidGamingPremiumPassword("WEBNEXUS1"))
-        assertTrue(WebNexusViewModel.isValidGamingPremiumPassword("  WEBNEXUS1  "))
-        assertFalse(WebNexusViewModel.isValidGamingPremiumPassword("WEBNEXUS0"))
-        assertFalse(WebNexusViewModel.isValidGamingPremiumPassword("webnexus1"))
-        assertFalse(WebNexusViewModel.isValidGamingPremiumPassword(""))
+        validators.forEach { validator ->
+            assertTrue(validator("WEBNEXUS01"))
+            assertTrue(validator("  WEBNEXUS01  "))
+            legacyPasswords.forEach { rejected ->
+                assertFalse("Legacy/invalid password '$rejected' must be rejected", validator(rejected))
+            }
+        }
     }
 
     @Test
