@@ -37,6 +37,8 @@ import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TouchApp
@@ -51,6 +53,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,10 +90,16 @@ import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.example.R
+import com.example.data.network.OnlineMovieSearchService
+import com.example.data.network.OnlineMovieSearchState
+import com.example.data.network.StreamResolveResult
+import com.example.model.CinemaPlayerLaunchData
+import com.example.model.OnlineMovieSearchResult
 import com.example.model.PremiumMediaCategory
 import com.example.model.PremiumMovieEntry
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MovieShowcaseCarousel
+import com.example.ui.components.OnlineMovieSearchPanel
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBorder
@@ -103,6 +113,8 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.VerifiedGreenBg
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -112,16 +124,85 @@ fun PremiumScreen(
     isFetchingPosters: Boolean = false,
     onRefreshPosters: () -> Unit = {},
     onOpenMovieUrl: (String) -> Unit,
+    onLaunchInAppPlayer: (CinemaPlayerLaunchData) -> Unit = {},
+    onShowCinemaMessage: (String) -> Unit = {},
     onUpcomingMovieClick: (PremiumMovieEntry) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedCategory by rememberSaveable { mutableStateOf(PremiumMediaCategory.ALL) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val searchFocusRequester = remember { FocusRequester() }
+    val coroutineScope = rememberCoroutineScope()
+    var onlineSearchJob by remember { mutableStateOf<Job?>(null) }
+    var streamResolveJob by remember { mutableStateOf<Job?>(null) }
+    var onlineSearchState by remember { mutableStateOf<OnlineMovieSearchState>(OnlineMovieSearchState.Idle) }
+    var resolvingStreamTitle by remember { mutableStateOf<String?>(null) }
+
+    val classicCount = remember(movies) { movies.count { it.isClassicPublicDomain } }
+    val triggerOnlineMovieSearch: (String) -> Unit = { rawQuery ->
+        val clean = rawQuery.trim()
+        if (clean.length < 2) {
+            onlineSearchJob?.cancel()
+            onlineSearchState = OnlineMovieSearchState.Empty(
+                query = clean,
+                message = "Kam se kam 2 letters likh kar Online Search dabayein (e.g., Charade, Mayabazar, Awaara, Sherlock Holmes)."
+            )
+        } else {
+            onlineSearchJob?.cancel()
+            onlineSearchState = OnlineMovieSearchState.Loading(clean)
+            onlineSearchJob = coroutineScope.launch {
+                onlineSearchState = OnlineMovieSearchService.searchLegalMoviesOnline(clean)
+            }
+        }
+    }
+
+    val launchOnlinePlayerForClassic: (PremiumMovieEntry) -> Unit = { movie ->
+        streamResolveJob?.cancel()
+        resolvingStreamTitle = movie.title
+        streamResolveJob = coroutineScope.launch {
+            val res = OnlineMovieSearchService.resolveStreamForInAppPlayer(
+                title = movie.title,
+                subtitleMeta = "${movie.releaseYear} • ${movie.genre}",
+                targetUrl = movie.directRedirectUrl,
+                searchFallbackQuery = "${movie.title} ${movie.releaseYear}"
+            )
+            resolvingStreamTitle = null
+            when (res) {
+                is StreamResolveResult.Ready -> onLaunchInAppPlayer(res.launchData)
+                is StreamResolveResult.Unavailable -> {
+                    onShowCinemaMessage(res.message)
+                    onOpenMovieUrl(res.fallbackUrl)
+                }
+            }
+        }
+    }
+
+    val launchOnlinePlayerForSearchResult: (OnlineMovieSearchResult) -> Unit = { item ->
+        streamResolveJob?.cancel()
+        resolvingStreamTitle = item.title
+        streamResolveJob = coroutineScope.launch {
+            val preferredUrl = item.directMp4DownloadUrl ?: item.archiveDetailsUrl
+            val res = OnlineMovieSearchService.resolveStreamForInAppPlayer(
+                title = item.title,
+                subtitleMeta = "${item.year} • ${item.creatorOrDirector}",
+                targetUrl = preferredUrl,
+                searchFallbackQuery = item.title
+            )
+            resolvingStreamTitle = null
+            when (res) {
+                is StreamResolveResult.Ready -> onLaunchInAppPlayer(res.launchData)
+                is StreamResolveResult.Unavailable -> {
+                    onShowCinemaMessage(res.message)
+                    onOpenMovieUrl(res.fallbackUrl)
+                }
+            }
+        }
+    }
 
     val filteredMovies = remember(movies, selectedCategory, searchQuery) {
         val catFiltered = when (selectedCategory) {
             PremiumMediaCategory.ALL -> movies
+            PremiumMediaCategory.CLASSICS -> movies.filter { it.isClassicPublicDomain || it.category == PremiumMediaCategory.CLASSICS }
             PremiumMediaCategory.UPCOMING -> movies.filter { it.isUpcoming }
             else -> movies.filter { it.category == selectedCategory }
         }
@@ -213,7 +294,7 @@ fun PremiumScreen(
                                         color = TextPrimary
                                     )
                                     Text(
-                                        text = "${movies.size} Movies & Series • Auto Poster Lookup",
+                                        text = "${movies.size} Titles • $classicCount Legal Pre-2026 Classics",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = VerifiedGreen
                                     )
@@ -287,7 +368,7 @@ fun PremiumScreen(
                                     text = if (isFetchingPosters) {
                                         "Searching internet for real movie posters by title…"
                                     } else {
-                                        "100% Free • Tap any movie poster to open its direct safe link"
+                                        "Pre-2026 Non-Pirated Classics + Live Online Legal Movie Search"
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = VerifiedGreen
@@ -303,75 +384,164 @@ fun PremiumScreen(
                 MovieShowcaseCarousel(
                     movies = movies,
                     resolvedPosterUrls = resolvedPosterUrls,
-                    onOpenMovie = { movie -> onOpenMovieUrl(movie.directRedirectUrl) },
+                    onOpenMovie = { movie ->
+                        if (movie.isClassicPublicDomain) {
+                            launchOnlinePlayerForClassic(movie)
+                        } else {
+                            onOpenMovieUrl(movie.directRedirectUrl)
+                        }
+                    },
                     onUpcomingClick = onUpcomingMovieClick
                 )
             }
 
-            // 2. Movie Search Bar
+            // 2. Movie Search Bar (Local Filter + Live Legal Online Search)
             item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MidnightSurfaceElevated,
-                    border = BorderStroke(
-                        1.dp,
-                        if (searchQuery.isNotBlank()) OfficialGold.copy(alpha = 0.6f) else MidnightBorder
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MidnightSurfaceElevated,
+                        border = BorderStroke(
+                            1.dp,
+                            if (searchQuery.isNotBlank()) OfficialGold.copy(alpha = 0.6f) else MidnightBorder
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = "Search movies icon",
-                            tint = OfficialGold,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = "Search Scene, Jailer 2, Drishyam 3, Panchayat…",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search movies icon",
+                                tint = OfficialGold,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Search Awaara, Mughal-e-Azam or search online…",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                                    cursorBrush = SolidColor(OfficialGold),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(
+                                        onSearch = { triggerOnlineMovieSearch(searchQuery) }
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(searchFocusRequester)
+                                        .testTag("premium_search_input")
                                 )
                             }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                                cursorBrush = SolidColor(OfficialGold),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = {}),
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = {
+                                        searchQuery = ""
+                                        onlineSearchJob?.cancel()
+                                        onlineSearchState = OnlineMovieSearchState.Idle
+                                    },
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear movie search",
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = { triggerOnlineMovieSearch(searchQuery) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = OfficialGold,
+                                    contentColor = TextOnAccent
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(searchFocusRequester)
-                                    .testTag("premium_search_input")
-                            )
-                        }
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { searchQuery = "" },
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .minimumInteractiveComponentSize()
+                                    .height(48.dp)
+                                    .testTag("premium_search_online_btn")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear movie search",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = Icons.Rounded.Public,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Online",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                                 )
                             }
                         }
                     }
+
+                    // Quick Legal Pre-2026 Classics & World Archive Search Pills (Bollywood, South, Hollywood, Series)
+                    val quickClassicSearches = remember {
+                        listOf(
+                            "Charade 1963",
+                            "Mayabazar 1957",
+                            "Awaara 1951",
+                            "Mughal-e-Azam",
+                            "Sherlock Holmes 1954",
+                            "Flash Gordon 1936",
+                            "Pathala Bhairavi",
+                            "House on Haunted Hill",
+                            "Charlie Chaplin"
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(quickClassicSearches) { pill ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MidnightSurfaceHigh,
+                                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        searchQuery = pill
+                                        triggerOnlineMovieSearch(pill)
+                                    }
+                                    .testTag("classic_search_pill_${pill.lowercase().replace(' ', '_')}")
+                            ) {
+                                Text(
+                                    text = pill,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ElectricCyan,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (onlineSearchState !is OnlineMovieSearchState.Idle) {
+                item {
+                    OnlineMovieSearchPanel(
+                        searchState = onlineSearchState,
+                        onDismissSearch = {
+                            onlineSearchJob?.cancel()
+                            onlineSearchState = OnlineMovieSearchState.Idle
+                        },
+                        onWatchOnline = launchOnlinePlayerForSearchResult,
+                        onOpenUrl = onOpenMovieUrl
+                    )
                 }
             }
 
@@ -382,6 +552,7 @@ fun PremiumScreen(
                         val isSelected = selectedCategory == cat
                         val count = when (cat) {
                             PremiumMediaCategory.ALL -> movies.size
+                            PremiumMediaCategory.CLASSICS -> movies.count { it.isClassicPublicDomain || it.category == PremiumMediaCategory.CLASSICS }
                             PremiumMediaCategory.UPCOMING -> movies.count { it.isUpcoming }
                             else -> movies.count { it.category == cat }
                         }
@@ -431,13 +602,17 @@ fun PremiumScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = if (selectedCategory == PremiumMediaCategory.UPCOMING) {
-                            "Releasing Soon • Locked"
-                        } else {
-                            "Tap Poster to Open"
+                        text = when (selectedCategory) {
+                            PremiumMediaCategory.UPCOMING -> "Releasing Soon • Locked"
+                            PremiumMediaCategory.CLASSICS -> "Non-Pirated Public Domain"
+                            else -> "Tap Poster to Open"
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (selectedCategory == PremiumMediaCategory.UPCOMING) ElectricCyan else OfficialGold
+                        color = when (selectedCategory) {
+                            PremiumMediaCategory.UPCOMING -> ElectricCyan
+                            PremiumMediaCategory.CLASSICS -> VerifiedGreen
+                            else -> OfficialGold
+                        }
                     )
                 }
             }
@@ -465,17 +640,39 @@ fun PremiumScreen(
                                 color = TextPrimary
                             )
                             Text(
-                                text = "Clear your search or switch to All categories.",
+                                text = "Use the Online button above to search free legal Archive.org movies, or clear your filter.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = TextSecondary,
+                                textAlign = TextAlign.Center
                             )
-                            TextButton(
-                                onClick = {
-                                    selectedCategory = PremiumMediaCategory.ALL
-                                    searchQuery = ""
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (searchQuery.trim().length >= 2) {
+                                    Button(
+                                        onClick = { triggerOnlineMovieSearch(searchQuery) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = OfficialGold,
+                                            contentColor = TextOnAccent
+                                        ),
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Public,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Search Online")
+                                    }
                                 }
-                            ) {
-                                Text("Show All Movies & Series", color = OfficialGold)
+                                TextButton(
+                                    onClick = {
+                                        selectedCategory = PremiumMediaCategory.ALL
+                                        searchQuery = ""
+                                    },
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text("Show All", color = ElectricCyan)
+                                }
                             }
                         }
                     }
@@ -486,9 +683,14 @@ fun PremiumScreen(
                         movie = movie,
                         onlinePosterUrl = resolvedPosterUrls[movie.id],
                         onImageOrCardClick = {
-                            if (movie.isUpcoming || movie.directRedirectUrl.isBlank()) {
-                                onUpcomingMovieClick(movie)
-                            } else {
+                            when {
+                                movie.isUpcoming || movie.directRedirectUrl.isBlank() -> onUpcomingMovieClick(movie)
+                                movie.isClassicPublicDomain -> launchOnlinePlayerForClassic(movie)
+                                else -> onOpenMovieUrl(movie.directRedirectUrl)
+                            }
+                        },
+                        onOpenArchiveOrExternal = {
+                            if (movie.directRedirectUrl.isNotBlank()) {
                                 onOpenMovieUrl(movie.directRedirectUrl)
                             }
                         }
@@ -497,6 +699,53 @@ fun PremiumScreen(
             }
 
             item { Spacer(modifier = Modifier.height(16.dp)) }
+        }
+
+        resolvingStreamTitle?.let { title ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xAA040814))
+                    .clickable(enabled = true) {},
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MidnightSurfaceElevated,
+                    border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .widthIn(max = 340.dp)
+                        .padding(24.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(color = OfficialGold, strokeWidth = 3.dp)
+                        Text(
+                            text = "Opening MX Cinema Player…",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Loading online stream & quality tracks for \"$title\"",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                        TextButton(
+                            onClick = {
+                                streamResolveJob?.cancel()
+                                resolvingStreamTitle = null
+                            },
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text("Cancel", color = ElectricCyan)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -507,6 +756,7 @@ private fun MovieFeaturePosterCard(
     movie: PremiumMovieEntry,
     onlinePosterUrl: String?,
     onImageOrCardClick: () -> Unit,
+    onOpenArchiveOrExternal: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -872,30 +1122,67 @@ private fun MovieFeaturePosterCard(
                         }
                     }
                 } else {
-                    Button(
-                        onClick = onImageOrCardClick,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = OfficialGold,
-                            contentColor = TextOnAccent
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("open_movie_link_${movie.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Open ${movie.title}",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onImageOrCardClick,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (movie.isClassicPublicDomain) VerifiedGreen else OfficialGold,
+                                contentColor = TextOnAccent
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("open_movie_link_${movie.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (movie.isClassicPublicDomain) {
+                                    Icons.Rounded.PlayArrow
+                                } else {
+                                    Icons.AutoMirrored.Rounded.OpenInNew
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (movie.isClassicPublicDomain) {
+                                    "Watch Online (MX Player)"
+                                } else {
+                                    "Open ${movie.title}"
+                                },
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (movie.isClassicPublicDomain) {
+                            OutlinedButton(
+                                onClick = onOpenArchiveOrExternal,
+                                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.55f)),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("find_classic_mp4_${movie.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    contentDescription = null,
+                                    tint = ElectricCyan,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Open Archive / Download",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = ElectricCyan,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }

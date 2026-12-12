@@ -92,7 +92,7 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
 
     val currentAppVersion: String = BuildConfig.VERSION_NAME
 
-    val premiumMovies: List<PremiumMovieEntry> = PremiumCatalogData.newReleases
+    val premiumMovies: List<PremiumMovieEntry> = PremiumCatalogData.allCatalogMovies
 
     private val _resolvedPosterUrls = MutableStateFlow(posterLookupService.loadCachedPosters())
     val resolvedPosterUrls: StateFlow<Map<String, String>> = _resolvedPosterUrls.asStateFlow()

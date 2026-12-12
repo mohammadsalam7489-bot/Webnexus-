@@ -73,12 +73,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.network.AppUpdateInfo
+import com.example.model.CinemaPlayerLaunchData
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.security.configureAppCheck
 import com.example.ui.AppTab
 import com.example.ui.WebNexusViewModel
 import com.example.ui.components.AppUpdateDialog
+import com.example.ui.components.CinemaVideoPlayerOverlay
 import com.example.ui.components.GovPortalRedirectDialog
 import com.example.ui.components.MidnightAtmosphereBackground
 import com.example.ui.components.PremiumPasswordDialog
@@ -232,6 +234,7 @@ fun WebNexusAppRoot(
     var showGamingPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var showEducationPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var showMusicPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
+    var activeCinemaPlayerData by remember { mutableStateOf<CinemaPlayerLaunchData?>(null) }
     var splashFinished by rememberSaveable { mutableStateOf(false) }
     var revealProgress by remember { mutableFloatStateOf(if (splashFinished) 1f else 0f) }
 
@@ -676,6 +679,14 @@ fun WebNexusAppRoot(
                                                     }
                                                 }
                                             },
+                                            onLaunchInAppPlayer = { launchData ->
+                                                activeCinemaPlayerData = launchData
+                                            },
+                                            onShowCinemaMessage = { msg ->
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(msg)
+                                                }
+                                            },
                                             onUpcomingMovieClick = { upcoming ->
                                                 scope.launch {
                                                     snackbarHostState.showSnackbar(
@@ -794,6 +805,21 @@ fun WebNexusAppRoot(
             subtitleText = "Enter the Music Premium passkey to unlock this section."
         )
     }
+
+        activeCinemaPlayerData?.let { playerData ->
+            CinemaVideoPlayerOverlay(
+                launchData = playerData,
+                onClose = { activeCinemaPlayerData = null },
+                onOpenInBrowser = { url ->
+                    activeCinemaPlayerData = null
+                    if (url.isNotBlank() && !openExternalUrl(context, url)) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(browserUnavailableMsg)
+                        }
+                    }
+                }
+            )
+        }
 
         if (!splashFinished) {
             WebNexusSplashOverlay(

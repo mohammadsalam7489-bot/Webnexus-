@@ -7,6 +7,7 @@ enum class PremiumMediaCategory(
     val label: String
 ) {
     ALL("all", "All"),
+    CLASSICS("classics", "Classics (Pre-2026)"),
     UPCOMING("upcoming", "Upcoming"),
     HOLLYWOOD("hollywood", "Hollywood"),
     BOLLYWOOD("bollywood", "Bollywood"),
@@ -31,5 +32,53 @@ data class PremiumMovieEntry(
     val isNewRelease: Boolean = true,
     val isUpcoming: Boolean = false,
     val upcomingReleaseDate: String = "",
-    val isTrending: Boolean = false
+    val isTrending: Boolean = false,
+    val isClassicPublicDomain: Boolean = false
+)
+
+data class OnlineMovieSearchResult(
+    val id: String,
+    val title: String,
+    val year: String,
+    val creatorOrDirector: String,
+    val description: String,
+    val posterUrl: String,
+    val archiveDetailsUrl: String,
+    val directMp4DownloadUrl: String? = null,
+    val fileSizeLabel: String? = null,
+    val durationLabel: String? = null,
+    val formatLabel: String = "MP4",
+    val downloadsCount: Int = 0
+)
+
+data class StreamQualityVariant(
+    val label: String,
+    val streamUrl: String,
+    val formatLabel: String = "MP4",
+    val sizeLabel: String? = null,
+    val heightPx: Int = 0
+)
+
+data class StreamSubtitleTrack(
+    val label: String,
+    val languageCode: String,
+    val subtitleUrl: String,
+    val mimeType: String
+)
+
+data class StreamEpisodeItem(
+    val index: Int,
+    val title: String,
+    val durationLabel: String? = null,
+    val variants: List<StreamQualityVariant>
+)
+
+data class CinemaPlayerLaunchData(
+    val title: String,
+    val subtitleMeta: String,
+    val archiveDetailsUrl: String,
+    val episodes: List<StreamEpisodeItem>,
+    val initialEpisodeIndex: Int = 0,
+    val subtitles: List<StreamSubtitleTrack> = emptyList(),
+    val fallbackDirectUrl: String? = null
 )

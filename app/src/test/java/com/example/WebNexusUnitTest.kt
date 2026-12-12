@@ -8,6 +8,7 @@ import com.example.data.local.WebsiteEntity
 import com.example.data.network.LinkVerifier
 import com.example.data.network.LiveWebDiscoveryService
 import com.example.data.network.MoviePosterLookupService
+import com.example.data.network.OnlineMovieSearchService
 import com.example.data.network.WebsitePreviewLookupService
 import com.example.model.PremiumMediaCategory
 import com.example.model.TrustStatus
@@ -1020,6 +1021,122 @@ class WebNexusUnitTest {
         assertTrue(xml.contains(".service.MusicPlaybackService"))
         assertTrue(xml.contains("android:foregroundServiceType=\"mediaPlayback\""))
         assertTrue(xml.contains("androidx.media3.session.MediaSessionService"))
+    }
+
+    @Test
+    fun `classic pre-2026 catalog has curated legal bollywood south hollywood and series merged into allCatalogMovies`() {
+        val classics = PremiumCatalogData.classicMovies
+        assertTrue("Expected at least 20 legal pre-2026 classic films & series", classics.size >= 20)
+        assertTrue(classics.all { it.isClassicPublicDomain })
+        assertTrue(classics.all { !it.isUpcoming })
+        assertTrue(classics.all { (it.releaseYear.toIntOrNull() ?: 9999) < 2026 })
+        assertTrue(classics.all { it.directRedirectUrl.startsWith("https://archive.org/") })
+
+        // Verify all major categories are legally covered: Bollywood, South, Hollywood, Series
+        assertTrue(classics.any { it.category == PremiumMediaCategory.BOLLYWOOD })
+        assertTrue(classics.any { it.category == PremiumMediaCategory.SOUTH })
+        assertTrue(classics.any { it.category == PremiumMediaCategory.HOLLYWOOD })
+        assertTrue(classics.any { it.category == PremiumMediaCategory.SERIES })
+
+        assertTrue(classics.any { it.title.contains("Awaara", ignoreCase = true) })
+        assertTrue(classics.any { it.title.contains("Mayabazar", ignoreCase = true) })
+        assertTrue(classics.any { it.title.contains("Charade", ignoreCase = true) })
+        assertTrue(classics.any { it.title.contains("Sherlock Holmes", ignoreCase = true) })
+
+        val allMovies = PremiumCatalogData.allCatalogMovies
+        assertEquals(
+            PremiumCatalogData.newReleases.size + classics.size,
+            allMovies.size
+        )
+        assertEquals(allMovies.size, allMovies.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun `online movie search parses archive metadata, picks feature mp4 over trailer, and builds legal portal urls`() {
+        val searchJson = """
+            {
+              "response": {
+                "docs": [
+                  {
+                    "identifier": "awaara_1951_classic",
+                    "title": ["Awaara (1951)"],
+                    "creator": "Raj Kapoor",
+                    "year": "1951",
+                    "description": "<p>Classic <b>Hindi</b> drama by Raj Kapoor.</p>",
+                    "downloads": 84210
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val docs = OnlineMovieSearchService.parseArchiveMovieSearchJson(searchJson)
+        assertEquals(1, docs.size)
+        val doc = docs.first()
+        assertEquals("awaara_1951_classic", doc.identifier)
+        assertEquals("Awaara (1951)", doc.title)
+        assertEquals("Raj Kapoor", doc.creator)
+        assertEquals("1951", doc.year)
+        assertEquals(84210, doc.downloads)
+        assertFalse(doc.description.contains("<p>"))
+
+        val filesJson = """
+            {
+              "result": [
+                { "name": "awaara_trailer.mp4", "size": "12000000", "length": "120" },
+                { "name": "Awaara 1951 Full Movie.mp4", "source": "original", "size": "786432000", "length": "02:50:00" }
+              ]
+            }
+        """.trimIndent()
+        val pick = OnlineMovieSearchService.pickBestArchiveVideoFile(filesJson, doc.identifier)
+        assertTrue(pick != null)
+        assertEquals(
+            "https://archive.org/download/awaara_1951_classic/Awaara%201951%20Full%20Movie.mp4",
+            pick!!.downloadUrl
+        )
+        assertEquals("MP4", pick.formatLabel)
+        assertEquals("750 MB", pick.sizeLabel)
+        assertEquals("2h 50m", pick.durationLabel)
+
+        val archiveWeb = OnlineMovieSearchService.buildArchiveMoviesSearchUrl("Mughal e Azam")
+        assertTrue(archiveWeb.startsWith("https://archive.org/search?query="))
+        val ytOfficial = OnlineMovieSearchService.buildYoutubeOfficialFreeMovieUrl("Pyaasa 1957")
+        assertTrue(ytOfficial.startsWith("https://www.youtube.com/results?search_query="))
+        val plexFree = OnlineMovieSearchService.buildPlexFreeSearchUrl("Awaara")
+        assertTrue(plexFree.startsWith("https://watch.plex.tv/search?q="))
+    }
+
+    @Test
+    fun `archive stream bundle parser extracts multi quality variants, series episodes, and subtitles for mx player`() {
+        assertEquals(
+            "Charade_1963",
+            OnlineMovieSearchService.extractArchiveIdentifierFromUrl("https://archive.org/details/Charade_1963")
+        )
+        assertEquals(
+            "FlashGordon1936",
+            OnlineMovieSearchService.extractArchiveIdentifierFromUrl("https://archive.org/download/FlashGordon1936/ep1.mp4")
+        )
+
+        val seriesMetadataJson = """
+            {
+              "result": [
+                { "name": "Ep01_Planet_Mongo.mp4", "source": "original", "height": "720", "size": "320000000", "length": "1200" },
+                { "name": "Ep01_Planet_Mongo_512kb.mp4", "source": "derivative", "height": "360", "size": "95000000", "length": "1200" },
+                { "name": "Ep02_Tunnel_of_Terror.mp4", "source": "original", "height": "720", "size": "310000000", "length": "1180" },
+                { "name": "english_cc.vtt", "format": "WebVTT" },
+                { "name": "hindi_subtitles.srt", "format": "SubRip" }
+              ]
+            }
+        """.trimIndent()
+
+        val bundle = OnlineMovieSearchService.parseArchiveItemStreamsBundle(seriesMetadataJson, "FlashGordon1936")
+        assertTrue(bundle != null)
+        assertEquals(2, bundle!!.episodes.size)
+        assertEquals(2, bundle.episodes.first().variants.size)
+        assertEquals("720p HD", bundle.episodes.first().variants.first().label)
+        assertEquals("360p Saver", bundle.episodes.first().variants[1].label)
+        assertEquals(2, bundle.subtitles.size)
+        assertTrue(bundle.subtitles.any { it.mimeType == "text/vtt" })
+        assertTrue(bundle.subtitles.any { it.mimeType == "application/x-subrip" })
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {
