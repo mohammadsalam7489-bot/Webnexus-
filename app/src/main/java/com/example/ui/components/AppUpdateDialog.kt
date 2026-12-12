@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,17 +22,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -52,6 +56,8 @@ import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.data.network.AppUpdateInfo
 import com.example.data.network.AppUpdateState
+import com.example.data.network.OtaPatchState
+import com.example.data.network.RemoteOtaPatch
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBorder
@@ -213,9 +219,176 @@ fun InAppUpdateBanner(
 }
 
 @Composable
+fun InAppOtaPatchBanner(
+    otaState: OtaPatchState,
+    onDownloadPatch: (RemoteOtaPatch) -> Unit,
+    onRestartApp: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(listOf(VerifiedGreen.copy(alpha = 0.7f), ElectricCyan.copy(alpha = 0.6f))),
+                shape = RoundedCornerShape(20.dp)
+            )
+            .testTag("in_app_ota_patch_banner"),
+        shape = RoundedCornerShape(20.dp),
+        color = MidnightSurfaceElevated
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(VerifiedGreen.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = when (otaState) {
+                                is OtaPatchState.ReadyToRestart -> Icons.Rounded.RestartAlt
+                                else -> Icons.Rounded.AutoAwesome
+                            },
+                            contentDescription = null,
+                            tint = VerifiedGreen,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val title = when (otaState) {
+                            is OtaPatchState.PatchAvailable -> "Live Content Update Ready (${formatBytes(otaState.patch.sizeBytes)})"
+                            is OtaPatchState.Downloading -> "Updating Resources Inside App..."
+                            is OtaPatchState.ReadyToRestart -> "Patch Applied • Restart Ready"
+                            else -> "Live Resource Sync"
+                        }
+                        val sub = when (otaState) {
+                            is OtaPatchState.PatchAvailable -> otaState.patch.releaseNotes.ifBlank {
+                                "${otaState.patch.patchTitle} • No APK reinstall needed"
+                            }
+                            is OtaPatchState.Downloading -> "${(otaState.progress * 100).toInt()}% • Downloading small resource file..."
+                            is OtaPatchState.ReadyToRestart -> "Tap Restart App to apply updated movies, music & links immediately."
+                            else -> ""
+                        }
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (sub.isNotBlank()) {
+                            Text(
+                                text = sub,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                if (otaState !is OtaPatchState.Downloading) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("dismiss_ota_banner_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.dismiss_update_cd),
+                            tint = TextMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            when (otaState) {
+                is OtaPatchState.PatchAvailable -> {
+                    Button(
+                        onClick = { onDownloadPatch(otaState.patch) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VerifiedGreen,
+                            contentColor = TextOnAccent
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("ota_download_patch_button")
+                    ) {
+                        Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Update Inside App (${formatBytes(otaState.patch.sizeBytes)})",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                is OtaPatchState.Downloading -> {
+                    LinearProgressIndicator(
+                        progress = { otaState.progress.coerceIn(0f, 1f) },
+                        color = VerifiedGreen,
+                        trackColor = MidnightSurfaceHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                    )
+                }
+
+                is OtaPatchState.ReadyToRestart -> {
+                    Button(
+                        onClick = onRestartApp,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ElectricCyan,
+                            contentColor = TextOnAccent
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("ota_restart_app_button")
+                    ) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Restart WebNexus Now", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                else -> Unit
+            }
+        }
+    }
+}
+
+@Composable
 fun AppUpdateDialog(
     currentVersion: String,
+    appliedPatchVersion: Int = 1,
     updateState: AppUpdateState,
+    otaPatchState: OtaPatchState = OtaPatchState.Idle,
+    onDownloadPatch: (RemoteOtaPatch) -> Unit = {},
+    onRestartApp: () -> Unit = {},
     onDownloadApk: (AppUpdateInfo) -> Unit,
     onOpenReleasePage: (AppUpdateInfo) -> Unit,
     onRetryCheck: () -> Unit,
@@ -231,8 +404,10 @@ fun AppUpdateDialog(
                 .testTag("app_update_dialog")
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier
+                    .padding(20.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -264,7 +439,7 @@ fun AppUpdateDialog(
                                 color = TextPrimary
                             )
                             Text(
-                                text = "Installed: v$currentVersion",
+                                text = "Installed: v$currentVersion • Patch v$appliedPatchVersion",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextSecondary
                             )
@@ -280,6 +455,120 @@ fun AppUpdateDialog(
                             contentDescription = stringResource(R.string.dismiss_update_cd),
                             tint = TextSecondary
                         )
+                    }
+                }
+
+                // PUBG-Style In-App Live Resource Patch Card
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MidnightSurfaceHigh,
+                    border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = VerifiedGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "In-App Resource Patch (Zero Reinstall)",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = VerifiedGreen
+                            )
+                        }
+                        when (otaPatchState) {
+                            OtaPatchState.Idle,
+                            OtaPatchState.Checking -> {
+                                Text(
+                                    text = "Checking live content & catalog patch...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            is OtaPatchState.UpToDate -> {
+                                Text(
+                                    text = "Live catalog patch v${otaPatchState.appliedPatchVersion} is already synced inside your app.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            is OtaPatchState.PatchAvailable -> {
+                                Text(
+                                    text = "${otaPatchState.patch.patchTitle} (${formatBytes(otaPatchState.patch.sizeBytes)}): ${otaPatchState.patch.releaseNotes.ifBlank { "New movies, music & web directory entries ready." }}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextPrimary
+                                )
+                                Button(
+                                    onClick = { onDownloadPatch(otaPatchState.patch) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = VerifiedGreen,
+                                        contentColor = TextOnAccent
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Download Inside App & Apply", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            is OtaPatchState.Downloading -> {
+                                Text(
+                                    text = "Downloading live patch... ${(otaPatchState.progress * 100).toInt()}%",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ElectricCyan
+                                )
+                                LinearProgressIndicator(
+                                    progress = { otaPatchState.progress.coerceIn(0f, 1f) },
+                                    color = VerifiedGreen,
+                                    trackColor = MidnightSurfaceElevated,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(7.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                )
+                            }
+                            is OtaPatchState.ReadyToRestart -> {
+                                Text(
+                                    text = "Patch v${otaPatchState.patch.patchVersion} downloaded! Tap below to restart WebNexus cleanly with updated data.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = VerifiedGreen
+                                )
+                                Button(
+                                    onClick = onRestartApp,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = ElectricCyan,
+                                        contentColor = TextOnAccent
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Apply & Restart App", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            is OtaPatchState.Error -> {
+                                Text(
+                                    text = otaPatchState.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = UnverifiedAmber
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -503,6 +792,12 @@ fun AppUpdateDialog(
                                     )
                                 }
                             }
+
+                            Text(
+                                text = "Tip: Agar purana app GitHub Release se installed hai toh bina uninstall kiye seedha 'Update' ho jata hai (data safe rahega). Sirf alag preview build se switch karne par ek baar reinstall chahiye hota hai.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted
+                            )
                         }
                     }
                 }

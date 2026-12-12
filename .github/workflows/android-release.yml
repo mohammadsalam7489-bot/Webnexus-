@@ -125,4 +125,6 @@ jobs:
             Download and install `${{ steps.package_apk.outputs.apk_name }}` from Assets below.
           generate_release_notes: true
           make_latest: true
-          files: ${{ steps.package_apk.outputs.apk_path }}
+          files: |
+            ${{ steps.package_apk.outputs.apk_path }}
+            public/webnexus_ota_patch.json

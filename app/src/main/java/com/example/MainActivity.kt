@@ -33,12 +33,14 @@ import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
@@ -73,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.network.AppUpdateInfo
+import com.example.data.network.LiveOtaPatchService
 import com.example.model.CinemaPlayerLaunchData
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
@@ -110,6 +113,7 @@ import com.example.service.MusicPlaybackService
 
 class MainActivity : ComponentActivity() {
     private var openMusicStudioNonce by mutableIntStateOf(0)
+    private var pendingSharedText by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -120,11 +124,16 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO, false) == true) {
             openMusicStudioNonce++
         }
+        extractSharedText(intent)?.let { pendingSharedText = it }
 
         enableEdgeToEdge()
         setContent {
             WebNexusTheme {
-                WebNexusAppRoot(openMusicStudioNonce = openMusicStudioNonce)
+                WebNexusAppRoot(
+                    openMusicStudioNonce = openMusicStudioNonce,
+                    incomingSharedText = pendingSharedText,
+                    onConsumeIncomingSharedText = { pendingSharedText = null }
+                )
             }
         }
     }
@@ -135,6 +144,12 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO, false)) {
             openMusicStudioNonce++
         }
+        extractSharedText(intent)?.let { pendingSharedText = it }
+    }
+
+    private fun extractSharedText(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return null
+        return intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.isNotBlank() }
     }
 }
 
@@ -169,11 +184,18 @@ private val mainTabs = listOf(
         testTag = "nav_government"
     ),
     TabNavMeta(
-        tab = AppTab.GAMING,
-        labelRes = R.string.nav_gaming,
-        selectedIcon = Icons.Rounded.SportsEsports,
-        unselectedIcon = Icons.Outlined.SportsEsports,
-        testTag = "nav_gaming"
+        tab = AppTab.SHOPPING,
+        labelRes = R.string.nav_shopping,
+        selectedIcon = Icons.Rounded.ShoppingBag,
+        unselectedIcon = Icons.Outlined.ShoppingBag,
+        testTag = "nav_shopping"
+    ),
+    TabNavMeta(
+        tab = AppTab.TOOLS,
+        labelRes = R.string.nav_tools,
+        selectedIcon = Icons.Rounded.Security,
+        unselectedIcon = Icons.Outlined.Security,
+        testTag = "nav_tools"
     ),
     TabNavMeta(
         tab = AppTab.EDUCATION,
@@ -183,18 +205,20 @@ private val mainTabs = listOf(
         testTag = "nav_education"
     ),
     TabNavMeta(
-        tab = AppTab.SHOPPING,
-        labelRes = R.string.nav_shopping,
-        selectedIcon = Icons.Rounded.ShoppingBag,
-        unselectedIcon = Icons.Outlined.ShoppingBag,
-        testTag = "nav_shopping"
+        tab = AppTab.GAMING,
+        labelRes = R.string.nav_gaming,
+        selectedIcon = Icons.Rounded.SportsEsports,
+        unselectedIcon = Icons.Outlined.SportsEsports,
+        testTag = "nav_gaming"
     )
 )
 
 @Composable
 fun WebNexusAppRoot(
     viewModel: WebNexusViewModel = viewModel(),
-    openMusicStudioNonce: Int = 0
+    openMusicStudioNonce: Int = 0,
+    incomingSharedText: String? = null,
+    onConsumeIncomingSharedText: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -206,6 +230,7 @@ fun WebNexusAppRoot(
     val isShowingDirectory by viewModel.isShowingDirectoryOverlay.collectAsStateWithLifecycle()
     val isShowingTools by viewModel.isShowingToolsOverlay.collectAsStateWithLifecycle()
     val selectedToolTab by viewModel.selectedToolTab.collectAsStateWithLifecycle()
+    val sharedToolText by viewModel.sharedToolText.collectAsStateWithLifecycle()
     val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
     val pricingFilter by viewModel.pricingFilter.collectAsStateWithLifecycle()
     val catalogWebsites by viewModel.catalogWebsites.collectAsStateWithLifecycle()
@@ -218,6 +243,10 @@ fun WebNexusAppRoot(
     val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
     val isUpdateBannerDismissed by viewModel.isUpdateBannerDismissed.collectAsStateWithLifecycle()
     val isUpdateDialogOpen by viewModel.isUpdateDialogOpen.collectAsStateWithLifecycle()
+    val otaPatchState by viewModel.otaPatchState.collectAsStateWithLifecycle()
+    val isOtaBannerDismissed by viewModel.isOtaBannerDismissed.collectAsStateWithLifecycle()
+    val otaAnnouncementBanner by viewModel.otaAnnouncementBanner.collectAsStateWithLifecycle()
+    val premiumMovies by viewModel.premiumMovies.collectAsStateWithLifecycle()
     val govtSearchQuery by viewModel.govtSearchQuery.collectAsStateWithLifecycle()
     val govtSearchUiState by viewModel.govtSearchUiState.collectAsStateWithLifecycle()
     val pendingGovPortalRedirect by viewModel.pendingGovPortalRedirect.collectAsStateWithLifecycle()
@@ -245,6 +274,15 @@ fun WebNexusAppRoot(
             } else {
                 showMusicPremiumPasswordDialog = true
             }
+        }
+    }
+
+    LaunchedEffect(incomingSharedText) {
+        val text = incomingSharedText?.trim().orEmpty()
+        if (text.isNotBlank()) {
+            onConsumeIncomingSharedText()
+            viewModel.openLinkInspectorWithText(text)
+            activeTab = AppTab.TOOLS
         }
     }
 
@@ -404,7 +442,7 @@ fun WebNexusAppRoot(
                                     label = {
                                         Text(
                                             text = label,
-                                            fontSize = 11.sp,
+                                            fontSize = 10.sp,
                                             maxLines = 1,
                                             softWrap = false,
                                             overflow = TextOverflow.Ellipsis
@@ -514,6 +552,8 @@ fun WebNexusAppRoot(
                                 showingTools -> {
                                     ToolsScreen(
                                         initialTab = selectedToolTab,
+                                        sharedLinkText = sharedToolText,
+                                        onConsumeSharedLink = viewModel::consumeSharedToolText,
                                         onOpenOfficialUrl = { url ->
                                             if (!openExternalUrl(context, url)) {
                                                 scope.launch {
@@ -534,10 +574,16 @@ fun WebNexusAppRoot(
                                         currentAppVersion = viewModel.currentAppVersion,
                                         appUpdateState = appUpdateState,
                                         isUpdateBannerDismissed = isUpdateBannerDismissed,
+                                        otaPatchState = otaPatchState,
+                                        isOtaBannerDismissed = isOtaBannerDismissed,
+                                        otaAnnouncementBanner = otaAnnouncementBanner,
                                         onCheckUpdatesClick = viewModel::openUpdateDialog,
                                         onUpdateNowClick = { update -> openUpdateDownload(update, false) },
                                         onOpenUpdateDetailsClick = viewModel::openUpdateDialog,
                                         onDismissUpdateBanner = viewModel::dismissUpdateBanner,
+                                        onDownloadOtaPatch = viewModel::downloadAndApplyOtaPatch,
+                                        onRestartAppForPatch = { LiveOtaPatchService.restartAppInPlace(context) },
+                                        onDismissOtaBanner = viewModel::dismissOtaBanner,
                                         onQueryChange = viewModel::onSearchQueryChanged,
                                         onSubmitSearch = { q -> viewModel.submitSearch(q) },
                                         onVoiceSearchClick = launchVoiceSearch,
@@ -555,7 +601,10 @@ fun WebNexusAppRoot(
                                             viewModel.openDirectoryForCategory(null)
                                         },
                                         onOpenPremium = requestPremiumAccess,
-                                        onOpenTools = { toolTab -> viewModel.openToolsOverlay(toolTab) },
+                                        onOpenTools = { toolTab ->
+                                            viewModel.openToolsOverlay(toolTab)
+                                            activeTab = AppTab.TOOLS
+                                        },
                                         onOpenWebsite = openWebsiteInBrowser
                                     )
 
@@ -599,7 +648,10 @@ fun WebNexusAppRoot(
                                         onClearSearch = viewModel::clearGovtSearch,
                                         onOpenWebsite = openWebsiteInBrowser,
                                         onShowDetails = viewModel::openWebsiteDetails,
-                                        onOpenTool = { toolTab -> viewModel.openToolsOverlay(toolTab) }
+                                        onOpenTool = { toolTab ->
+                                            viewModel.openToolsOverlay(toolTab)
+                                            activeTab = AppTab.TOOLS
+                                        }
                                     )
 
                                     AppTab.GAMING -> CategoryHubScreen(
@@ -655,6 +707,20 @@ fun WebNexusAppRoot(
                                         }
                                     }
 
+                                    AppTab.TOOLS -> ToolsScreen(
+                                        initialTab = selectedToolTab,
+                                        sharedLinkText = sharedToolText,
+                                        onConsumeSharedLink = viewModel::consumeSharedToolText,
+                                        onOpenOfficialUrl = { url ->
+                                            if (!openExternalUrl(context, url)) {
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(browserUnavailableMsg)
+                                                }
+                                            }
+                                        },
+                                        onBack = { activeTab = AppTab.DISCOVER }
+                                    )
+
                                     AppTab.SHOPPING -> CategoryHubScreen(
                                         category = WebsiteCategory.SHOPPING,
                                         allSites = catalogWebsites,
@@ -668,7 +734,7 @@ fun WebNexusAppRoot(
 
                                     AppTab.PREMIUM -> if (isPremiumUnlocked) {
                                         PremiumScreen(
-                                            movies = viewModel.premiumMovies,
+                                            movies = premiumMovies,
                                             resolvedPosterUrls = resolvedPosterUrls,
                                             isFetchingPosters = isFetchingPosters,
                                             onRefreshPosters = { viewModel.refreshMoviePosters(forceRefresh = true) },
@@ -736,7 +802,11 @@ fun WebNexusAppRoot(
     if (isUpdateDialogOpen) {
         AppUpdateDialog(
             currentVersion = viewModel.currentAppVersion,
+            appliedPatchVersion = viewModel.appliedPatchVersion,
             updateState = appUpdateState,
+            otaPatchState = otaPatchState,
+            onDownloadPatch = viewModel::downloadAndApplyOtaPatch,
+            onRestartApp = { LiveOtaPatchService.restartAppInPlace(context) },
             onDownloadApk = { update -> openUpdateDownload(update, false) },
             onOpenReleasePage = { update -> openUpdateDownload(update, true) },
             onRetryCheck = { viewModel.checkForUpdates(manual = true) },

@@ -10,6 +10,7 @@ import com.example.data.local.toDomain
 import com.example.data.local.toEntity
 import com.example.data.network.LinkCheckResult
 import com.example.data.network.LinkVerifier
+import com.example.data.network.LiveOtaPatchService
 import com.example.data.network.LiveWebDiscoveryService
 import com.example.model.DiscoverySearchResult
 import com.example.model.WebsiteCategory
@@ -77,7 +78,11 @@ class WebsiteDiscoveryRepository(
         val nonGovt = CatalogSeedData.curatedWebsites.filter {
             it.category != WebsiteCategory.GOVERNMENT_SERVICES
         }
-        val expectedCatalog = approvedGovt + nonGovt
+        val baseCatalog = approvedGovt + nonGovt
+        val expectedCatalog = LiveOtaPatchService.mergeWebsites(
+            baseWebsites = baseCatalog,
+            extraWebsites = LiveOtaPatchService.getStoredExtraWebsites(appContext)
+        )
 
         val existing = dao.getAllWebsitesOnce()
         val expectedSignature = expectedCatalog.associate { it.id to it.officialUrl }

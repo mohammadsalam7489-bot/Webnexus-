@@ -42,7 +42,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
-import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
@@ -82,9 +81,12 @@ import com.example.R
 import com.example.data.local.CatalogSeedData
 import com.example.data.network.AppUpdateInfo
 import com.example.data.network.AppUpdateState
+import com.example.data.network.OtaPatchState
+import com.example.data.network.RemoteOtaPatch
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.ui.components.GlassCard
+import com.example.ui.components.InAppOtaPatchBanner
 import com.example.ui.components.InAppUpdateBanner
 import com.example.ui.components.LiveWebsiteHeroCarousel
 import com.example.ui.components.categoryAccentColor
@@ -102,6 +104,7 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextOnAccent
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VerifiedGreen
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -113,10 +116,16 @@ fun HomeScreen(
     currentAppVersion: String,
     appUpdateState: AppUpdateState,
     isUpdateBannerDismissed: Boolean,
+    otaPatchState: OtaPatchState = OtaPatchState.Idle,
+    isOtaBannerDismissed: Boolean = false,
+    otaAnnouncementBanner: String? = null,
     onCheckUpdatesClick: () -> Unit,
     onUpdateNowClick: (AppUpdateInfo) -> Unit,
     onOpenUpdateDetailsClick: () -> Unit,
     onDismissUpdateBanner: () -> Unit,
+    onDownloadOtaPatch: (RemoteOtaPatch) -> Unit = {},
+    onRestartAppForPatch: () -> Unit = {},
+    onDismissOtaBanner: () -> Unit = {},
     onQueryChange: (String) -> Unit,
     onSubmitSearch: (String?) -> Unit,
     onVoiceSearchClick: () -> Unit,
@@ -208,13 +217,20 @@ fun HomeScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = stringResource(R.string.app_name),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = TextPrimary
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                                 Text(
                                     text = stringResource(R.string.app_tagline),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = ElectricCyan
+                                    color = ElectricCyan,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Surface(
@@ -257,7 +273,60 @@ fun HomeScreen(
                 }
             }
 
-            // 1b. In-App Update Notification Banner (when a newer GitHub Release exists)
+            // 1b. In-App Live Resource Patch Banner (PUBG-style zero-reinstall update)
+            item {
+                val showOtaBanner = !isOtaBannerDismissed && (
+                    otaPatchState is OtaPatchState.PatchAvailable ||
+                        otaPatchState is OtaPatchState.Downloading ||
+                        otaPatchState is OtaPatchState.ReadyToRestart
+                    )
+                AnimatedVisibility(
+                    visible = showOtaBanner,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    InAppOtaPatchBanner(
+                        otaState = otaPatchState,
+                        onDownloadPatch = onDownloadOtaPatch,
+                        onRestartApp = onRestartAppForPatch,
+                        onDismiss = onDismissOtaBanner
+                    )
+                }
+            }
+
+            // 1c. Live Announcement Notice (pushed remotely via OTA patch)
+            if (!otaAnnouncementBanner.isNullOrBlank()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MidnightSurfaceElevated,
+                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("ota_announcement_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = otaAnnouncementBanner,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 1d. In-App Update Notification Banner (when a newer GitHub Release exists)
             item {
                 val updateAvailable = appUpdateState as? AppUpdateState.UpdateAvailable
                 AnimatedVisibility(
@@ -470,7 +539,15 @@ fun HomeScreen(
                     ) {
                         CatalogSeedData.popularTasks.forEachIndexed { index, task ->
                             Surface(
-                                onClick = { onSubmitSearch(task) },
+                                onClick = {
+                                    if (task.contains("Scan SMS", ignoreCase = true) || task.contains("Web Link", ignoreCase = true)) {
+                                        onOpenTools(DeviceToolTab.SCAM_CHECKER)
+                                    } else if (task.contains("Resize Photo", ignoreCase = true) || task.contains("PDF to KB", ignoreCase = true)) {
+                                        onOpenTools(DeviceToolTab.PHOTO_COMPRESSOR)
+                                    } else {
+                                        onSubmitSearch(task)
+                                    }
+                                },
                                 shape = RoundedCornerShape(14.dp),
                                 color = MidnightSurfaceElevated,
                                 border = BorderStroke(1.dp, MidnightBorder),
@@ -496,102 +573,6 @@ fun HomeScreen(
                                         tint = ElectricCyan,
                                         modifier = Modifier.size(14.dp)
                                     )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3b. On-Device Zero-Storage Quick Tools (No Cloud DB)
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "On-Device Utility Tools",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = "Device Only • 0% Cloud",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ElectricCyan
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        val toolCards = listOf(
-                            Triple(
-                                DeviceToolTab.SCAM_CHECKER,
-                                "Scam Check" to "Inspect SMS links",
-                                Icons.Rounded.Security to ElectricCyan
-                            ),
-                            Triple(
-                                DeviceToolTab.PHOTO_COMPRESSOR,
-                                "Photo & PDF" to "Resize to KB",
-                                Icons.Rounded.Compress to SoftViolet
-                            ),
-                            Triple(
-                                DeviceToolTab.DOC_GUIDES,
-                                "Form Guides" to "Docs & steps",
-                                Icons.Rounded.FactCheck to OfficialGold
-                            )
-                        )
-                        toolCards.forEach { (tab, titles, iconTint) ->
-                            val (title, sub) = titles
-                            val (iconVec, accent) = iconTint
-                            GlassCard(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable { onOpenTools(tab) }
-                                    .testTag("home_tool_${tab.name.lowercase()}"),
-                                borderColor = accent.copy(alpha = 0.35f),
-                                cornerRadius = 16.dp
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(accent.copy(alpha = 0.15f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = iconVec,
-                                            contentDescription = title,
-                                            tint = accent,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = title,
-                                            style = MaterialTheme.typography.labelLarge.copy(
-                                                fontWeight = FontWeight.Bold
-                                            ),
-                                            color = TextPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = sub,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = TextSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
                                 }
                             }
                         }

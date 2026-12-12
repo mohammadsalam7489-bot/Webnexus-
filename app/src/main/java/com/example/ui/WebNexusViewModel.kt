@@ -11,7 +11,10 @@ import com.example.data.local.WebNexusDatabase
 import com.example.data.network.AppUpdateChecker
 import com.example.data.network.AppUpdateState
 import com.example.data.network.LinkCheckResult
+import com.example.data.network.LiveOtaPatchService
 import com.example.data.network.MoviePosterLookupService
+import com.example.data.network.OtaPatchState
+import com.example.data.network.RemoteOtaPatch
 import com.example.data.network.WebsitePreviewLookupService
 import com.example.model.DiscoverySearchResult
 import com.example.model.PremiumMovieEntry
@@ -72,6 +75,7 @@ enum class AppTab(val route: String) {
     GOVERNMENT("government"),
     GAMING("gaming"),
     EDUCATION("education"),
+    TOOLS("tools"),
     SHOPPING("shopping"),
     PREMIUM("premium"),
     GAMING_PREMIUM("gaming_premium"),
@@ -91,8 +95,18 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
     private val websitePreviewLookupService = WebsitePreviewLookupService(application)
 
     val currentAppVersion: String = BuildConfig.VERSION_NAME
+    val appliedPatchVersion: Int
+        get() = LiveOtaPatchService.getAppliedPatchVersion(getApplication())
 
-    val premiumMovies: List<PremiumMovieEntry> = PremiumCatalogData.allCatalogMovies
+    private val _premiumMovies = MutableStateFlow(
+        LiveOtaPatchService.mergeMovies(PremiumCatalogData.allCatalogMovies, application)
+    )
+    val premiumMovies: StateFlow<List<PremiumMovieEntry>> = _premiumMovies.asStateFlow()
+
+    private val _otaAnnouncementBanner = MutableStateFlow(
+        LiveOtaPatchService.getStoredAnnouncementBanner(application)
+    )
+    val otaAnnouncementBanner: StateFlow<String?> = _otaAnnouncementBanner.asStateFlow()
 
     private val _resolvedPosterUrls = MutableStateFlow(posterLookupService.loadCachedPosters())
     val resolvedPosterUrls: StateFlow<Map<String, String>> = _resolvedPosterUrls.asStateFlow()
@@ -118,8 +132,14 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
     private val _appUpdateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     val appUpdateState: StateFlow<AppUpdateState> = _appUpdateState.asStateFlow()
 
+    private val _otaPatchState = MutableStateFlow<OtaPatchState>(OtaPatchState.Idle)
+    val otaPatchState: StateFlow<OtaPatchState> = _otaPatchState.asStateFlow()
+
     private val _isUpdateBannerDismissed = MutableStateFlow(false)
     val isUpdateBannerDismissed: StateFlow<Boolean> = _isUpdateBannerDismissed.asStateFlow()
+
+    private val _isOtaBannerDismissed = MutableStateFlow(false)
+    val isOtaBannerDismissed: StateFlow<Boolean> = _isOtaBannerDismissed.asStateFlow()
 
     private val _isUpdateDialogOpen = MutableStateFlow(false)
     val isUpdateDialogOpen: StateFlow<Boolean> = _isUpdateDialogOpen.asStateFlow()
@@ -150,6 +170,9 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
 
     private val _selectedToolTab = MutableStateFlow(DeviceToolTab.SCAM_CHECKER)
     val selectedToolTab: StateFlow<DeviceToolTab> = _selectedToolTab.asStateFlow()
+
+    private val _sharedToolText = MutableStateFlow<String?>(null)
+    val sharedToolText: StateFlow<String?> = _sharedToolText.asStateFlow()
 
     private val _sortOption = MutableStateFlow(SortOption.RELEVANCE)
     val sortOption: StateFlow<SortOption> = _sortOption.asStateFlow()
@@ -197,6 +220,7 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
     private var activeGovtSearchJob: Job? = null
 
     init {
+        LiveOtaPatchService.applyStoredPatchOnStartup(application)
         viewModelScope.launch {
             repository.ensureCatalogSeeded()
         }
@@ -213,6 +237,7 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
         }
         refreshMoviePosters(forceRefresh = false)
         checkForUpdates(manual = false)
+        checkForOtaPatch(manual = false)
     }
 
     fun refreshMoviePosters(forceRefresh: Boolean = true) {
@@ -221,7 +246,7 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
             _isFetchingPosters.value = true
             try {
                 val updated = posterLookupService.resolveMissingPosters(
-                    movies = premiumMovies,
+                    movies = _premiumMovies.value,
                     existingCache = _resolvedPosterUrls.value,
                     forceRefresh = forceRefresh
                 )
@@ -265,11 +290,13 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun checkForUpdates(manual: Boolean = true) {
-        if (_appUpdateState.value is AppUpdateState.Checking) return
         if (manual) {
             _isUpdateDialogOpen.value = true
             _isUpdateBannerDismissed.value = false
+            _isOtaBannerDismissed.value = false
+            checkForOtaPatch(manual = true)
         }
+        if (_appUpdateState.value is AppUpdateState.Checking) return
         viewModelScope.launch {
             _appUpdateState.value = AppUpdateState.Checking
             val result = appUpdateChecker.checkForUpdate()
@@ -282,11 +309,65 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun checkForOtaPatch(manual: Boolean = true) {
+        val curr = _otaPatchState.value
+        if (curr is OtaPatchState.Checking || curr is OtaPatchState.Downloading || curr is OtaPatchState.ReadyToRestart) {
+            return
+        }
+        if (manual) {
+            _isOtaBannerDismissed.value = false
+        }
+        viewModelScope.launch {
+            _otaPatchState.value = OtaPatchState.Checking
+            val result = LiveOtaPatchService.checkForPatch(getApplication())
+            _otaPatchState.value = if (!manual && result is OtaPatchState.Error) {
+                OtaPatchState.Idle
+            } else {
+                result
+            }
+        }
+    }
+
+    fun downloadAndApplyOtaPatch(patch: RemoteOtaPatch) {
+        if (_otaPatchState.value is OtaPatchState.Downloading) return
+        viewModelScope.launch {
+            _otaPatchState.value = OtaPatchState.Downloading(
+                patch = patch,
+                progress = 0.05f,
+                downloadedBytes = 0L,
+                totalBytes = patch.sizeBytes.coerceAtLeast(1L)
+            )
+            val appliedPatch = LiveOtaPatchService.downloadAndStagePatch(
+                context = getApplication(),
+                patch = patch
+            ) { progress, downloaded, total ->
+                _otaPatchState.value = OtaPatchState.Downloading(
+                    patch = patch,
+                    progress = progress,
+                    downloadedBytes = downloaded,
+                    totalBytes = total
+                )
+            }
+            _premiumMovies.value = LiveOtaPatchService.mergeMovies(
+                PremiumCatalogData.allCatalogMovies,
+                getApplication()
+            )
+            _otaAnnouncementBanner.value = LiveOtaPatchService.getStoredAnnouncementBanner(getApplication())
+            repository.ensureCatalogSeeded()
+            _otaPatchState.value = OtaPatchState.ReadyToRestart(appliedPatch)
+        }
+    }
+
     fun openUpdateDialog() {
         _isUpdateDialogOpen.value = true
         val state = _appUpdateState.value
         if (state is AppUpdateState.Idle || state is AppUpdateState.Error) {
             checkForUpdates(manual = true)
+        } else {
+            val ota = _otaPatchState.value
+            if (ota is OtaPatchState.Idle || ota is OtaPatchState.Error) {
+                checkForOtaPatch(manual = true)
+            }
         }
     }
 
@@ -296,6 +377,10 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
 
     fun dismissUpdateBanner() {
         _isUpdateBannerDismissed.value = true
+    }
+
+    fun dismissOtaBanner() {
+        _isOtaBannerDismissed.value = true
     }
 
     fun onSearchQueryChanged(newQuery: String) {
@@ -437,6 +522,15 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
         _isShowingDirectoryOverlay.value = false
         _isShowingResultsScreen.value = false
         _isShowingToolsOverlay.value = true
+    }
+
+    fun openLinkInspectorWithText(text: String) {
+        _sharedToolText.value = text
+        openToolsOverlay(DeviceToolTab.SCAM_CHECKER)
+    }
+
+    fun consumeSharedToolText() {
+        _sharedToolText.value = null
     }
 
     fun closeToolsOverlay() {

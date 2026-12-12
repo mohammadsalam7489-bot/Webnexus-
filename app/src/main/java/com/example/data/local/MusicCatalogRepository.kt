@@ -22,7 +22,7 @@ object MusicCatalogRepository {
         return "https://music.youtube.com/search?q=$encoded"
     }
 
-    val radioPresets: List<RadioCategoryPreset> = listOf(
+    private val defaultRadioPresets: List<RadioCategoryPreset> = listOf(
         RadioCategoryPreset("bollywood", "Bollywood Hits", "bollywood"),
         RadioCategoryPreset("bhojpuri", "Bhojpuri DJ", "bhojpuri"),
         RadioCategoryPreset("south", "South India", "tamil"),
@@ -35,7 +35,7 @@ object MusicCatalogRepository {
         RadioCategoryPreset("edm", "Workout & Phonk", "electronic")
     )
 
-    val trendingArtistPills: List<String> = listOf(
+    private val defaultTrendingArtistPills: List<String> = listOf(
         "Instagram Trending Reels",
         "Pawan Singh",
         "Khesari Lal Yadav",
@@ -54,13 +54,45 @@ object MusicCatalogRepository {
      * Full-length open viral queries used in the Viral Carousel (JioSaavn + YT Audio + Audius + Live Radio)
      * so every slide plays 100% full-length audio natively inside WebNexus.
      */
-    val fullViralShowcaseQueries: List<Pair<String, String>> = listOf(
+    private val defaultFullViralShowcaseQueries: List<Pair<String, String>> = listOf(
         "instagram viral hindi reels trending song" to "META REELS 🔥 • FULL",
         "pawan singh bhojpuri trending dj" to "BHOJPURI VIRAL • FULL",
         "pushpa 2 kissik south viral hit" to "SOUTH VIRAL • FULL",
         "aaj ki raat stree 2 trending" to "BOLLYWOOD HIT • FULL",
         "karan aujla tauba tauba punjabi" to "PUNJABI HIT • FULL"
     )
+
+    @Volatile
+    private var otaExtraRadioPresets: List<RadioCategoryPreset> = emptyList()
+
+    @Volatile
+    private var otaTrendingPills: List<String> = emptyList()
+
+    @Volatile
+    private var otaViralQueries: List<Pair<String, String>> = emptyList()
+
+    val radioPresets: List<RadioCategoryPreset>
+        get() = (otaExtraRadioPresets + defaultRadioPresets).distinctBy { it.id }
+
+    val trendingArtistPills: List<String>
+        get() = (otaTrendingPills + defaultTrendingArtistPills).distinct()
+
+    val fullViralShowcaseQueries: List<Pair<String, String>>
+        get() = if (otaViralQueries.isNotEmpty()) {
+            (otaViralQueries + defaultFullViralShowcaseQueries).distinctBy { it.first }
+        } else {
+            defaultFullViralShowcaseQueries
+        }
+
+    fun applyOtaMusicOverrides(
+        trendingPills: List<String> = emptyList(),
+        viralQueries: List<Pair<String, String>> = emptyList(),
+        extraRadioPresets: List<RadioCategoryPreset> = emptyList()
+    ) {
+        otaTrendingPills = trendingPills
+        otaViralQueries = viralQueries
+        otaExtraRadioPresets = extraRadioPresets
+    }
 
     private val saavnQueriesByMood: Map<MusicMood, List<String>> = mapOf(
         MusicMood.ALL to listOf(

@@ -52,6 +52,21 @@ object ScamLinkAnalyzer {
         "mod-apk", "free-money", "bonus-claim", "verify-pan-now"
     )
 
+    private val urlInMessageRegex = Regex(
+        """(?i)\b(?:https?://|www\.)[^\s<>"{}|\\^`\[\]]+|\b(?:[a-z0-9-]+\.)+(?:gov\.in|nic\.in|ac\.in|edu\.in|co\.in|org\.in|com|org|net|in|io|ly|gl|gd|gy|tk|ml|ga|cf|gq|top|xyz|buzz|click|loan|info|biz|me|cc|tv|app|dev)(?:/[^\s<>"{}|\\^`\[\]]*)?"""
+    )
+
+    fun extractLinksFromText(rawText: String): List<String> {
+        if (rawText.isBlank()) return emptyList()
+        return urlInMessageRegex.findAll(rawText)
+            .map { match ->
+                match.value.trim().trimEnd('.', ',', ';', ')', ']', '!', '?')
+            }
+            .filter { it.contains('.') }
+            .distinct()
+            .toList()
+    }
+
     fun analyze(rawInput: String): LinkSafetyReport {
         val trimmed = rawInput.trim()
         if (trimmed.isBlank()) {
@@ -59,16 +74,22 @@ object ScamLinkAnalyzer {
                 normalizedUrl = "",
                 host = "",
                 verdict = LinkSafetyVerdict.CAUTION,
-                summary = "Paste any link or domain above to check if it is safe.",
+                summary = "Paste any SMS, WhatsApp message, or website link above to check if it is safe.",
                 checks = emptyList()
             )
         }
 
-        val hadHttpScheme = trimmed.startsWith("http://", ignoreCase = true)
+        val targetLink = if (trimmed.contains(' ') || trimmed.contains('\n')) {
+            extractLinksFromText(trimmed).firstOrNull() ?: trimmed
+        } else {
+            trimmed
+        }
+
+        val hadHttpScheme = targetLink.startsWith("http://", ignoreCase = true)
         val candidateUrl = when {
-            trimmed.startsWith("https://", ignoreCase = true) ||
-                trimmed.startsWith("http://", ignoreCase = true) -> trimmed
-            else -> "https://$trimmed"
+            targetLink.startsWith("https://", ignoreCase = true) ||
+                targetLink.startsWith("http://", ignoreCase = true) -> targetLink
+            else -> "https://$targetLink"
         }
 
         val uri = runCatching { URI(candidateUrl) }.getOrNull()

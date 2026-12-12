@@ -28,7 +28,6 @@ import com.example.data.network.UniversalEducationSearchService
 import com.example.model.CurriculumVerificationStatus
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
-import com.example.data.local.GovtGuidesData
 import com.example.security.AppCheckMode
 import com.example.security.resolveAppCheckMode
 import com.example.ui.WebNexusViewModel
@@ -407,15 +406,11 @@ class WebNexusUnitTest {
 
         val shortener = ScamLinkAnalyzer.analyze("https://bit.ly/free-govt-scheme")
         assertEquals(LinkSafetyVerdict.CAUTION, shortener.verdict)
-    }
 
-    @Test
-    fun `offline govt document guides cover major tasks with valid https official urls`() {
-        val guides = GovtGuidesData.guides
-        assertTrue(guides.size >= 8)
-        assertTrue(guides.all { it.requiredDocs.isNotEmpty() && it.steps.isNotEmpty() })
-        assertTrue(guides.all { it.officialPortalUrl.startsWith("https://") })
-        assertTrue(guides.all { it.photoSpec.isNotBlank() })
+        val smsText = "PM Kisan 2000 KYC urgent click http://pm-kisan-free-money.tk/claim.apk now!"
+        val extracted = ScamLinkAnalyzer.extractLinksFromText(smsText)
+        assertEquals(listOf("http://pm-kisan-free-money.tk/claim.apk"), extracted)
+        assertEquals(LinkSafetyVerdict.HIGH_RISK, ScamLinkAnalyzer.analyze(smsText).verdict)
     }
 
     @Test

@@ -31,10 +31,10 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
-import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -260,7 +260,7 @@ fun GovtServicesScreen(
                 }
             }
 
-            // Offline Form Helper Strip (Photo KB Resizer + Document Checklists)
+            // Quick Form & Link Utility Strip (Photo/PDF KB + Live Link Scam Check)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -283,7 +283,7 @@ fun GovtServicesScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Photo / PDF KB",
+                            text = "Photo & PDF KB",
                             style = MaterialTheme.typography.labelMedium,
                             color = SoftViolet,
                             maxLines = 1,
@@ -291,25 +291,25 @@ fun GovtServicesScreen(
                         )
                     }
                     OutlinedButton(
-                        onClick = { onOpenTool(DeviceToolTab.DOC_GUIDES) },
+                        onClick = { onOpenTool(DeviceToolTab.SCAM_CHECKER) },
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .testTag("govt_open_guides_button")
+                            .testTag("govt_open_link_check_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.FactCheck,
+                            imageVector = Icons.Rounded.Security,
                             contentDescription = null,
-                            tint = OfficialGold,
+                            tint = ElectricCyan,
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Docs & Steps",
+                            text = "Live Link Check",
                             style = MaterialTheme.typography.labelMedium,
-                            color = OfficialGold,
+                            color = ElectricCyan,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
