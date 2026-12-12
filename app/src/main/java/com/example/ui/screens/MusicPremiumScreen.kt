@@ -541,9 +541,20 @@ fun MusicPremiumScreen(
             val resolvedUrl = if (isLocalContent) {
                 rawStreamUrl
             } else {
-                MusicOnlineSearchService.resolveFinalStreamUrl(rawStreamUrl, track.isLiveRadio)
+                val primary = MusicOnlineSearchService.resolveFinalStreamUrl(rawStreamUrl, track.isLiveRadio)
+                if (primary.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                    MusicOnlineSearchService.findFirstPlayableFullStream(track.title, track.artist).orEmpty()
+                } else {
+                    primary
+                }
             }
             if (activePlayerTrack?.id != targetId) return@launch
+            if (resolvedUrl.isBlank()) {
+                isAudioBuffering = false
+                isAudioPlaying = false
+                playerStatusNote = "Ye stream abhi server par busy hai. Dusra result ya Next song try karo."
+                return@launch
+            }
 
             val updatedTrack = track.copy(previewAudioUrl = resolvedUrl)
             val combinedQueue = buildList {
@@ -822,7 +833,7 @@ fun MusicPremiumScreen(
                             Box(modifier = Modifier.weight(1f)) {
                                 if (searchQuery.isEmpty()) {
                                     Text(
-                                        text = "Search any real song or singer (Arijit, Karan Aujla, Lofi)...",
+                                        text = "Search any song: Bhojpuri, Hindi, South, Meta Reels...",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextMuted
                                     )
@@ -1239,7 +1250,7 @@ fun MusicPremiumScreen(
                                                 color = ElectricCyan
                                             )
                                             Text(
-                                                text = "Upar koi bhi gaana, remix, lo-fi ya singer search karo. Full songs, Internet Archive tracks aur 24/7 Bollywood/Punjabi Live Radio seedha WebNexus ke apne player me bajenge.",
+                                                text = "Upar koi bhi Bhojpuri, Hindi, South, Punjabi ya Meta/Instagram Reels viral gaana search karo. Full-length songs aur 24/7 Radio seedha WebNexus me bajenge.",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = TextSecondary
                                             )

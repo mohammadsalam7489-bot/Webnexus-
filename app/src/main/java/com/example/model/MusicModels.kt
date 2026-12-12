@@ -2,6 +2,9 @@ package com.example.model
 
 enum class MusicMood(val label: String) {
     ALL("All Vibes"),
+    META_REELS("Meta Reels 🔥"),
+    BHOJPURI("Bhojpuri"),
+    SOUTH("South Hits"),
     BOLLYWOOD("Bollywood"),
     PUNJABI("Punjabi"),
     LOFI_CHILL("Lo-Fi Chill"),

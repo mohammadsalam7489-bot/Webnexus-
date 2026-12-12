@@ -993,10 +993,17 @@ class WebNexusUnitTest {
     @Test
     fun `smart radio tag inference and audius multi query expansion map indian and global searches cleanly`() {
         assertEquals("bollywood", MusicCatalogRepository.inferSmartRadioTag("Arijit Singh Kesariya"))
+        assertEquals("bhojpuri", MusicCatalogRepository.inferSmartRadioTag("Pawan Singh Bhojpuri DJ"))
+        assertEquals("tamil", MusicCatalogRepository.inferSmartRadioTag("Pushpa 2 Anirudh South Hit"))
         assertEquals("punjabi", MusicCatalogRepository.inferSmartRadioTag("Karan Aujla Tauba Tauba"))
         assertEquals("lofi", MusicCatalogRepository.inferSmartRadioTag("Hindi Lofi Study Mix"))
         assertEquals("hindi", MusicCatalogRepository.inferSmartRadioTag("90s Kumar Sanu Retro"))
         assertEquals("indian", MusicCatalogRepository.inferSmartRadioTag("Nusrat Fateh Ali Khan Sufi"))
+
+        MusicMood.entries.forEach { mood ->
+            assertTrue(MusicCatalogRepository.getSaavnMoodQuery(mood, 0).isNotBlank())
+            assertTrue(MusicCatalogRepository.getYtMusicMoodQuery(mood, 0).isNotBlank())
+        }
 
         val expanded = MusicOnlineSearchService.buildAudiusExpansionTerms(
             cleaned = "arijit singh lofi",
@@ -1005,6 +1012,123 @@ class WebNexusUnitTest {
         assertTrue(expanded.contains("arijit singh"))
         assertTrue(expanded.contains("singh lofi"))
         assertTrue(expanded.contains("arijit lofi"))
+    }
+
+    @Test
+    fun `saavn and youtube audio parsers decode bhojpuri south and meta viral streams cleanly`() {
+        val saavnJson = """
+            {
+              "success": true,
+              "data": {
+                "results": [
+                  {
+                    "id": "bhoj_991",
+                    "name": "Lollipop &amp; Lagelu",
+                    "year": "2024",
+                    "duration": 235,
+                    "language": "bhojpuri",
+                    "album": { "name": "Bhojpuri &quot;DJ&quot; Special" },
+                    "artists": { "primary": [ { "name": "Pawan Singh" } ] },
+                    "image": [
+                      { "quality": "150x150", "url": "https://c.saavncdn.com/art_150.jpg" },
+                      { "quality": "500x500", "url": "https://c.saavncdn.com/art_500.jpg" }
+                    ],
+                    "downloadUrl": [
+                      { "quality": "96kbps", "url": "https://aac.saavncdn.com/track_96.mp4" },
+                      { "quality": "320kbps", "url": "https://aac.saavncdn.com/track_320.mp4" }
+                    ]
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val saavnTracks = MusicOnlineSearchService.parseSaavnSongsJson(saavnJson)
+        assertEquals(1, saavnTracks.size)
+        val bhoj = saavnTracks.first()
+        assertEquals("saavn_bhoj_991", bhoj.id)
+        assertEquals("Lollipop & Lagelu", bhoj.title)
+        assertEquals("Pawan Singh", bhoj.artist)
+        assertEquals("Bhojpuri \"DJ\" Special", bhoj.album)
+        assertEquals(MusicMood.BHOJPURI, bhoj.mood)
+        assertEquals("https://c.saavncdn.com/art_500.jpg", bhoj.artworkUrl)
+        assertEquals("https://aac.saavncdn.com/track_320.mp4", bhoj.previewAudioUrl)
+        assertEquals("Full • 320kbps", bhoj.sourceBadge)
+        assertEquals("3:55", bhoj.durationLabel)
+        assertTrue(bhoj.isFullStream)
+
+        val pipedSearchJson = """
+            {
+              "items": [
+                {
+                  "url": "/watch?v=dQw4w9WgXcQ",
+                  "title": "Pushpa 2 Kissik Viral Reels Edit",
+                  "uploaderName": "South Mass Beats",
+                  "duration": 212,
+                  "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"
+                },
+                {
+                  "url": "/watch?v=shortClip01",
+                  "title": "Too Short Clip",
+                  "uploaderName": "Shorts",
+                  "duration": 15
+                }
+              ]
+            }
+        """.trimIndent()
+        val pipedTracks = MusicOnlineSearchService.parsePipedSearchJson(pipedSearchJson)
+        assertEquals(1, pipedTracks.size)
+        val ytTrack = pipedTracks.first()
+        assertEquals("webyt_dQw4w9WgXcQ", ytTrack.id)
+        assertEquals("webyt://dQw4w9WgXcQ", ytTrack.previewAudioUrl)
+        assertEquals(MusicMood.SOUTH, ytTrack.mood)
+        assertEquals("YT Audio • Full", ytTrack.sourceBadge)
+
+        val pipedStreamsJson = """
+            {
+              "audioStreams": [
+                { "url": "https://cdn.example.com/audio_opus.webm", "mimeType": "audio/webm", "bitrate": 160000 },
+                { "url": "https://cdn.example.com/audio_aac.m4a", "mimeType": "audio/mp4", "bitrate": 128000 }
+              ]
+            }
+        """.trimIndent()
+        assertEquals(
+            "https://cdn.example.com/audio_aac.m4a",
+            MusicOnlineSearchService.parsePipedAudioStreamsJson(pipedStreamsJson)
+        )
+
+        val invidiousSearchJson = """
+            [
+              {
+                "videoId": "abcXYZ12345",
+                "title": "Instagram Trending Reel Song 2025",
+                "author": "Meta Viral Audio",
+                "lengthSeconds": 195,
+                "videoThumbnails": [
+                  { "quality": "medium", "url": "https://inv.example.com/vi/abcXYZ12345/mqdefault.jpg" },
+                  { "quality": "high", "url": "https://inv.example.com/vi/abcXYZ12345/hqdefault.jpg" }
+                ]
+              }
+            ]
+        """.trimIndent()
+        val invTracks = MusicOnlineSearchService.parseInvidiousSearchJson(invidiousSearchJson)
+        assertEquals(1, invTracks.size)
+        assertEquals("webyt_abcXYZ12345", invTracks.first().id)
+        assertEquals("webyt://abcXYZ12345", invTracks.first().previewAudioUrl)
+        assertEquals(MusicMood.META_REELS, invTracks.first().mood)
+        assertEquals("https://inv.example.com/vi/abcXYZ12345/hqdefault.jpg", invTracks.first().artworkUrl)
+
+        val invStreamsJson = """
+            {
+              "adaptiveFormats": [
+                { "type": "video/mp4", "url": "https://cdn.example.com/video.mp4", "bitrate": "1200000" },
+                { "type": "audio/mp4; codecs=\"mp4a.40.2\"", "url": "https://cdn.example.com/audio_hd.m4a", "bitrate": "130000" }
+              ]
+            }
+        """.trimIndent()
+        assertEquals(
+            "https://cdn.example.com/audio_hd.m4a",
+            MusicOnlineSearchService.parseInvidiousAudioStreamsJson(invStreamsJson)
+        )
     }
 
     @Test

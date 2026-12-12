@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 sealed interface MusicOnlineSearchState {
@@ -33,13 +34,37 @@ internal data class ArchiveSearchDoc(
 
 /**
  * Multi-source keyless full-length native audio engine (100% in-app playback, zero external hops):
- * 1) Audius Open Streaming API -> Full-length real tracks, remixes, lo-fi & covers (2-8 mins), ZERO ads.
- * 2) Internet Archive (archive.org) -> Full-length MP3/M4A/OGG recordings, ZERO ads.
- * 3) Radio Browser Open API -> Continuous 24/7 HTTPS live music stations (Bollywood, Punjabi, Lo-Fi, Retro, Sufi).
+ * 1) JioSaavn Open Community Mirrors -> Full 320kbps/160kbps Bollywood, Bhojpuri, South (Tamil/Telugu/Kannada/Malayalam), Punjabi & Indian Indie songs.
+ * 2) Piped / Invidious YT Audio Mirrors -> Spotify-scale catalog for Meta/Instagram Reels viral hits, remixes, slowed+reverb, DJ mixes & any rare track.
+ * 3) Audius Open Streaming API -> Full-length independent/remix tracks, ZERO ads.
+ * 4) Internet Archive (archive.org) -> Full-length MP3/M4A/OGG recordings.
+ * 5) Radio Browser Open API -> Continuous 24/7 HTTPS live music stations (Bollywood, Bhojpuri, South, Punjabi, Lo-Fi, Retro, Sufi).
  */
 object MusicOnlineSearchService {
 
+    const val WEBYT_SCHEME = "webyt://"
+
     private const val FALLBACK_AUDIUS_HOST = "https://discoveryprovider.audius.co"
+    private const val YT_CACHE_TTL_MS = 20 * 60 * 1000L
+
+    private val SAAVN_HOSTS = listOf(
+        "https://saavn.sumit.co",
+        "https://jiosaavn-api-privatecvc2.vercel.app",
+        "https://saavn.dev"
+    )
+
+    private val PIPED_HOSTS = listOf(
+        "https://pipedapi.kavin.rocks",
+        "https://api.piped.private.coffee",
+        "https://pipedapi.adminforge.de"
+    )
+
+    private val INVIDIOUS_HOSTS = listOf(
+        "https://inv.nadeko.net",
+        "https://iv.datura.network",
+        "https://invidious.nerdvpn.de"
+    )
+
     private val RADIO_BROWSER_HOSTS = listOf(
         "https://de1.api.radio-browser.info",
         "https://fi1.api.radio-browser.info",
@@ -49,50 +74,71 @@ object MusicOnlineSearchService {
     @Volatile
     private var cachedAudiusHost: String? = null
 
+    private val resolvedYtStreamCache = ConcurrentHashMap<String, Pair<String, Long>>()
+
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(12, TimeUnit.SECONDS)
+            .connectTimeout(7, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
     }
 
     suspend fun fetchTrendingAdFreeTracks(): List<MusicTrack> = withContext(Dispatchers.IO) {
-        val host = resolveAudiusHost()
-        fetchAudiusEndpoint(
-            url = "$host/v1/tracks/trending?app_name=WebNexus&limit=20",
-            host = host
-        )
+        coroutineScope {
+            val saavnHindiDeferred = async { searchSaavnSongs("hindi viral trending 2025", limit = 8) }
+            val saavnRegionalDeferred = async { searchSaavnSongs("pawan singh bhojpuri pushpa 2", limit = 6) }
+            val ytReelsDeferred = async { searchYoutubeAudioTracks("instagram trending reels song india 2025", limit = 6) }
+            val audiusDeferred = async {
+                val host = resolveAudiusHost()
+                fetchAudiusEndpoint(
+                    url = "$host/v1/tracks/trending?app_name=WebNexus&limit=8",
+                    host = host
+                )
+            }
+
+            interleaveAllSources(
+                saavnSongs = (saavnHindiDeferred.await() + saavnRegionalDeferred.await()).distinctBy { it.id },
+                ytSongs = ytReelsDeferred.await(),
+                audiusSongs = audiusDeferred.await(),
+                archiveSongs = emptyList()
+            ).take(24)
+        }
     }
 
     /**
-     * Fetches 100% FULL-LENGTH trending & viral showcase tracks (Audius Trending + Viral Hindi/Punjabi/Lo-Fi
-     * full remixes + Live 24/7 Bollywood/Punjabi Radio) with HD cover art. Zero 30s cutoffs.
+     * Fetches 100% FULL-LENGTH trending & viral showcase tracks across Meta Reels, Bhojpuri,
+     * South Indian, Bollywood, Punjabi + Live 24/7 Radio with HD cover art. Zero 30s cutoffs.
      */
     suspend fun fetchViralReelShowcase(): List<MusicTrack> = withContext(Dispatchers.IO) {
         coroutineScope {
             val host = resolveAudiusHost()
-            val trendingDeferred = async {
-                fetchAudiusEndpoint(
-                    url = "$host/v1/tracks/trending?app_name=WebNexus&limit=10",
-                    host = host
-                ).filter { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
-                    .take(5)
-                    .mapIndexed { idx, track ->
-                        track.copy(viralBadge = if (idx == 0) "TRENDING FULL #1" else "FULL • AD-FREE")
-                    }
-            }
-
             val viralFullDeferred = MusicCatalogRepository.fullViralShowcaseQueries.map { (query, badge) ->
                 async {
-                    val encoded = URLEncoder.encode(query, "UTF-8")
-                    fetchAudiusEndpoint(
-                        url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=4",
-                        host = host
-                    ).firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
-                        ?.copy(viralBadge = badge)
+                    val saavnHit = searchSaavnSongs(query, limit = 3)
+                        .firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
+                    val hit = saavnHit
+                        ?: searchYoutubeAudioTracks(query, limit = 3)
+                            .firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
+                        ?: run {
+                            val encoded = URLEncoder.encode(query, "UTF-8")
+                            fetchAudiusEndpoint(
+                                url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=4",
+                                host = host
+                            ).firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
+                        }
+                    hit?.copy(viralBadge = badge)
                 }
+            }
+
+            val trendingSaavnDeferred = async {
+                searchSaavnSongs("trending reels hindi 2025", limit = 6)
+                    .filter { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
+                    .take(3)
+                    .mapIndexed { idx, track ->
+                        track.copy(viralBadge = if (idx == 0) "TRENDING FULL #1" else "FULL HD • AD-FREE")
+                    }
             }
 
             val radioDeferred = async {
@@ -103,7 +149,7 @@ object MusicOnlineSearchService {
             }
 
             val viralFull = viralFullDeferred.awaitAll().filterNotNull()
-            val trendingFull = trendingDeferred.await()
+            val trendingFull = trendingSaavnDeferred.await()
             val liveRadio = radioDeferred.await()
 
             val combined = mutableListOf<MusicTrack>()
@@ -118,40 +164,48 @@ object MusicOnlineSearchService {
     }
 
     /**
-     * Fetches 100% FULL-LENGTH songs across Audius, Internet Archive, and 24/7 Live Radio
-     * for any selected MusicMood and page. Zero 30-second previews.
+     * Fetches 100% FULL-LENGTH songs across JioSaavn Mirrors, Piped/Invidious YT Audio,
+     * Audius, Internet Archive, and 24/7 Live Radio for any selected MusicMood and page.
      */
     suspend fun fetchLiveMoodFeed(mood: MusicMood, page: Int = 0): List<MusicTrack> = withContext(Dispatchers.IO) {
+        val saavnQuery = MusicCatalogRepository.getSaavnMoodQuery(mood, page)
+        val ytQuery = MusicCatalogRepository.getYtMusicMoodQuery(mood, page)
         val (_, audiusQuery) = MusicCatalogRepository.getMoodQueryPair(mood, page)
         val archiveQuery = MusicCatalogRepository.getArchiveMoodQuery(mood, page)
         val radioTag = MusicCatalogRepository.getRadioTagForMood(mood)
 
         coroutineScope {
+            val saavnDeferred = async {
+                searchSaavnSongs(saavnQuery, limit = 14)
+            }
+            val ytDeferred = async {
+                searchYoutubeAudioTracks(ytQuery, limit = 8)
+            }
             val audiusDeferred = async {
                 val host = resolveAudiusHost()
                 val url = if (audiusQuery.isBlank()) {
-                    val offset = page * 14
-                    "$host/v1/tracks/trending?app_name=WebNexus&limit=14&offset=$offset"
+                    val offset = page * 8
+                    "$host/v1/tracks/trending?app_name=WebNexus&limit=8&offset=$offset"
                 } else {
                     val encoded = URLEncoder.encode(audiusQuery, "UTF-8")
-                    "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=14"
+                    "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=8"
                 }
                 fetchAudiusEndpoint(url = url, host = host)
             }
-
             val archiveDeferred = async {
-                fetchArchiveAudioTracks(archiveQuery, maxDocs = 6)
+                fetchArchiveAudioTracks(archiveQuery, maxDocs = 4)
             }
-
             val radioDeferred = async {
                 if (page == 0) {
-                    fetchLiveRadioStations(queryOrTag = radioTag, byTag = true, limit = 6).take(3)
+                    fetchLiveRadioStations(queryOrTag = radioTag, byTag = true, limit = 5).take(3)
                 } else {
                     emptyList()
                 }
             }
 
-            val fullTracks = interleaveFullSources(
+            val fullTracks = interleaveAllSources(
+                saavnSongs = saavnDeferred.await(),
+                ytSongs = ytDeferred.await(),
                 audiusSongs = audiusDeferred.await(),
                 archiveSongs = archiveDeferred.await()
             )
@@ -161,9 +215,9 @@ object MusicOnlineSearchService {
     }
 
     /**
-     * Native in-app multi-query search across Audius, Internet Archive, and Smart 24/7 Radio.
-     * Automatically expands multi-word Bollywood/Punjabi queries so users get full-length
-     * tracks, remixes, lo-fi versions, and matching live radio right inside WebNexus's player.
+     * Universal Spotify-scale in-app search across JioSaavn Mirrors, Piped/Invidious YT Audio,
+     * Audius, Internet Archive, and Smart 24/7 Radio. Covers Bhojpuri, Hindi, South Indian,
+     * Punjabi, English, and Meta/Instagram Trending Reels tracks with full-length playback.
      */
     suspend fun searchOnlineSongs(query: String): MusicOnlineSearchState = withContext(Dispatchers.IO) {
         val cleaned = cleanMusicQuery(query)
@@ -172,11 +226,17 @@ object MusicOnlineSearchService {
         }
 
         val combined = coroutineScope {
+            val saavnPrimaryDeferred = async {
+                searchSaavnSongs(cleaned, limit = 20)
+            }
+            val ytPrimaryDeferred = async {
+                searchYoutubeAudioTracks(cleaned, limit = 14)
+            }
             val host = resolveAudiusHost()
             val audiusPrimaryDeferred = async {
                 val encoded = URLEncoder.encode(cleaned, "UTF-8")
                 fetchAudiusEndpoint(
-                    url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=20",
+                    url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=10",
                     host = host
                 )
             }
@@ -187,41 +247,45 @@ object MusicOnlineSearchService {
                 async {
                     val encoded = URLEncoder.encode(term, "UTF-8")
                     fetchAudiusEndpoint(
-                        url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=8",
+                        url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=6",
                         host = host
                     )
                 }
             }
 
             val archiveDeferred = async {
-                fetchArchiveAudioTracks(cleaned, maxDocs = 8)
+                fetchArchiveAudioTracks(cleaned, maxDocs = 5)
             }
-
             val radioByNameDeferred = async {
-                fetchLiveRadioStations(queryOrTag = cleaned, byTag = false, limit = 6)
+                fetchLiveRadioStations(queryOrTag = cleaned, byTag = false, limit = 4)
             }
             val smartRadioTag = MusicCatalogRepository.inferSmartRadioTag(cleaned)
             val radioBySmartTagDeferred = async {
-                fetchLiveRadioStations(queryOrTag = smartRadioTag, byTag = true, limit = 6)
+                fetchLiveRadioStations(queryOrTag = smartRadioTag, byTag = true, limit = 4)
             }
 
+            val saavnHits = saavnPrimaryDeferred.await()
+            val ytHits = ytPrimaryDeferred.await()
             val primaryAudius = audiusPrimaryDeferred.await()
-            val extraAudius = if (primaryAudius.size < 6) {
+            val extraAudius = if (saavnHits.size + ytHits.size + primaryAudius.size < 8) {
                 audiusExpandedDeferred.awaitAll().flatten()
             } else {
                 emptyList()
             }
             val allAudius = (primaryAudius + extraAudius).distinctBy { it.id }
-
             val archiveHits = archiveDeferred.await()
-            val fullSongs = interleaveFullSources(
+
+            val fullSongs = interleaveSearchResults(
+                query = cleaned,
+                saavnSongs = saavnHits,
+                ytSongs = ytHits,
                 audiusSongs = allAudius,
                 archiveSongs = archiveHits
             )
 
             val namedStations = radioByNameDeferred.await()
             val tagStations = radioBySmartTagDeferred.await()
-            val radios = (namedStations + tagStations).distinctBy { it.id }.take(5)
+            val radios = (namedStations + tagStations).distinctBy { it.id }.take(4)
 
             (fullSongs + radios).distinctBy { it.id }
         }
@@ -231,7 +295,7 @@ object MusicOnlineSearchService {
         } else {
             MusicOnlineSearchState.Empty(
                 query = query.trim(),
-                message = "Abhi is keyword ke liye stream nahi mila. Chhota keyword (jaise singer ka naam) try karo ya 24/7 Radio chalao."
+                message = "Abhi is keyword ke liye stream nahi mila. Chhota keyword (jaise gaane ya singer ka naam) try karo ya 24/7 Radio chalao."
             )
         }
     }
@@ -249,6 +313,440 @@ object MusicOnlineSearchService {
             .filter { it.isNotBlank() && !it.equals(cleaned, ignoreCase = true) }
             .distinct()
             .take(3)
+    }
+
+    private fun searchSaavnSongs(query: String, limit: Int = 20): List<MusicTrack> {
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        if (encoded.isBlank()) return emptyList()
+
+        for (host in SAAVN_HOSTS) {
+            val urls = listOf(
+                "$host/api/search/songs?query=$encoded&limit=$limit",
+                "$host/search/songs?query=$encoded&limit=$limit"
+            )
+            for (url in urls) {
+                try {
+                    val req = Request.Builder()
+                        .url(url)
+                        .header("User-Agent", "WebNexusMusic/1.0")
+                        .build()
+                    val parsed = client.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use emptyList()
+                        val body = resp.body?.string().orEmpty()
+                        if (body.isBlank()) return@use emptyList()
+                        parseSaavnSongsJson(body)
+                    }
+                    if (parsed.isNotEmpty()) return parsed
+                } catch (_: Exception) {
+                    // Try next endpoint / mirror
+                }
+            }
+        }
+        return emptyList()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun parseSaavnSongsJson(rawJson: String): List<MusicTrack> {
+        return try {
+            val root = SimpleJson.parse(rawJson) as? Map<String, Any?> ?: return emptyList()
+            val dataObj = root["data"] as? Map<String, Any?>
+            val results = (dataObj?.get("results") as? List<Any?>)
+                ?: (root["results"] as? List<Any?>)
+                ?: return emptyList()
+            val seenIds = mutableSetOf<String>()
+
+            results.mapNotNull { entry ->
+                val obj = entry as? Map<String, Any?> ?: return@mapNotNull null
+                val rawId = obj["id"]?.toString()?.trim().orEmpty()
+                val rawTitle = ((obj["name"] as? String) ?: (obj["title"] as? String)).orEmpty()
+                val title = decodeHtmlEntities(rawTitle).trim()
+                if (rawId.isBlank() || title.isBlank()) return@mapNotNull null
+
+                val id = "saavn_$rawId"
+                if (!seenIds.add(id)) return@mapNotNull null
+
+                val downloadChoice = pickBestSaavnStream(obj["downloadUrl"] as? List<Any?>)
+                    ?: return@mapNotNull null
+
+                val albumObj = obj["album"] as? Map<String, Any?>
+                val album = decodeHtmlEntities(
+                    ((albumObj?.get("name") as? String) ?: (obj["album"] as? String)).orEmpty()
+                ).trim().ifBlank { "Single Release" }
+
+                val artist = extractSaavnArtists(obj)
+                val language = (obj["language"] as? String)?.trim()?.replaceFirstChar {
+                    if (it.isLowerCase()) it.titlecase() else it.toString()
+                }.orEmpty().ifBlank { "Indian Music" }
+
+                val durationSec = (obj["duration"]?.toString()?.toLongOrNull() ?: 210L).coerceAtLeast(15L)
+                val durationLabel = "%d:%02d".format(durationSec / 60L, durationSec % 60L)
+                val artworkUrl = pickBestSaavnArtwork(obj["image"] as? List<Any?>)
+                val year = (obj["year"]?.toString())?.trim()
+                    ?.take(4)
+                    ?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+                    ?: "2026"
+
+                val mood = inferMoodFromGenre("$language $album", title, artist)
+                MusicTrack(
+                    id = id,
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    mood = mood,
+                    language = language,
+                    durationLabel = durationLabel,
+                    durationMillis = durationSec * 1000L,
+                    bpm = 104,
+                    artworkUrl = artworkUrl,
+                    previewAudioUrl = downloadChoice.first,
+                    externalListenUrl = MusicCatalogRepository.buildYoutubeMusicSearchUrl(title, artist),
+                    accentHex = accentForMood(mood),
+                    isOnlineLive = true,
+                    isFullStream = true,
+                    sourceBadge = "Full • ${downloadChoice.second}",
+                    releaseYear = year
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun extractSaavnArtists(obj: Map<String, Any?>): String {
+        val artistsMap = obj["artists"] as? Map<String, Any?>
+        val primaryList = artistsMap?.get("primary") as? List<Any?>
+        val primaryNames = primaryList.orEmpty().mapNotNull { item ->
+            val map = item as? Map<String, Any?>
+            decodeHtmlEntities((map?.get("name") as? String).orEmpty()).trim().takeIf { it.isNotBlank() }
+        }.distinct()
+        if (primaryNames.isNotEmpty()) return primaryNames.take(3).joinToString(", ")
+
+        val flat = decodeHtmlEntities((obj["primaryArtists"] as? String).orEmpty()).trim()
+        if (flat.isNotBlank()) return flat
+
+        val moreInfo = obj["more_info"] as? Map<String, Any?>
+        val music = decodeHtmlEntities((moreInfo?.get("music") as? String).orEmpty()).trim()
+        return music.ifBlank { "Featured Artist" }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun pickBestSaavnArtwork(images: List<Any?>?): String? {
+        if (images.isNullOrEmpty()) return null
+        val mapped = images.mapNotNull { entry ->
+            val obj = entry as? Map<String, Any?> ?: return@mapNotNull null
+            val quality = (obj["quality"] as? String)?.trim().orEmpty()
+            val url = ((obj["url"] as? String) ?: (obj["link"] as? String))?.trim()
+                ?.replace("http://", "https://")
+                ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                ?: return@mapNotNull null
+            quality to url
+        }
+        return mapped.firstOrNull { "500" in it.first }?.second
+            ?: mapped.firstOrNull { "150" in it.first }?.second
+            ?: mapped.lastOrNull()?.second
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun pickBestSaavnStream(downloads: List<Any?>?): Pair<String, String>? {
+        if (downloads.isNullOrEmpty()) return null
+        val mapped = downloads.mapNotNull { entry ->
+            val obj = entry as? Map<String, Any?> ?: return@mapNotNull null
+            val quality = (obj["quality"] as? String)?.trim().orEmpty().ifBlank { "HD" }
+            val url = ((obj["url"] as? String) ?: (obj["link"] as? String))?.trim()
+                ?.replace("http://", "https://")
+                ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                ?: return@mapNotNull null
+            quality to url
+        }
+        val preferredOrder = listOf("320kbps", "160kbps", "96kbps", "48kbps")
+        preferredOrder.forEach { target ->
+            mapped.firstOrNull { it.first.equals(target, ignoreCase = true) }?.let {
+                return it.second to target
+            }
+        }
+        return mapped.lastOrNull()?.let { it.second to it.first }
+    }
+
+    private fun searchYoutubeAudioTracks(query: String, limit: Int = 12): List<MusicTrack> {
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        if (encoded.isBlank()) return emptyList()
+
+        for (host in PIPED_HOSTS) {
+            val urls = listOf(
+                "$host/search?q=$encoded&filter=music_songs",
+                "$host/search?q=$encoded&filter=videos"
+            )
+            for (url in urls) {
+                try {
+                    val req = Request.Builder()
+                        .url(url)
+                        .header("User-Agent", "WebNexusMusic/1.0")
+                        .build()
+                    val parsed = client.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use emptyList()
+                        val body = resp.body?.string().orEmpty()
+                        if (body.isBlank()) return@use emptyList()
+                        parsePipedSearchJson(body).take(limit)
+                    }
+                    if (parsed.isNotEmpty()) return parsed
+                } catch (_: Exception) {
+                    // Try next Piped filter / mirror
+                }
+            }
+        }
+
+        for (host in INVIDIOUS_HOSTS) {
+            try {
+                val req = Request.Builder()
+                    .url("$host/api/v1/search?q=$encoded&type=video")
+                    .header("User-Agent", "WebNexusMusic/1.0")
+                    .build()
+                val parsed = client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use emptyList()
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isBlank()) return@use emptyList()
+                    parseInvidiousSearchJson(body).take(limit)
+                }
+                if (parsed.isNotEmpty()) return parsed
+            } catch (_: Exception) {
+                // Try next Invidious mirror
+            }
+        }
+        return emptyList()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun parsePipedSearchJson(rawJson: String): List<MusicTrack> {
+        return try {
+            val root = SimpleJson.parse(rawJson) as? Map<String, Any?> ?: return emptyList()
+            val items = root["items"] as? List<Any?> ?: return emptyList()
+            val seen = mutableSetOf<String>()
+
+            items.mapNotNull { entry ->
+                val obj = entry as? Map<String, Any?> ?: return@mapNotNull null
+                val rawUrl = (obj["url"] as? String)?.trim().orEmpty()
+                val videoId = extractYoutubeVideoId(rawUrl) ?: return@mapNotNull null
+                val title = decodeHtmlEntities((obj["title"] as? String).orEmpty()).trim()
+                if (title.isBlank() || !seen.add(videoId)) return@mapNotNull null
+
+                val durationSec = (obj["duration"] as? Number)?.toLong() ?: 0L
+                if (durationSec !in 45L..900L) return@mapNotNull null
+
+                val artist = decodeHtmlEntities((obj["uploaderName"] as? String).orEmpty())
+                    .trim()
+                    .ifBlank { "YouTube Music Audio" }
+                val artworkUrl = ((obj["thumbnail"] as? String)?.trim())
+                    ?.replace("http://", "https://")
+                    ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                    ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                val durationLabel = "%d:%02d".format(durationSec / 60L, durationSec % 60L)
+                val mood = inferMoodFromGenre("yt music", title, artist)
+
+                MusicTrack(
+                    id = "webyt_$videoId",
+                    title = title,
+                    artist = artist,
+                    album = "YT Music Full Audio",
+                    mood = mood,
+                    language = "Full Audio",
+                    durationLabel = durationLabel,
+                    durationMillis = durationSec * 1000L,
+                    bpm = 104,
+                    artworkUrl = artworkUrl,
+                    previewAudioUrl = "$WEBYT_SCHEME$videoId",
+                    externalListenUrl = MusicCatalogRepository.buildYoutubeMusicSearchUrl(title, artist),
+                    accentHex = accentForMood(mood),
+                    isOnlineLive = true,
+                    isFullStream = true,
+                    sourceBadge = "YT Audio • Full",
+                    releaseYear = "2026"
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun parseInvidiousSearchJson(rawJson: String): List<MusicTrack> {
+        return try {
+            val items = SimpleJson.parse(rawJson) as? List<Any?> ?: return emptyList()
+            val seen = mutableSetOf<String>()
+
+            items.mapNotNull { entry ->
+                val obj = entry as? Map<String, Any?> ?: return@mapNotNull null
+                val videoId = (obj["videoId"] as? String)?.trim().orEmpty()
+                val title = decodeHtmlEntities((obj["title"] as? String).orEmpty()).trim()
+                if (videoId.isBlank() || title.isBlank() || !seen.add(videoId)) return@mapNotNull null
+
+                val durationSec = (obj["lengthSeconds"] as? Number)?.toLong() ?: 0L
+                if (durationSec !in 45L..900L) return@mapNotNull null
+
+                val artist = decodeHtmlEntities((obj["author"] as? String).orEmpty())
+                    .trim()
+                    .ifBlank { "YouTube Music Audio" }
+
+                val thumbs = obj["videoThumbnails"] as? List<Any?>
+                val thumbUrl = thumbs.orEmpty().mapNotNull { t ->
+                    val tm = t as? Map<String, Any?> ?: return@mapNotNull null
+                    val q = (tm["quality"] as? String)?.trim().orEmpty()
+                    val raw = (tm["url"] as? String)?.trim().orEmpty()
+                    val normalized = when {
+                        raw.startsWith("//") -> "https:$raw"
+                        raw.startsWith("http://", ignoreCase = true) -> raw.replace("http://", "https://")
+                        else -> raw
+                    }.takeIf { it.startsWith("https://", ignoreCase = true) } ?: return@mapNotNull null
+                    q to normalized
+                }.let { list ->
+                    list.firstOrNull { it.first == "high" || it.first == "sddefault" }?.second
+                        ?: list.firstOrNull { it.first == "medium" || it.first == "hqdefault" }?.second
+                        ?: list.firstOrNull()?.second
+                } ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+
+                val durationLabel = "%d:%02d".format(durationSec / 60L, durationSec % 60L)
+                val mood = inferMoodFromGenre("yt music", title, artist)
+
+                MusicTrack(
+                    id = "webyt_$videoId",
+                    title = title,
+                    artist = artist,
+                    album = "YT Music Full Audio",
+                    mood = mood,
+                    language = "Full Audio",
+                    durationLabel = durationLabel,
+                    durationMillis = durationSec * 1000L,
+                    bpm = 104,
+                    artworkUrl = thumbUrl,
+                    previewAudioUrl = "$WEBYT_SCHEME$videoId",
+                    externalListenUrl = MusicCatalogRepository.buildYoutubeMusicSearchUrl(title, artist),
+                    accentHex = accentForMood(mood),
+                    isOnlineLive = true,
+                    isFullStream = true,
+                    sourceBadge = "YT Audio • Full",
+                    releaseYear = "2026"
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    internal fun extractYoutubeVideoId(rawUrl: String): String? {
+        if (rawUrl.isBlank()) return null
+        val vMatch = Regex("[?&]v=([A-Za-z0-9_-]{6,20})").find(rawUrl)?.groupValues?.getOrNull(1)
+        if (!vMatch.isNullOrBlank()) return vMatch
+        val shortMatch = Regex("youtu\\.be/([A-Za-z0-9_-]{6,20})").find(rawUrl)?.groupValues?.getOrNull(1)
+        if (!shortMatch.isNullOrBlank()) return shortMatch
+        return if (rawUrl.matches(Regex("^[A-Za-z0-9_-]{11}$"))) rawUrl else null
+    }
+
+    /**
+     * Resolves a `webyt://{videoId}` URI synchronously on the calling background/IO thread
+     * via Piped `/streams/{id}` and Invidious `/api/v1/videos/{id}` mirrors.
+     * Used by both `resolveFinalStreamUrl` and [com.example.service.MusicPlaybackService].
+     */
+    fun resolveWebYtStreamUrlBlocking(videoId: String): String? {
+        val cleanId = videoId.trim()
+        if (cleanId.isBlank()) return null
+
+        val now = System.currentTimeMillis()
+        resolvedYtStreamCache[cleanId]?.let { (cachedUrl, ts) ->
+            if (now - ts < YT_CACHE_TTL_MS) return cachedUrl
+        }
+
+        for (host in PIPED_HOSTS) {
+            try {
+                val req = Request.Builder()
+                    .url("$host/streams/$cleanId")
+                    .header("User-Agent", "WebNexusMusic/1.0")
+                    .build()
+                val streamUrl = client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isBlank()) return@use null
+                    parsePipedAudioStreamsJson(body)
+                }
+                if (!streamUrl.isNullOrBlank()) {
+                    resolvedYtStreamCache[cleanId] = streamUrl to now
+                    return streamUrl
+                }
+            } catch (_: Exception) {
+                // Try next Piped host
+            }
+        }
+
+        for (host in INVIDIOUS_HOSTS) {
+            try {
+                val req = Request.Builder()
+                    .url("$host/api/v1/videos/$cleanId")
+                    .header("User-Agent", "WebNexusMusic/1.0")
+                    .build()
+                val streamUrl = client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isBlank()) return@use null
+                    parseInvidiousAudioStreamsJson(body)
+                }
+                if (!streamUrl.isNullOrBlank()) {
+                    resolvedYtStreamCache[cleanId] = streamUrl to now
+                    return streamUrl
+                }
+            } catch (_: Exception) {
+                // Try next Invidious host
+            }
+        }
+
+        return null
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun parsePipedAudioStreamsJson(rawJson: String): String? {
+        return try {
+            val root = SimpleJson.parse(rawJson) as? Map<String, Any?> ?: return null
+            val streams = root["audioStreams"] as? List<Any?> ?: return null
+            val candidates = streams.mapNotNull { entry ->
+                val obj = entry as? Map<String, Any?> ?: return@mapNotNull null
+                val url = (obj["url"] as? String)?.trim()
+                    ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+                    ?: return@mapNotNull null
+                val mime = (obj["mimeType"] as? String).orEmpty().lowercase()
+                val bitrate = (obj["bitrate"] as? Number)?.toInt() ?: 0
+                val isMp4 = "mp4" in mime || "m4a" in mime || "aac" in mime
+                Triple(url, bitrate, isMp4)
+            }
+            candidates.sortedWith(
+                compareByDescending<Triple<String, Int, Boolean>> { it.third }
+                    .thenByDescending { it.second }
+            ).firstOrNull()?.first
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun parseInvidiousAudioStreamsJson(rawJson: String): String? {
+        return try {
+            val root = SimpleJson.parse(rawJson) as? Map<String, Any?> ?: return null
+            val formats = root["adaptiveFormats"] as? List<Any?> ?: return null
+            val candidates = formats.mapNotNull { entry ->
+                val obj = entry as? Map<String, Any?> ?: return@mapNotNull null
+                val type = (obj["type"] as? String).orEmpty().lowercase()
+                if (!type.startsWith("audio/")) return@mapNotNull null
+                val url = (obj["url"] as? String)?.trim()
+                    ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+                    ?: return@mapNotNull null
+                val bitrate = (obj["bitrate"]?.toString()?.toIntOrNull()) ?: 0
+                val isMp4 = "mp4" in type || "m4a" in type
+                Triple(url, bitrate, isMp4)
+            }
+            candidates.sortedWith(
+                compareByDescending<Triple<String, Int, Boolean>> { it.third }
+                    .thenByDescending { it.second }
+            ).firstOrNull()?.first
+        } catch (_: Exception) {
+            null
+        }
     }
 
     suspend fun fetchLiveRadioStations(
@@ -365,24 +863,77 @@ object MusicOnlineSearchService {
         }
     }
 
-    private fun interleaveFullSources(
+    private fun interleaveAllSources(
+        saavnSongs: List<MusicTrack>,
+        ytSongs: List<MusicTrack>,
         audiusSongs: List<MusicTrack>,
         archiveSongs: List<MusicTrack>
     ): List<MusicTrack> {
-        if (audiusSongs.isEmpty()) return archiveSongs
-        if (archiveSongs.isEmpty()) return audiusSongs
         val merged = mutableListOf<MusicTrack>()
-        val maxLen = maxOf(audiusSongs.size, archiveSongs.size)
+        val maxLen = maxOf(saavnSongs.size, ytSongs.size, audiusSongs.size, archiveSongs.size)
         for (i in 0 until maxLen) {
+            if (i < saavnSongs.size) merged += saavnSongs[i]
+            if (i < ytSongs.size) merged += ytSongs[i]
             if (i < audiusSongs.size) merged += audiusSongs[i]
             if (i < archiveSongs.size) merged += archiveSongs[i]
         }
         return merged.distinctBy { it.id }
     }
 
+    private fun interleaveSearchResults(
+        query: String,
+        saavnSongs: List<MusicTrack>,
+        ytSongs: List<MusicTrack>,
+        audiusSongs: List<MusicTrack>,
+        archiveSongs: List<MusicTrack>
+    ): List<MusicTrack> {
+        val qLower = query.lowercase()
+        val tokens = qLower.split(" ").filter { it.length >= 2 }
+
+        fun relevanceScore(track: MusicTrack): Int {
+            val hay = "${track.title} ${track.artist} ${track.album}".lowercase()
+            var score = 0
+            if (track.title.lowercase() == qLower) score += 120
+            else if (qLower in hay) score += 70
+            tokens.forEach { t ->
+                if (t in track.title.lowercase()) score += 25
+                else if (t in track.artist.lowercase()) score += 18
+                else if (t in hay) score += 8
+            }
+            if (track.id.startsWith("saavn_")) score += 15
+            else if (track.id.startsWith("webyt_")) score += 10
+            return score
+        }
+
+        val rankedSaavn = saavnSongs.sortedByDescending(::relevanceScore)
+        val rankedYt = ytSongs.sortedByDescending(::relevanceScore)
+        val rankedAudius = audiusSongs.sortedByDescending(::relevanceScore)
+        val rankedArchive = archiveSongs.sortedByDescending(::relevanceScore)
+
+        return interleaveAllSources(
+            saavnSongs = rankedSaavn,
+            ytSongs = rankedYt,
+            audiusSongs = rankedAudius,
+            archiveSongs = rankedArchive
+        )
+    }
+
     suspend fun findFirstPlayableFullStream(title: String, artist: String): String? = withContext(Dispatchers.IO) {
         val cleaned = cleanMusicQuery("$title $artist")
         if (cleaned.length < 2) return@withContext null
+
+        val saavnHit = searchSaavnSongs(cleaned, limit = 4)
+            .firstOrNull { !it.previewAudioUrl.isNullOrBlank() }?.previewAudioUrl
+        if (!saavnHit.isNullOrBlank()) return@withContext saavnHit
+
+        val ytHit = searchYoutubeAudioTracks(cleaned, limit = 3)
+            .firstOrNull { !it.previewAudioUrl.isNullOrBlank() }?.previewAudioUrl
+        if (!ytHit.isNullOrBlank()) {
+            val resolvedYt = resolveFinalStreamUrl(ytHit, false)
+            if (resolvedYt.startsWith("https://") || resolvedYt.startsWith("http://")) {
+                return@withContext resolvedYt
+            }
+        }
 
         val host = resolveAudiusHost()
         val encoded = URLEncoder.encode(cleaned, "UTF-8")
@@ -398,11 +949,17 @@ object MusicOnlineSearchService {
     }
 
     /**
-     * Resolves 302 CDN redirects on Audius / Archive streaming URLs before handing the direct HTTPS CDN URL
-     * to Android MediaPlayer. Live 24/7 radio URLs are passed directly without Range probes.
+     * Resolves `webyt://` YouTube audio streams via Piped/Invidious OR 302 CDN redirects on
+     * Saavn / Audius / Archive streaming URLs before handing the direct HTTPS CDN URL to ExoPlayer.
      */
     suspend fun resolveFinalStreamUrl(rawUrl: String, isLiveRadio: Boolean = false): String = withContext(Dispatchers.IO) {
         if (isLiveRadio) return@withContext rawUrl
+
+        if (rawUrl.startsWith(WEBYT_SCHEME)) {
+            val videoId = rawUrl.removePrefix(WEBYT_SCHEME)
+            return@withContext resolveWebYtStreamUrlBlocking(videoId) ?: rawUrl
+        }
+
         try {
             val headReq = Request.Builder()
                 .url(rawUrl)
@@ -659,6 +1216,18 @@ object MusicOnlineSearchService {
             .take(80)
     }
 
+    private fun decodeHtmlEntities(raw: String): String {
+        if ('&' !in raw) return raw
+        return raw
+            .replace("&quot;", "\"")
+            .replace("&#039;", "'")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+    }
+
     @Suppress("UNCHECKED_CAST")
     internal fun parseAudiusJson(rawJson: String, hostBaseUrl: String = FALLBACK_AUDIUS_HOST): List<MusicTrack> {
         return try {
@@ -792,6 +1361,9 @@ object MusicOnlineSearchService {
     }
 
     private fun accentForMood(mood: MusicMood): Long = when (mood) {
+        MusicMood.META_REELS -> 0xFFFF5C7A
+        MusicMood.BHOJPURI -> 0xFFFF9F43
+        MusicMood.SOUTH -> 0xFF22E58A
         MusicMood.BOLLYWOOD -> 0xFF00E5FF
         MusicMood.PUNJABI -> 0xFFFFC857
         MusicMood.LOFI_CHILL -> 0xFF9D6BFF
@@ -805,6 +1377,15 @@ object MusicOnlineSearchService {
     private fun inferMoodFromGenre(genre: String, title: String, artist: String): MusicMood {
         val combined = "$genre $title $artist".lowercase()
         return when {
+            "bhojpuri" in combined || "pawan singh" in combined || "khesari" in combined ||
+                "shilpi raj" in combined || "neelkamal" in combined || "ritesh pandey" in combined ->
+                MusicMood.BHOJPURI
+            "tamil" in combined || "telugu" in combined || "kannada" in combined || "malayalam" in combined ||
+                "anirudh" in combined || "pushpa" in combined || "devara" in combined || "thaman" in combined ||
+                "sid sriram" in combined || "devi sri prasad" in combined ->
+                MusicMood.SOUTH
+            "reel" in combined || "instagram" in combined || "meta" in combined || "viral" in combined ->
+                MusicMood.META_REELS
             "punjabi" in combined || "bhangra" in combined || "diljit" in combined || "moose" in combined || "aujla" in combined ->
                 MusicMood.PUNJABI
             "sufi" in combined || "devotional" in combined || "bhajan" in combined || "qawwali" in combined ->

@@ -188,7 +188,7 @@ fun MusicHeroVinylBanner(
                 }
 
                 Text(
-                    text = "100% Full-length ad-free songs (Audius & Archive), nonstop 24/7 Bollywood/Punjabi Radio, aur offline Phone MP3s — sab seedha aapke app me hi bajega.",
+                    text = "Bhojpuri, Bollywood, South, Punjabi & Meta Viral Reels — har category ke 100% full-length songs, 24/7 Radio aur offline Phone MP3s seedha app me bajao.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )

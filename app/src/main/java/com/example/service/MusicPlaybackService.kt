@@ -3,12 +3,14 @@ package com.example.service
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.annotation.OptIn
+import android.net.Uri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -16,6 +18,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.MainActivity
 import com.example.R
+import com.example.data.network.MusicOnlineSearchService
 
 /**
  * Foreground Media3 [MediaSessionService] that keeps WebNexus Music playing when
@@ -36,11 +39,25 @@ class MusicPlaybackService : MediaSessionService() {
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(15_000)
 
-        val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
+        val baseDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
+        val resolvingDataSourceFactory = ResolvingDataSource.Factory(baseDataSourceFactory) { dataSpec ->
+            val rawUri = dataSpec.uri.toString()
+            if (rawUri.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                val videoId = rawUri.removePrefix(MusicOnlineSearchService.WEBYT_SCHEME)
+                val resolved = MusicOnlineSearchService.resolveWebYtStreamUrlBlocking(videoId)
+                if (!resolved.isNullOrBlank() && (resolved.startsWith("https://") || resolved.startsWith("http://"))) {
+                    dataSpec.withUri(Uri.parse(resolved))
+                } else {
+                    dataSpec
+                }
+            } else {
+                dataSpec
+            }
+        }
 
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(
-                DefaultMediaSourceFactory(this).setDataSourceFactory(dataSourceFactory)
+                DefaultMediaSourceFactory(this).setDataSourceFactory(resolvingDataSourceFactory)
             )
             .setAudioAttributes(
                 AudioAttributes.Builder()
