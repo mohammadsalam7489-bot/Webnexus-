@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,14 +21,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -51,15 +60,23 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
 import coil.compose.AsyncImage
+import com.example.model.MusicMood
 import com.example.model.MusicTrack
+import com.example.service.MusicSleepTimerManager
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.ErrorCoral
 import com.example.ui.theme.MidnightBg
+import com.example.ui.theme.MidnightBorder
 import com.example.ui.theme.MidnightSurface
+import com.example.ui.theme.MidnightSurfaceElevated
 import com.example.ui.theme.MidnightSurfaceHigh
 import com.example.ui.theme.OfficialGold
+import com.example.ui.theme.OfficialGoldBg
+import com.example.ui.theme.SoftViolet
+import com.example.ui.theme.SoftVioletContainer
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextOnAccent
 import com.example.ui.theme.TextPrimary
@@ -67,7 +84,7 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.VerifiedGreenBg
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MusicFullPlayerSheet(
     track: MusicTrack,
@@ -83,7 +100,20 @@ fun MusicFullPlayerSheet(
     onTogglePlayPause: () -> Unit,
     onPreviousTrack: () -> Unit,
     onNextTrack: () -> Unit,
-    onToggleFavorite: () -> Unit
+    onToggleFavorite: () -> Unit,
+    isShuffleEnabled: Boolean = false,
+    repeatMode: Int = Player.REPEAT_MODE_ALL,
+    sleepTimerRemainingSec: Long? = null,
+    stopAfterCurrentTrack: Boolean = false,
+    autoGroupRadioEnabled: Boolean = true,
+    activeGroupMood: MusicMood? = null,
+    playbackSpeed: Float = 1.0f,
+    onToggleShuffle: () -> Unit = {},
+    onCycleRepeatMode: () -> Unit = {},
+    onOpenSleepTimer: () -> Unit = {},
+    onToggleAutoGroupRadio: () -> Unit = {},
+    onCyclePlaybackSpeed: () -> Unit = {},
+    onOpenQueue: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accentColor by animateColorAsState(
@@ -134,30 +164,22 @@ fun MusicFullPlayerSheet(
                     )
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (track.isFullStream) VerifiedGreenBg else ElectricCyanContainer,
-                    border = BorderStroke(
-                        1.dp,
-                        (if (track.isFullStream) VerifiedGreen else ElectricCyan).copy(alpha = 0.5f)
-                    )
-                ) {
-                    Text(
-                        text = track.sourceBadge.uppercase(),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = if (track.isFullStream) VerifiedGreen else ElectricCyan,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                    )
-                }
+                Text(
+                    text = activeGroupMood?.label?.uppercase() ?: "NOW PLAYING",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = TextSecondary
+                )
 
                 IconButton(
-                    onClick = onToggleFavorite,
-                    modifier = Modifier.minimumInteractiveComponentSize()
+                    onClick = onOpenQueue,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("full_player_queue_btn")
                 ) {
                     Icon(
-                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = if (isFavorite) "Remove Favorite" else "Save Favorite",
-                        tint = if (isFavorite) ErrorCoral else TextSecondary
+                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                        contentDescription = "Open Queue",
+                        tint = TextPrimary
                     )
                 }
             }
@@ -242,7 +264,7 @@ fun MusicFullPlayerSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "LIVE 24/7 CONTINUOUS STREAM • NONSTOP FULL SONGS",
+                        text = "LIVE 24/7 RADIO",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = VerifiedGreen,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
@@ -278,17 +300,33 @@ fun MusicFullPlayerSheet(
                 }
             }
 
-            // Studio Transport Controls
+            // Studio Transport Controls (Spotify-style: Shuffle, Prev, Play/Pause, Next, Repeat/Loop)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                IconButton(
+                    onClick = onToggleShuffle,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("full_player_shuffle_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = if (isShuffleEnabled) "Shuffle Enabled" else "Shuffle Off",
+                        tint = if (isShuffleEnabled) VerifiedGreen else TextMuted,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
                 IconButton(
                     onClick = onPreviousTrack,
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(52.dp)
                         .minimumInteractiveComponentSize()
+                        .testTag("full_player_prev_btn")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
@@ -304,7 +342,7 @@ fun MusicFullPlayerSheet(
                     color = if (track.isFullStream) VerifiedGreen else ElectricCyan,
                     shadowElevation = 12.dp,
                     modifier = Modifier
-                        .size(72.dp)
+                        .size(70.dp)
                         .minimumInteractiveComponentSize()
                         .testTag("full_player_play_pause_btn")
                 ) {
@@ -329,8 +367,9 @@ fun MusicFullPlayerSheet(
                 IconButton(
                     onClick = onNextTrack,
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(52.dp)
                         .minimumInteractiveComponentSize()
+                        .testTag("full_player_next_btn")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
@@ -338,6 +377,202 @@ fun MusicFullPlayerSheet(
                         tint = TextPrimary,
                         modifier = Modifier.size(34.dp)
                     )
+                }
+
+                val repeatIsOne = repeatMode == Player.REPEAT_MODE_ONE
+                val repeatActive = repeatMode != Player.REPEAT_MODE_OFF
+                IconButton(
+                    onClick = onCycleRepeatMode,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("full_player_repeat_btn")
+                ) {
+                    Icon(
+                        imageVector = if (repeatIsOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                        contentDescription = when (repeatMode) {
+                            Player.REPEAT_MODE_ONE -> "Repeat Current Song"
+                            Player.REPEAT_MODE_ALL -> "Repeat Queue"
+                            else -> "Repeat Off"
+                        },
+                        tint = when {
+                            repeatIsOne -> OfficialGold
+                            repeatActive -> VerifiedGreen
+                            else -> TextMuted
+                        },
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+
+            // Spotify Mode Strip: Loop Mode badge + Sleep Timer + Auto-Group Continuous Radio
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    onClick = onCycleRepeatMode,
+                    shape = RoundedCornerShape(999.dp),
+                    color = when (repeatMode) {
+                        Player.REPEAT_MODE_ONE -> OfficialGoldBg
+                        Player.REPEAT_MODE_ALL -> VerifiedGreenBg
+                        else -> MidnightSurfaceElevated
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        when (repeatMode) {
+                            Player.REPEAT_MODE_ONE -> OfficialGold.copy(alpha = 0.65f)
+                            Player.REPEAT_MODE_ALL -> VerifiedGreen.copy(alpha = 0.55f)
+                            else -> MidnightBorder
+                        }
+                    ),
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text(
+                        text = when (repeatMode) {
+                            Player.REPEAT_MODE_ONE -> "Repeat: 1 Song 🔁"
+                            Player.REPEAT_MODE_ALL -> "Repeat: Loop Queue"
+                            else -> "Repeat: Off"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = when (repeatMode) {
+                            Player.REPEAT_MODE_ONE -> OfficialGold
+                            Player.REPEAT_MODE_ALL -> VerifiedGreen
+                            else -> TextSecondary
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
+
+                val timerActive = sleepTimerRemainingSec != null || stopAfterCurrentTrack
+                Surface(
+                    onClick = onOpenSleepTimer,
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (timerActive) SoftVioletContainer else MidnightSurfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        if (timerActive) SoftViolet.copy(alpha = 0.7f) else MidnightBorder
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("full_player_sleep_timer_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Timer,
+                            contentDescription = "Open Sleep Timer",
+                            tint = if (timerActive) SoftViolet else TextSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = when {
+                                sleepTimerRemainingSec != null ->
+                                    "Sleep ${MusicSleepTimerManager.formatCountdown(sleepTimerRemainingSec)}"
+                                stopAfterCurrentTrack -> "Stop After Song"
+                                else -> "Sleep Timer"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (timerActive) SoftViolet else TextPrimary
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onToggleAutoGroupRadio,
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (autoGroupRadioEnabled) ElectricCyanContainer else MidnightSurfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        if (autoGroupRadioEnabled) ElectricCyan.copy(alpha = 0.65f) else MidnightBorder
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("full_player_group_radio_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = "Toggle Auto-Group Continuous Radio",
+                            tint = if (autoGroupRadioEnabled) ElectricCyan else TextMuted,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = if (autoGroupRadioEnabled) {
+                                "Group: ${activeGroupMood?.label ?: "Auto"}"
+                            } else {
+                                "Group Off"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (autoGroupRadioEnabled) ElectricCyan else TextSecondary
+                        )
+                    }
+                }
+
+                val speedActive = playbackSpeed != 1.0f
+                Surface(
+                    onClick = onCyclePlaybackSpeed,
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (speedActive) VerifiedGreenBg else MidnightSurfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        if (speedActive) VerifiedGreen.copy(alpha = 0.65f) else MidnightBorder
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("full_player_speed_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Speed,
+                            contentDescription = "Playback Speed",
+                            tint = if (speedActive) VerifiedGreen else TextSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "${playbackSpeed}x",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (speedActive) VerifiedGreen else TextPrimary
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onOpenQueue,
+                    shape = RoundedCornerShape(999.dp),
+                    color = MidnightSurfaceElevated,
+                    border = BorderStroke(1.dp, MidnightBorder),
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                            contentDescription = "Queue",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Queue",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary
+                        )
+                    }
                 }
             }
 

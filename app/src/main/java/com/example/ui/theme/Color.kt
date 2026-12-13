@@ -2,35 +2,49 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Core Midnight Palette
-val MidnightBg = Color(0xFF050914)
-val MidnightSurface = Color(0xFF0B1122)
-val MidnightSurfaceElevated = Color(0xFF121A31)
-val MidnightSurfaceHigh = Color(0xFF18223D)
-val MidnightGlass = Color(0xCC11192E)
-val MidnightBorder = Color(0x28FFFFFF)
-val MidnightBorderBright = Color(0x4500E5FF)
+// Core Luxury Obsidian Palette
+val MidnightBg = Color(0xFF040711)
+val MidnightSurface = Color(0xFF090E1C)
+val MidnightSurfaceElevated = Color(0xFF0F1629)
+val MidnightSurfaceHigh = Color(0xFF162038)
+val MidnightGlass = Color(0xD90E1526)
+val MidnightBorder = Color(0x22FFFFFF)
+val MidnightBorderBright = Color(0x4038E8FF)
 
-// Electric Cyan & Soft Violet Accents
-val ElectricCyan = Color(0xFF00E5FF)
-val ElectricCyanDim = Color(0xFF00B8D4)
-val ElectricCyanContainer = Color(0xFF0A2A3B)
-val SoftViolet = Color(0xFF9D6BFF)
+// Platinum Cyan, Champagne Gold & Soft Violet Accents
+val ElectricCyan = Color(0xFF2CE6FF)
+val ElectricCyanDim = Color(0xFF00B4D8)
+val ElectricCyanContainer = Color(0xFF0B2738)
+val SoftViolet = Color(0xFFA77BFF)
 val SoftVioletDeep = Color(0xFF7C4DFF)
-val SoftVioletContainer = Color(0xFF211742)
+val SoftVioletContainer = Color(0xFF1E163A)
+
+// Champagne Luxury Gold Tokens
+val ChampagneGold = Color(0xFFE7C274)
+val ChampagneGoldDim = Color(0xFFC59B47)
+val ChampagneGoldBg = Color(0x1EE7C274)
+val LuxuryHairline = Color(0x1AFFFFFF)
+val LuxuryGoldHairline = Color(0x3CE7C274)
 
 // Semantic Status Colors
-val VerifiedGreen = Color(0xFF22E58A)
-val VerifiedGreenBg = Color(0x2022E58A)
-val OfficialGold = Color(0xFFFFC857)
-val OfficialGoldBg = Color(0x20FFC857)
-val UnverifiedAmber = Color(0xFFFF9F43)
-val UnverifiedAmberBg = Color(0x20FF9F43)
+val VerifiedGreen = Color(0xFF24E38B)
+val VerifiedGreenBg = Color(0x1C24E38B)
+val OfficialGold = Color(0xFFEFC66D)
+val OfficialGoldBg = Color(0x1EEFC66D)
+val UnverifiedAmber = Color(0xFFFFA54F)
+val UnverifiedAmberBg = Color(0x1EFFA54F)
 val ErrorCoral = Color(0xFFFF5C7A)
-val ErrorCoralBg = Color(0x22FF5C7A)
+val ErrorCoralBg = Color(0x20FF5C7A)
 
 // Text Hierarchy
-val TextPrimary = Color(0xFFF3F6FF)
-val TextSecondary = Color(0xFFA9B4D0)
-val TextMuted = Color(0xFF6F7B9B)
-val TextOnAccent = Color(0xFF031018)
+val TextPrimary = Color(0xFFF5F7FC)
+val TextSecondary = Color(0xFFA8B3CE)
+val TextMuted = Color(0xFF6B7794)
+val TextOnAccent = Color(0xFF041017)
+
+// Netflix Cinema Accents
+val NetflixRed = Color(0xFFE50914)
+val NetflixRedDim = Color(0xFFB20710)
+val NetflixRedBg = Color(0x28E50914)
+val CinemaSurface = Color(0xFF0A0D14)
+val CinemaCardSurface = Color(0xFF141822)

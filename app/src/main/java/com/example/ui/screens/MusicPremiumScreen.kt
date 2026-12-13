@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -42,18 +43,18 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -93,6 +94,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.LocalPhoneAudioHelper
 import com.example.data.local.MusicCatalogRepository
 import com.example.data.network.MusicOnlineSearchService
@@ -101,6 +103,7 @@ import com.example.model.MusicMood
 import com.example.model.MusicTrack
 import com.example.service.MusicMediaMapper
 import com.example.service.MusicPlaybackService
+import com.example.service.MusicSleepTimerManager
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBg
@@ -118,13 +121,16 @@ import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.VerifiedGreenBg
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class MusicSubTab(val label: String) {
-    DISCOVER("For You • Full"),
-    LIVE_RADIO("24/7 Radio"),
-    ONLINE_SEARCH("Online Search"),
-    MY_PHONE_SONGS("My Phone MP3"),
-    FAVORITES("Favorites")
+    DISCOVER("Home"),
+    ONLINE_SEARCH("Search"),
+    LIVE_RADIO("Radio"),
+    MY_PHONE_SONGS("Local MP3"),
+    FAVORITES("Liked")
 }
 
 @Suppress("UNUSED_PARAMETER")
@@ -149,6 +155,31 @@ fun MusicPremiumScreen(
     var selectedMood by rememberSaveable { mutableStateOf(MusicMood.ALL) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showFullPlayerSheet by remember { mutableStateOf(false) }
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
+    var showQueueSheet by remember { mutableStateOf(false) }
+
+    // Spotify Sleep Timer, Shuffle, Repeat Loop, Speed, Recently Played & Group Radio
+    val sleepTimerRemainingSec by MusicSleepTimerManager.remainingSeconds.collectAsStateWithLifecycle()
+    val stopAfterCurrentTrack by MusicSleepTimerManager.stopAfterCurrentTrack.collectAsStateWithLifecycle()
+    val sleepTimerConfiguredMinutes by MusicSleepTimerManager.configuredMinutes.collectAsStateWithLifecycle()
+
+    var isShuffleEnabled by remember { mutableStateOf(false) }
+    var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_ALL) }
+    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var autoGroupRadioEnabled by remember {
+        mutableStateOf(prefs.getBoolean("auto_group_radio_enabled", true))
+    }
+    var activeGroupMood by remember { mutableStateOf<MusicMood?>(null) }
+    val groupAutoPageMap = remember { mutableStateMapOf<MusicMood, Int>() }
+    var isAutoAppendingGroup by remember { mutableStateOf(false) }
+    var recentTracks by remember {
+        mutableStateOf(deserializeRecentTracks(prefs.getString("recent_tracks_json", null)))
+    }
+    val recordRecentTrack: (MusicTrack) -> Unit = { track ->
+        val updated = (listOf(track) + recentTracks.filterNot { it.id == track.id }).take(10)
+        recentTracks = updated
+        prefs.edit().putString("recent_tracks_json", serializeRecentTracks(updated)).apply()
+    }
 
     // Offline Local Phone MP3 / Audio tracks (Zero-permission SAF)
     val savedPhoneTracks = remember {
@@ -272,6 +303,22 @@ fun MusicPremiumScreen(
         }
     }
 
+    // Instant Spotify-style debounced search while typing in Search tab
+    LaunchedEffect(searchQuery, activeTab) {
+        val cleaned = searchQuery.trim()
+        if (activeTab == MusicSubTab.ONLINE_SEARCH && cleaned.length >= 3) {
+            val currentLoadedQuery = when (val st = onlineSearchState) {
+                is MusicOnlineSearchState.Results -> st.query
+                is MusicOnlineSearchState.Loading -> st.query
+                else -> null
+            }
+            if (!cleaned.equals(currentLoadedQuery, ignoreCase = true)) {
+                delay(500L)
+                triggerOnlineSearch(cleaned)
+            }
+        }
+    }
+
     val activeMoodTracks = moodTracksCache[selectedMood].orEmpty()
 
     val visibleDiscoverTracks by remember(activeMoodTracks, searchQuery) {
@@ -353,9 +400,15 @@ fun MusicPremiumScreen(
     var pendingPlayAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val syncFromController: (MediaController) -> Unit = { controller ->
+        isShuffleEnabled = controller.shuffleModeEnabled
+        repeatMode = controller.repeatMode
+        playbackSpeed = controller.playbackParameters.speed
         val mapped = MusicMediaMapper.fromMediaItem(controller.currentMediaItem)
         if (mapped != null) {
             activePlayerTrack = mapped
+            if (mapped.mood != MusicMood.ALL) {
+                activeGroupMood = mapped.mood
+            }
             isAudioPlaying = controller.isPlaying
             isAudioBuffering = controller.playbackState == Player.STATE_BUFFERING
             val dur = controller.duration.takeIf { it > 0L }
@@ -370,10 +423,9 @@ fun MusicPremiumScreen(
                 else -> 0f
             }
             playerStatusNote = when {
-                mapped.isLiveRadio -> "Streaming 24/7 Live Radio • Notification & Lock Screen Active"
-                mapped.previewAudioUrl?.startsWith("content://") == true ->
-                    "Playing Offline Phone Song • Notification Controls Active"
-                else -> "Playing Full Song • Notification & Lock Screen Controls Active"
+                mapped.isLiveRadio -> "Live Radio"
+                mapped.previewAudioUrl?.startsWith("content://") == true -> "Offline Audio"
+                else -> null
             }
         } else if (controller.mediaItemCount == 0) {
             isAudioPlaying = false
@@ -398,16 +450,31 @@ fun MusicPremiumScreen(
                             val mapped = MusicMediaMapper.fromMediaItem(mediaItem)
                             if (mapped != null) {
                                 activePlayerTrack = mapped
+                                recordRecentTrack(mapped)
+                                if (mapped.mood != MusicMood.ALL) {
+                                    activeGroupMood = mapped.mood
+                                }
                                 currentPositionMs = 0L
                                 playbackProgress = if (mapped.isLiveRadio) 1f else 0f
                                 totalDurationMs = if (mapped.isLiveRadio) 0L else mapped.durationMillis
                                 playerStatusNote = when {
-                                    mapped.isLiveRadio -> "Streaming 24/7 Live Radio • Notification & Lock Screen Active"
-                                    mapped.previewAudioUrl?.startsWith("content://") == true ->
-                                        "Playing Offline Phone Song • Notification Controls Active"
-                                    else -> "Playing Full Song • Notification & Lock Screen Controls Active"
+                                    mapped.isLiveRadio -> "Live Radio"
+                                    mapped.previewAudioUrl?.startsWith("content://") == true -> "Offline Audio"
+                                    else -> null
                                 }
                             }
+                        }
+
+                        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                            isShuffleEnabled = shuffleModeEnabled
+                        }
+
+                        override fun onRepeatModeChanged(newRepeatMode: Int) {
+                            repeatMode = newRepeatMode
+                        }
+
+                        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+                            playbackSpeed = playbackParameters.speed
                         }
 
                         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -432,9 +499,9 @@ fun MusicPremiumScreen(
                             isAudioPlaying = false
                             val isLocal = activePlayerTrack?.previewAudioUrl?.startsWith("content://") == true
                             playerStatusNote = if (isLocal) {
-                                "Phone file moved or permission expired. Tap 'Add Phone MP3s' to re-select it."
+                                "File unavailable. Re-add from Local MP3."
                             } else {
-                                "Stream unavailable on this server right now. Try Next track or 24/7 Radio."
+                                "Stream busy. Tap Next or try Radio."
                             }
                         }
                     }
@@ -525,9 +592,51 @@ fun MusicPremiumScreen(
         }
     }
 
+    // Continuous Group-Wise Auto-Play Radio (keeps playing Bhojpuri, Shaadi, Romantic, etc. near queue end)
+    LaunchedEffect(activePlayerTrack?.id, isAudioPlaying, autoGroupRadioEnabled, repeatMode) {
+        val track = activePlayerTrack ?: return@LaunchedEffect
+        val controller = mediaController ?: return@LaunchedEffect
+        if (!autoGroupRadioEnabled || track.isLiveRadio || repeatMode == Player.REPEAT_MODE_ONE) return@LaunchedEffect
+        if (track.previewAudioUrl?.startsWith("content://") == true) return@LaunchedEffect
+
+        val groupMood = activeGroupMood ?: MusicCatalogRepository.detectGroupFromTrackOrQuery(
+            trackTitle = track.title,
+            trackArtist = track.artist,
+            trackLanguage = track.language,
+            trackMood = track.mood,
+            queryHint = searchQuery
+        )
+        val remaining = (controller.mediaItemCount - 1) - controller.currentMediaItemIndex
+        if (remaining <= 2 && !isAutoAppendingGroup) {
+            isAutoAppendingGroup = true
+            try {
+                val nextPage = (groupAutoPageMap[groupMood] ?: moodPageCache[groupMood] ?: 0) + 1
+                val fetched = MusicOnlineSearchService.fetchLiveMoodFeed(groupMood, nextPage)
+                if (fetched.isNotEmpty()) {
+                    groupAutoPageMap[groupMood] = nextPage
+                    val merged = (moodTracksCache[groupMood].orEmpty() + fetched).distinctBy { it.id }
+                    moodTracksCache[groupMood] = merged
+                    val existingIds = (0 until controller.mediaItemCount)
+                        .mapNotNull { controller.getMediaItemAt(it).mediaId }
+                        .toSet()
+                    val extras = fetched
+                        .filter { it.id !in existingIds && !it.previewAudioUrl.isNullOrBlank() && !it.isLiveRadio }
+                        .mapNotNull { MusicMediaMapper.toMediaItem(it) }
+                    if (extras.isNotEmpty()) {
+                        controller.addMediaItems(extras)
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                isAutoAppendingGroup = false
+            }
+        }
+    }
+
     val startStreamUrl: (MusicTrack, String, String?) -> Unit = { track, rawStreamUrl, note ->
         ensureNotificationPermissionRequested()
         activePlayerTrack = track
+        recordRecentTrack(track)
         isAudioBuffering = true
         playerStatusNote = note
         playbackProgress = if (track.isLiveRadio) 1f else 0f
@@ -536,6 +645,17 @@ fun MusicPremiumScreen(
         val targetId = track.id
         val isLocalContent = rawStreamUrl.startsWith("content://") || rawStreamUrl.startsWith("file://")
         val poolSnapshot = activePlaybackPool()
+        val detectedGroup = if (!isLocalContent && !track.isLiveRadio) {
+            MusicCatalogRepository.detectGroupFromTrackOrQuery(
+                trackTitle = track.title,
+                trackArtist = track.artist,
+                trackLanguage = track.language,
+                trackMood = track.mood,
+                queryHint = searchQuery
+            ).also { activeGroupMood = it }
+        } else {
+            null
+        }
 
         scope.launch {
             val resolvedUrl = if (isLocalContent) {
@@ -552,23 +672,33 @@ fun MusicPremiumScreen(
             if (resolvedUrl.isBlank()) {
                 isAudioBuffering = false
                 isAudioPlaying = false
-                playerStatusNote = "Ye stream abhi server par busy hai. Dusra result ya Next song try karo."
+                playerStatusNote = "Stream busy right now. Try Next or another song."
                 return@launch
             }
 
             val updatedTrack = track.copy(previewAudioUrl = resolvedUrl)
+            val cachedGroupPool = if (autoGroupRadioEnabled && detectedGroup != null) {
+                moodTracksCache[detectedGroup].orEmpty().filter { !it.isLiveRadio }
+            } else {
+                emptyList()
+            }
+
             val combinedQueue = buildList {
-                var addedTarget = false
-                poolSnapshot.forEach { candidate ->
-                    if (candidate.id == updatedTrack.id) {
-                        add(updatedTrack)
-                        addedTarget = true
-                    } else if (!candidate.previewAudioUrl.isNullOrBlank()) {
-                        add(candidate)
+                add(updatedTrack)
+                if (autoGroupRadioEnabled && detectedGroup != null && !isLocalContent && !track.isLiveRadio) {
+                    val matchedFromPool = poolSnapshot.filter {
+                        it.id != updatedTrack.id && !it.previewAudioUrl.isNullOrBlank() &&
+                            !it.isLiveRadio &&
+                            (it.mood == detectedGroup ||
+                                MusicCatalogRepository.detectGroupFromTrackOrQuery(
+                                    it.title, it.artist, it.language, it.mood
+                                ) == detectedGroup)
                     }
-                }
-                if (!addedTarget) {
-                    add(0, updatedTrack)
+                    addAll(matchedFromPool)
+                    addAll(cachedGroupPool.filter { it.id != updatedTrack.id && !it.previewAudioUrl.isNullOrBlank() })
+                    addAll(poolSnapshot.filter { it.id != updatedTrack.id && !it.previewAudioUrl.isNullOrBlank() })
+                } else {
+                    addAll(poolSnapshot.filter { it.id != updatedTrack.id && !it.previewAudioUrl.isNullOrBlank() })
                 }
             }.distinctBy { it.id }
 
@@ -582,9 +712,30 @@ fun MusicPremiumScreen(
 
             val dispatchToController: (MediaController) -> Unit = { controller ->
                 if (mediaItems.isNotEmpty()) {
+                    controller.shuffleModeEnabled = isShuffleEnabled
+                    controller.repeatMode = repeatMode
                     controller.setMediaItems(mediaItems, startIndex, 0L)
                     controller.prepare()
                     controller.play()
+
+                    // Enrich group queue automatically if user picked a single track (e.g., Bhojpuri or Shaadi)
+                    if (autoGroupRadioEnabled && detectedGroup != null && !isLocalContent && !track.isLiveRadio && mediaItems.size < 8) {
+                        scope.launch {
+                            val groupSongs = MusicOnlineSearchService.fetchLiveMoodFeed(detectedGroup, 0)
+                            if (activePlayerTrack?.id != targetId) return@launch
+                            if (groupSongs.isNotEmpty()) {
+                                val existingMerged = (moodTracksCache[detectedGroup].orEmpty() + groupSongs).distinctBy { it.id }
+                                moodTracksCache[detectedGroup] = existingMerged
+                                val queuedIds = mediaItems.map { it.mediaId }.toSet()
+                                val extraItems = groupSongs
+                                    .filter { it.id !in queuedIds && !it.previewAudioUrl.isNullOrBlank() && !it.isLiveRadio }
+                                    .mapNotNull { MusicMediaMapper.toMediaItem(it) }
+                                if (extraItems.isNotEmpty()) {
+                                    controller.addMediaItems(extraItems)
+                                }
+                            }
+                        }
+                    }
                 } else {
                     isAudioBuffering = false
                     isAudioPlaying = false
@@ -616,31 +767,72 @@ fun MusicPremiumScreen(
             }
         } else {
             val directPreview = track.previewAudioUrl
-            if (!directPreview.isNullOrBlank()) {
+            if (!directPreview.isNullOrBlank() && (track.isFullStream || track.isLiveRadio || directPreview.startsWith("content://"))) {
                 val streamNote = when {
-                    directPreview.startsWith("content://") -> "Playing Offline Phone Song • Notification Controls Active"
-                    track.isLiveRadio -> "Streaming 24/7 Live Radio • Notification & Lock Screen Active"
-                    else -> "Playing Full Song • Notification & Lock Screen Controls Active"
+                    directPreview.startsWith("content://") -> "Offline Audio"
+                    track.isLiveRadio -> "Live Radio"
+                    else -> null
                 }
                 startStreamUrl(track, directPreview, streamNote)
             } else {
                 activePlayerTrack = track
                 isAudioBuffering = true
-                playerStatusNote = "Finding full-length live stream..."
+                playerStatusNote = null
                 val targetId = track.id
                 scope.launch {
-                    val foundUrl = MusicOnlineSearchService.findFirstPlayableFullStream(track.title, track.artist)
+                    val foundUrl = withTimeoutOrNull(2500L) {
+                        MusicOnlineSearchService.findFirstPlayableFullStream(track.title, track.artist)
+                    }
                     if (activePlayerTrack?.id != targetId) return@launch
-                    if (!foundUrl.isNullOrBlank()) {
-                        startStreamUrl(
-                            track.copy(previewAudioUrl = foundUrl, isFullStream = true),
-                            foundUrl,
-                            "Full Song Stream • Notification Controls Active"
-                        )
+                    when {
+                        !foundUrl.isNullOrBlank() -> {
+                            startStreamUrl(
+                                track.copy(previewAudioUrl = foundUrl, isFullStream = true),
+                                foundUrl,
+                                null
+                            )
+                        }
+                        !directPreview.isNullOrBlank() -> {
+                            startStreamUrl(track, directPreview, null)
+                        }
+                        else -> {
+                            isAudioBuffering = false
+                            isAudioPlaying = false
+                            playerStatusNote = "Track unavailable right now. Try Next."
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val addToQueue: (MusicTrack) -> Unit = { track ->
+        val controller = mediaController
+        if (controller == null || controller.mediaItemCount == 0) {
+            playTrack(track)
+        } else {
+            val rawUrl = track.previewAudioUrl
+            if (!rawUrl.isNullOrBlank() && !rawUrl.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                MusicMediaMapper.toMediaItem(track)?.let { item ->
+                    controller.addMediaItem(item)
+                    playerStatusNote = "Added to queue: ${track.title}"
+                }
+            } else {
+                scope.launch {
+                    val resolved = withTimeoutOrNull(3000L) {
+                        if (!rawUrl.isNullOrBlank()) {
+                            MusicOnlineSearchService.resolveFinalStreamUrl(rawUrl, track.isLiveRadio)
+                        } else {
+                            MusicOnlineSearchService.findFirstPlayableFullStream(track.title, track.artist).orEmpty()
+                        }
+                    }.orEmpty()
+                    if (resolved.isNotBlank() && !resolved.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                        MusicMediaMapper.toMediaItem(track, resolved)?.let { item ->
+                            controller.addMediaItem(item)
+                            playerStatusNote = "Added to queue: ${track.title}"
+                        }
                     } else {
-                        isAudioBuffering = false
-                        isAudioPlaying = false
-                        playerStatusNote = "Full stream temporarily unavailable for this track. Try Next or 24/7 Radio."
+                        playerStatusNote = "Could not queue ${track.title}"
                     }
                 }
             }
@@ -690,6 +882,48 @@ fun MusicPremiumScreen(
         }
     }
 
+    val toggleShuffle: () -> Unit = {
+        val next = !isShuffleEnabled
+        isShuffleEnabled = next
+        mediaController?.shuffleModeEnabled = next
+        playerStatusNote = if (next) "Shuffle ON" else "Shuffle OFF"
+    }
+
+    val cycleRepeatMode: () -> Unit = {
+        val nextMode = when (repeatMode) {
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_OFF
+            else -> Player.REPEAT_MODE_ALL
+        }
+        repeatMode = nextMode
+        mediaController?.repeatMode = nextMode
+        playerStatusNote = when (nextMode) {
+            Player.REPEAT_MODE_ONE -> "Repeat: 1 Song"
+            Player.REPEAT_MODE_ALL -> "Repeat: Loop Queue"
+            else -> "Repeat: Off"
+        }
+    }
+
+    val cyclePlaybackSpeed: () -> Unit = {
+        val speeds = listOf(1.0f, 1.2f, 1.5f, 0.85f)
+        val currIdx = speeds.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.05f }
+        val next = speeds[(currIdx + 1) % speeds.size]
+        playbackSpeed = next
+        mediaController?.setPlaybackSpeed(next)
+        playerStatusNote = "Speed ${next}x"
+    }
+
+    val toggleAutoGroupRadio: () -> Unit = {
+        val next = !autoGroupRadioEnabled
+        autoGroupRadioEnabled = next
+        prefs.edit().putBoolean("auto_group_radio_enabled", next).apply()
+        playerStatusNote = if (next) {
+            "Auto-Play: ${activeGroupMood?.label ?: "On"}"
+        } else {
+            "Auto-Play Off"
+        }
+    }
+
     // Dynamic Studio Ambient Glow synced to currently playing song's vibe color
     val ambientGlowColor by animateColorAsState(
         targetValue = activePlayerTrack?.let { Color(it.accentHex) } ?: ElectricCyan,
@@ -716,13 +950,13 @@ fun MusicPremiumScreen(
                 .widthIn(max = 860.dp)
                 .fillMaxSize()
         ) {
-            // Top Studio Header
+            // Spotify Top Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 IconButton(
                     onClick = onBack,
@@ -734,35 +968,75 @@ fun MusicPremiumScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back to Media Hub",
+                        contentDescription = "Back",
                         tint = TextPrimary
                     )
                 }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Music Studio",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = "100% Full Songs • 24/7 Live Radio • Offline MP3 • Zero Ads",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = OfficialGold
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    tint = VerifiedGreen,
+                    modifier = Modifier.size(24.dp)
+                )
+
+                Text(
+                    text = "Music",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+
+                IconButton(
+                    onClick = { showQueueSheet = true },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MidnightSurfaceElevated)
+                        .testTag("music_header_queue_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                        contentDescription = "Open Queue",
+                        tint = TextPrimary
                     )
                 }
 
+                val headerTimerActive = sleepTimerRemainingSec != null || stopAfterCurrentTrack
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = VerifiedGreenBg,
-                    border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.55f))
+                    onClick = { showSleepTimerDialog = true },
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (headerTimerActive) SoftVioletContainer else MidnightSurfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        if (headerTimerActive) SoftViolet.copy(alpha = 0.7f) else MidnightBorder
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("music_header_timer_btn")
                 ) {
-                    Text(
-                        text = "FULL AUDIO",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = VerifiedGreen,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Timer,
+                            contentDescription = "Sleep Timer",
+                            tint = if (headerTimerActive) SoftViolet else VerifiedGreen,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = when {
+                                sleepTimerRemainingSec != null ->
+                                    MusicSleepTimerManager.formatCountdown(sleepTimerRemainingSec!!)
+                                stopAfterCurrentTrack -> "End Song"
+                                else -> "Timer"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (headerTimerActive) SoftViolet else TextPrimary
+                        )
+                    }
                 }
             }
 
@@ -773,67 +1047,31 @@ fun MusicPremiumScreen(
                     .weight(1f)
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1. Trending Full Hits & Live Radio Carousel
-                item {
-                    TrendingReelsCarousel(
-                        tracks = viralReelTracks,
-                        isLoading = isLoadingViralReels,
-                        activeTrackId = activePlayerTrack?.id,
-                        isPlayingNow = isAudioPlaying,
-                        isBufferingTrackId = if (isAudioBuffering) activePlayerTrack?.id else null,
-                        onPlayTrack = playTrack,
-                        onRetryLoad = loadViralReels
-                    )
-                }
-
-                // 2. Studio Action Banner (Live Full Counts + 24/7 Radio + Quick Phone MP3 Picker)
-                item {
-                    MusicHeroVinylBanner(
-                        loadedLibraryCount = activeMoodTracks.size + viralReelTracks.size + activeRadioTracks.size,
-                        favoritesCount = favoriteIds.size,
-                        phoneSongsCount = savedPhoneTracks.size,
-                        onJumpToOnlineSearch = {
-                            activeTab = MusicSubTab.ONLINE_SEARCH
-                            if (onlineSearchState is MusicOnlineSearchState.Idle) {
-                                val seed = searchQuery.trim().takeIf { it.length >= 2 } ?: "Arijit Singh"
-                                searchQuery = seed
-                                triggerOnlineSearch(seed)
-                            }
-                        },
-                        onJumpToLiveRadio = {
-                            activeTab = MusicSubTab.LIVE_RADIO
-                        },
-                        onPickPhoneSongs = {
-                            pickPhoneAudioLauncher.launch(arrayOf("audio/*"))
-                        }
-                    )
-                }
-
-                // 3. Glass Search Bar
+                // 1. Spotify Search Bar
                 item {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(999.dp),
                         color = MidnightSurfaceElevated,
-                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, MidnightBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = null,
-                                tint = ElectricCyan,
+                                tint = TextSecondary,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Box(modifier = Modifier.weight(1f)) {
                                 if (searchQuery.isEmpty()) {
                                     Text(
-                                        text = "Search any song: Bhojpuri, Hindi, South, Meta Reels...",
+                                        text = "What do you want to listen to?",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextMuted
                                     )
@@ -843,7 +1081,7 @@ fun MusicPremiumScreen(
                                     onValueChange = { searchQuery = it },
                                     singleLine = true,
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                                    cursorBrush = SolidColor(ElectricCyan),
+                                    cursorBrush = SolidColor(VerifiedGreen),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                     keyboardActions = KeyboardActions(onSearch = {
                                         focusManager.clearFocus()
@@ -859,7 +1097,7 @@ fun MusicPremiumScreen(
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(
                                     onClick = { searchQuery = "" },
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
@@ -877,22 +1115,22 @@ fun MusicPremiumScreen(
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = ElectricCyan,
+                                    containerColor = VerifiedGreen,
                                     contentColor = TextOnAccent
                                 ),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(999.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .testTag("music_online_go_btn")
                             ) {
-                                Text("Go Live", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                                Text("Search", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
                             }
                         }
                     }
                 }
 
-                // 4. Sub-Tab Switcher
+                // 2. Spotify Filter Tabs (Home, Search, Radio, Local MP3, Liked)
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(MusicSubTab.entries) { tab ->
@@ -903,10 +1141,10 @@ fun MusicPremiumScreen(
                                 leadingIcon = {
                                     Icon(
                                         imageVector = when (tab) {
-                                            MusicSubTab.DISCOVER -> Icons.Rounded.AutoAwesome
+                                            MusicSubTab.DISCOVER -> Icons.Rounded.Home
+                                            MusicSubTab.ONLINE_SEARCH -> Icons.Rounded.Search
                                             MusicSubTab.LIVE_RADIO -> Icons.Rounded.Radio
-                                            MusicSubTab.ONLINE_SEARCH -> Icons.Rounded.Public
-                                            MusicSubTab.MY_PHONE_SONGS -> Icons.Rounded.PhoneAndroid
+                                            MusicSubTab.MY_PHONE_SONGS -> Icons.Rounded.FolderOpen
                                             MusicSubTab.FAVORITES -> Icons.Rounded.Favorite
                                         },
                                         contentDescription = null,
@@ -915,18 +1153,16 @@ fun MusicPremiumScreen(
                                 },
                                 label = {
                                     val countSuffix = when (tab) {
-                                        MusicSubTab.DISCOVER -> if (activeMoodTracks.isNotEmpty()) " (${activeMoodTracks.size})" else ""
-                                        MusicSubTab.LIVE_RADIO -> if (activeRadioTracks.isNotEmpty()) " (${activeRadioTracks.size})" else ""
+                                        MusicSubTab.FAVORITES -> if (favoriteIds.isNotEmpty()) " (${favoriteIds.size})" else ""
                                         MusicSubTab.MY_PHONE_SONGS -> if (savedPhoneTracks.isNotEmpty()) " (${savedPhoneTracks.size})" else ""
-                                        MusicSubTab.FAVORITES -> " (${favoriteIds.size})"
-                                        MusicSubTab.ONLINE_SEARCH -> ""
+                                        else -> ""
                                     }
                                     Text("${tab.label}$countSuffix")
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = SoftVioletContainer,
-                                    selectedLabelColor = SoftViolet,
-                                    selectedLeadingIconColor = SoftViolet,
+                                    selectedContainerColor = VerifiedGreenBg,
+                                    selectedLabelColor = VerifiedGreen,
+                                    selectedLeadingIconColor = VerifiedGreen,
                                     containerColor = MidnightSurfaceElevated,
                                     labelColor = TextSecondary
                                 ),
@@ -934,7 +1170,7 @@ fun MusicPremiumScreen(
                                     enabled = true,
                                     selected = selected,
                                     borderColor = MidnightBorder,
-                                    selectedBorderColor = SoftViolet.copy(alpha = 0.6f)
+                                    selectedBorderColor = VerifiedGreen.copy(alpha = 0.65f)
                                 ),
                                 modifier = Modifier.testTag("music_tab_${tab.name.lowercase()}")
                             )
@@ -942,10 +1178,58 @@ fun MusicPremiumScreen(
                     }
                 }
 
+                if (activeTab == MusicSubTab.DISCOVER) {
+                    // 3. Spotify 2-Column Quick-Access Tiles
+                    item {
+                        MusicHeroVinylBanner(
+                            loadedLibraryCount = activeMoodTracks.size + viralReelTracks.size + activeRadioTracks.size,
+                            favoritesCount = favoriteIds.size,
+                            phoneSongsCount = savedPhoneTracks.size,
+                            onJumpToOnlineSearch = {
+                                activeTab = MusicSubTab.ONLINE_SEARCH
+                                if (onlineSearchState is MusicOnlineSearchState.Idle && searchQuery.trim().length >= 2) {
+                                    triggerOnlineSearch(searchQuery)
+                                }
+                            },
+                            onJumpToLiveRadio = { activeTab = MusicSubTab.LIVE_RADIO },
+                            onPickPhoneSongs = { pickPhoneAudioLauncher.launch(arrayOf("audio/*")) },
+                            onSelectMoodGroup = { mood ->
+                                selectedMood = mood
+                                activeTab = MusicSubTab.DISCOVER
+                            },
+                            onOpenFavorites = { activeTab = MusicSubTab.FAVORITES }
+                        )
+                    }
+
+                    // 4. Recently Played Carousel
+                    if (recentTracks.isNotEmpty()) {
+                        item {
+                            SpotifyRecentlyPlayedRow(
+                                tracks = recentTracks,
+                                activeTrackId = activePlayerTrack?.id,
+                                onPlayTrack = playTrack
+                            )
+                        }
+                    }
+
+                    // 5. Trending Now Carousel
+                    item {
+                        TrendingReelsCarousel(
+                            tracks = viralReelTracks,
+                            isLoading = isLoadingViralReels,
+                            activeTrackId = activePlayerTrack?.id,
+                            isPlayingNow = isAudioPlaying,
+                            isBufferingTrackId = if (isAudioBuffering) activePlayerTrack?.id else null,
+                            onPlayTrack = playTrack,
+                            onRetryLoad = loadViralReels
+                        )
+                    }
+                }
+
                 // 5. Content Router
                 when (activeTab) {
                     MusicSubTab.DISCOVER -> {
-                        // Mood Filter Chips (loads 100% live songs per vibe)
+                        // Mood / Group Filter Chips (Spotify Green)
                         item {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(MusicMood.entries) { mood ->
@@ -955,8 +1239,8 @@ fun MusicPremiumScreen(
                                         onClick = { selectedMood = mood },
                                         label = { Text(mood.label) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = OfficialGoldBg,
-                                            selectedLabelColor = OfficialGold,
+                                            selectedContainerColor = VerifiedGreenBg,
+                                            selectedLabelColor = VerifiedGreen,
                                             containerColor = MidnightSurfaceElevated,
                                             labelColor = TextSecondary
                                         ),
@@ -964,7 +1248,7 @@ fun MusicPremiumScreen(
                                             enabled = true,
                                             selected = isSel,
                                             borderColor = MidnightBorder,
-                                            selectedBorderColor = OfficialGold.copy(alpha = 0.6f)
+                                            selectedBorderColor = VerifiedGreen.copy(alpha = 0.6f)
                                         )
                                     )
                                 }
@@ -978,15 +1262,15 @@ fun MusicPremiumScreen(
                                         focusManager.clearFocus()
                                         triggerOnlineSearch(searchQuery)
                                     },
-                                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.6f)),
+                                    border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.65f)),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(Icons.Rounded.Public, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Search, contentDescription = null, tint = VerifiedGreen, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Search \"${searchQuery.trim()}\" Live Across All Servers",
-                                        color = ElectricCyan,
+                                        text = "Search \"${searchQuery.trim()}\" Online",
+                                        color = VerifiedGreen,
                                         style = MaterialTheme.typography.labelLarge
                                     )
                                 }
@@ -996,19 +1280,18 @@ fun MusicPremiumScreen(
                         if (isLoadingMoodFeed && visibleDiscoverTracks.isEmpty()) {
                             item {
                                 Surface(
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     color = MidnightSurfaceElevated,
-                                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(18.dp),
+                                        modifier = Modifier.padding(16.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        CircularProgressIndicator(color = ElectricCyan, modifier = Modifier.size(22.dp))
+                                        CircularProgressIndicator(color = VerifiedGreen, modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)
                                         Text(
-                                            text = "Loading real ${selectedMood.label} songs from live servers...",
+                                            text = "Loading ${selectedMood.label}...",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = TextPrimary
                                         )
@@ -1018,7 +1301,7 @@ fun MusicPremiumScreen(
                         } else if (visibleDiscoverTracks.isEmpty()) {
                             item {
                                 Surface(
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     color = MidnightSurfaceElevated,
                                     border = BorderStroke(1.dp, MidnightBorder),
                                     modifier = Modifier.fillMaxWidth()
@@ -1028,18 +1311,18 @@ fun MusicPremiumScreen(
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Text(
-                                            text = "Live ${selectedMood.label} feed could not load right now.",
+                                            text = "Could not load ${selectedMood.label}.",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = OfficialGold
+                                            color = TextSecondary
                                         )
                                         OutlinedButton(
                                             onClick = { loadMoodFeed(selectedMood, false) },
-                                            border = BorderStroke(1.dp, ElectricCyan),
+                                            border = BorderStroke(1.dp, VerifiedGreen),
                                             modifier = Modifier.minimumInteractiveComponentSize()
                                         ) {
-                                            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = VerifiedGreen, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Retry Live Feed", color = ElectricCyan)
+                                            Text("Retry", color = VerifiedGreen)
                                         }
                                     }
                                 }
@@ -1053,7 +1336,8 @@ fun MusicPremiumScreen(
                                     isBufferingThisTrack = activePlayerTrack?.id == track.id && isAudioBuffering,
                                     isFavorite = track.id in favoriteIds,
                                     onPlayClick = { playTrack(track) },
-                                    onToggleFavorite = { toggleFavorite(track) }
+                                    onToggleFavorite = { toggleFavorite(track) },
+                                    onAddToQueue = { addToQueue(track) }
                                 )
                             }
 
@@ -1061,23 +1345,23 @@ fun MusicPremiumScreen(
                                 OutlinedButton(
                                     onClick = { loadMoodFeed(selectedMood, true) },
                                     enabled = !isLoadingMoodFeed,
-                                    border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.55f)),
-                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, MidnightBorder),
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .minimumInteractiveComponentSize()
                                         .testTag("load_more_live_music_btn")
                                 ) {
                                     if (isLoadingMoodFeed) {
-                                        CircularProgressIndicator(color = OfficialGold, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                        CircularProgressIndicator(color = VerifiedGreen, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Fetching More Full Songs...", color = OfficialGold)
+                                        Text("Loading...", color = TextPrimary)
                                     } else {
-                                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = OfficialGold, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = VerifiedGreen, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Load More Full ${selectedMood.label} Songs",
-                                            color = OfficialGold,
+                                            text = "Load More",
+                                            color = TextPrimary,
                                             style = MaterialTheme.typography.labelLarge
                                         )
                                     }
@@ -1213,18 +1497,25 @@ fun MusicPremiumScreen(
                         item {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(MusicCatalogRepository.trendingArtistPills) { artistQuery ->
+                                    val isSel = searchQuery.equals(artistQuery, ignoreCase = true)
                                     FilterChip(
-                                        selected = searchQuery.equals(artistQuery, ignoreCase = true),
+                                        selected = isSel,
                                         onClick = {
                                             searchQuery = artistQuery
                                             triggerOnlineSearch(artistQuery)
                                         },
                                         label = { Text(artistQuery) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = ElectricCyanContainer,
-                                            selectedLabelColor = ElectricCyan,
+                                            selectedContainerColor = VerifiedGreenBg,
+                                            selectedLabelColor = VerifiedGreen,
                                             containerColor = MidnightSurfaceElevated,
                                             labelColor = TextPrimary
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = isSel,
+                                            borderColor = MidnightBorder,
+                                            selectedBorderColor = VerifiedGreen.copy(alpha = 0.6f)
                                         )
                                     )
                                 }
@@ -1233,30 +1524,6 @@ fun MusicPremiumScreen(
 
                         when (val st = onlineSearchState) {
                             is MusicOnlineSearchState.Idle -> {
-                                item {
-                                    Surface(
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = MidnightSurfaceElevated,
-                                        border = BorderStroke(1.dp, MidnightBorder),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "100% Native In-App Music Player • Zero External Apps",
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = ElectricCyan
-                                            )
-                                            Text(
-                                                text = "Upar koi bhi Bhojpuri, Hindi, South, Punjabi ya Meta/Instagram Reels viral gaana search karo. Full-length songs aur 24/7 Radio seedha WebNexus me bajenge.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = TextSecondary
-                                            )
-                                        }
-                                    }
-                                }
                                 if (isLoadingTrending && trendingAdFreeTracks.isEmpty()) {
                                     item {
                                         Row(
@@ -1264,16 +1531,16 @@ fun MusicPremiumScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            CircularProgressIndicator(color = ElectricCyan, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                            Text("Loading Trending Ad-Free Full Songs...", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                            CircularProgressIndicator(color = VerifiedGreen, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                            Text("Loading Trending Songs...", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                                         }
                                     }
                                 } else if (trendingAdFreeTracks.isNotEmpty()) {
                                     item {
                                         Text(
-                                            text = "Trending Full Songs • Zero Ads (${trendingAdFreeTracks.size})",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = OfficialGold
+                                            text = "Trending Songs",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = TextPrimary
                                         )
                                     }
                                     items(trendingAdFreeTracks, key = { "trend_${it.id}" }) { track ->
@@ -1284,7 +1551,8 @@ fun MusicPremiumScreen(
                                             isBufferingThisTrack = activePlayerTrack?.id == track.id && isAudioBuffering,
                                             isFavorite = track.id in favoriteIds,
                                             onPlayClick = { playTrack(track) },
-                                            onToggleFavorite = { toggleFavorite(track) }
+                                            onToggleFavorite = { toggleFavorite(track) },
+                                            onAddToQueue = { addToQueue(track) }
                                         )
                                     }
                                 }
@@ -1293,18 +1561,18 @@ fun MusicPremiumScreen(
                             is MusicOnlineSearchState.Loading -> {
                                 item {
                                     Surface(
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = RoundedCornerShape(14.dp),
                                         color = MidnightSurfaceElevated,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(18.dp),
+                                            modifier = Modifier.padding(16.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            CircularProgressIndicator(color = ElectricCyan, modifier = Modifier.size(22.dp))
+                                            CircularProgressIndicator(color = VerifiedGreen, modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)
                                             Text(
-                                                text = "Searching full-length streams for \"${st.query}\"...",
+                                                text = "Searching \"${st.query}\"...",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = TextPrimary
                                             )
@@ -1316,19 +1584,19 @@ fun MusicPremiumScreen(
                             is MusicOnlineSearchState.Empty -> {
                                 item {
                                     Surface(
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = RoundedCornerShape(14.dp),
                                         color = MidnightSurfaceElevated,
-                                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.45f)),
+                                        border = BorderStroke(1.dp, MidnightBorder),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(
-                                            modifier = Modifier.padding(18.dp),
+                                            modifier = Modifier.padding(16.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             Text(
                                                 text = st.message,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = OfficialGold
+                                                color = TextSecondary
                                             )
                                             Button(
                                                 onClick = {
@@ -1352,7 +1620,7 @@ fun MusicPremiumScreen(
                                             ) {
                                                 Icon(Icons.Rounded.Radio, contentDescription = null, modifier = Modifier.size(18.dp))
                                                 Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Switch to 24/7 Nonstop Radio", fontWeight = FontWeight.Bold)
+                                                Text("Play 24/7 Radio", fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -1362,9 +1630,9 @@ fun MusicPremiumScreen(
                             is MusicOnlineSearchState.Results -> {
                                 item {
                                     Text(
-                                        text = "Live In-App Streams for \"${st.query}\" (${st.tracks.size})",
+                                        text = "Results (${st.tracks.size})",
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = ElectricCyan
+                                        color = VerifiedGreen
                                     )
                                 }
                                 items(st.tracks, key = { it.id }) { track ->
@@ -1375,7 +1643,8 @@ fun MusicPremiumScreen(
                                         isBufferingThisTrack = activePlayerTrack?.id == track.id && isAudioBuffering,
                                         isFavorite = track.id in favoriteIds,
                                         onPlayClick = { playTrack(track) },
-                                        onToggleFavorite = { toggleFavorite(track) }
+                                        onToggleFavorite = { toggleFavorite(track) },
+                                        onAddToQueue = { addToQueue(track) }
                                     )
                                 }
                             }
@@ -1385,62 +1654,51 @@ fun MusicPremiumScreen(
                     MusicSubTab.MY_PHONE_SONGS -> {
                         item {
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 color = MidnightSurfaceElevated,
-                                border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.5f)),
+                                border = BorderStroke(1.dp, MidnightBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = "My Offline Phone MP3 & Audio (${savedPhoneTracks.size})",
+                                        text = "Local Audio (${savedPhoneTracks.size})",
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = VerifiedGreen
+                                        color = TextPrimary,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    Text(
-                                        text = "Apne phone ke Downloads / Music folder se koi bhi MP3, M4A ya WAV gaana select karo. Bina internet aur bina kisi ad ke full gaana seedha yahin bajega.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    Button(
+                                        onClick = { pickPhoneAudioLauncher.launch(arrayOf("audio/*")) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = VerifiedGreen,
+                                            contentColor = TextOnAccent
+                                        ),
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("music_add_phone_mp3_btn")
                                     ) {
-                                        Button(
-                                            onClick = { pickPhoneAudioLauncher.launch(arrayOf("audio/*")) },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = VerifiedGreen,
-                                                contentColor = TextOnAccent
-                                            ),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .minimumInteractiveComponentSize()
-                                                .testTag("music_add_phone_mp3_btn")
-                                        ) {
-                                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Add Phone MP3s", fontWeight = FontWeight.Bold)
-                                        }
+                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Add MP3", fontWeight = FontWeight.Bold)
+                                    }
 
-                                        if (savedPhoneTracks.isNotEmpty()) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    savedPhoneTracks.clear()
-                                                    LocalPhoneAudioHelper.savePhoneTracks(context, emptyList())
-                                                },
-                                                border = BorderStroke(1.dp, MidnightBorder),
-                                                shape = RoundedCornerShape(12.dp),
-                                                modifier = Modifier
-                                                    .minimumInteractiveComponentSize()
-                                                    .testTag("music_clear_phone_mp3_btn")
-                                            ) {
-                                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear All", tint = TextSecondary, modifier = Modifier.size(18.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Clear", color = TextSecondary)
-                                            }
+                                    if (savedPhoneTracks.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = {
+                                                savedPhoneTracks.clear()
+                                                LocalPhoneAudioHelper.savePhoneTracks(context, emptyList())
+                                            },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("music_clear_phone_mp3_btn")
+                                        ) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear All", tint = TextSecondary)
                                         }
                                     }
                                 }
@@ -1450,7 +1708,7 @@ fun MusicPremiumScreen(
                         if (visiblePhoneTracks.isEmpty()) {
                             item {
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     color = MidnightSurfaceElevated,
                                     border = BorderStroke(1.dp, MidnightBorder),
                                     modifier = Modifier.fillMaxWidth()
@@ -1464,13 +1722,13 @@ fun MusicPremiumScreen(
                                             imageVector = Icons.Rounded.FolderOpen,
                                             contentDescription = null,
                                             tint = VerifiedGreen,
-                                            modifier = Modifier.size(28.dp)
+                                            modifier = Modifier.size(26.dp)
                                         )
                                         Text(
                                             text = if (savedPhoneTracks.isEmpty()) {
-                                                "Abhi koi phone MP3 add nahi hua. Upar 'Add Phone MP3s' button dabao aur apni favourite playlist yahin chalao!"
+                                                "No local audio added yet."
                                             } else {
-                                                "No saved phone songs match \"$searchQuery\"."
+                                                "No local songs match \"$searchQuery\"."
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextSecondary
@@ -1488,6 +1746,7 @@ fun MusicPremiumScreen(
                                     isFavorite = track.id in favoriteIds,
                                     onPlayClick = { playTrack(track) },
                                     onToggleFavorite = { toggleFavorite(track) },
+                                    onAddToQueue = { addToQueue(track) },
                                     onRemoveTrack = {
                                         savedPhoneTracks.removeAll { it.id == track.id }
                                         LocalPhoneAudioHelper.savePhoneTracks(context, savedPhoneTracks.toList())
@@ -1501,22 +1760,22 @@ fun MusicPremiumScreen(
                         if (visibleFavorites.isEmpty()) {
                             item {
                                 Surface(
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     color = MidnightSurfaceElevated,
                                     border = BorderStroke(1.dp, MidnightBorder),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(18.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
-                                            text = "No Favorite Songs Saved Yet",
+                                            text = "No Liked Songs Yet",
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                             color = TextPrimary
                                         )
                                         Text(
-                                            text = "Tap the heart icon on any viral reel, live online song, or phone MP3 to save it here.",
+                                            text = "Tap the heart icon on any song to save it here.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextSecondary
                                         )
@@ -1532,7 +1791,8 @@ fun MusicPremiumScreen(
                                     isBufferingThisTrack = activePlayerTrack?.id == track.id && isAudioBuffering,
                                     isFavorite = true,
                                     onPlayClick = { playTrack(track) },
-                                    onToggleFavorite = { toggleFavorite(track) }
+                                    onToggleFavorite = { toggleFavorite(track) },
+                                    onAddToQueue = { addToQueue(track) }
                                 )
                             }
                         }
@@ -1542,7 +1802,7 @@ fun MusicPremiumScreen(
                 item { Spacer(modifier = Modifier.height(16.dp)) }
             }
 
-            // Persistent Mini Audio Player Dock (Tap track info for Spotify-beating Fullscreen Studio Modal)
+            // Persistent Floating Spotify Mini Player Bar
             activePlayerTrack?.let { currentTrack ->
                 MusicMiniPlayerDock(
                     track = currentTrack,
@@ -1567,9 +1827,19 @@ fun MusicPremiumScreen(
                         currentPositionMs = 0L
                         totalDurationMs = 0L
                         activePlayerTrack = null
+                        activeGroupMood = null
                         playerStatusNote = null
                     },
-                    onExpandPlayer = { showFullPlayerSheet = true }
+                    onExpandPlayer = { showFullPlayerSheet = true },
+                    isShuffleEnabled = isShuffleEnabled,
+                    repeatMode = repeatMode,
+                    sleepTimerRemainingSec = sleepTimerRemainingSec,
+                    stopAfterCurrentTrack = stopAfterCurrentTrack,
+                    activeGroupLabel = if (autoGroupRadioEnabled) activeGroupMood?.label else null,
+                    onToggleShuffle = toggleShuffle,
+                    onCycleRepeatMode = cycleRepeatMode,
+                    onOpenSleepTimer = { showSleepTimerDialog = true },
+                    onOpenQueue = { showQueueSheet = true }
                 )
             }
         }
@@ -1591,7 +1861,138 @@ fun MusicPremiumScreen(
             onTogglePlayPause = { playTrack(current) },
             onPreviousTrack = playPreviousTrack,
             onNextTrack = playNextTrack,
-            onToggleFavorite = { toggleFavorite(current) }
+            onToggleFavorite = { toggleFavorite(current) },
+            isShuffleEnabled = isShuffleEnabled,
+            repeatMode = repeatMode,
+            sleepTimerRemainingSec = sleepTimerRemainingSec,
+            stopAfterCurrentTrack = stopAfterCurrentTrack,
+            autoGroupRadioEnabled = autoGroupRadioEnabled,
+            activeGroupMood = activeGroupMood,
+            playbackSpeed = playbackSpeed,
+            onToggleShuffle = toggleShuffle,
+            onCycleRepeatMode = cycleRepeatMode,
+            onOpenSleepTimer = { showSleepTimerDialog = true },
+            onToggleAutoGroupRadio = toggleAutoGroupRadio,
+            onCyclePlaybackSpeed = cyclePlaybackSpeed,
+            onOpenQueue = {
+                showFullPlayerSheet = false
+                showQueueSheet = true
+            }
         )
+    }
+
+    if (showQueueSheet) {
+        val controller = mediaController
+        val queueTracks = if (controller != null && controller.mediaItemCount > 0) {
+            (0 until controller.mediaItemCount).mapNotNull { idx ->
+                MusicMediaMapper.fromMediaItem(controller.getMediaItemAt(idx))
+            }
+        } else {
+            activePlayerTrack?.let(::listOf).orEmpty()
+        }
+        val currentIdx = controller?.currentMediaItemIndex?.coerceAtLeast(0) ?: 0
+        SpotifyQueueBottomSheet(
+            queueTracks = queueTracks,
+            currentIndex = currentIdx,
+            onJumpToIndex = { idx ->
+                if (controller != null && idx in 0 until controller.mediaItemCount) {
+                    controller.seekToDefaultPosition(idx)
+                    controller.play()
+                }
+                showQueueSheet = false
+            },
+            onDismiss = { showQueueSheet = false }
+        )
+    }
+
+    if (showSleepTimerDialog) {
+        MusicSleepTimerDialog(
+            remainingSeconds = sleepTimerRemainingSec,
+            stopAfterCurrentTrack = stopAfterCurrentTrack,
+            configuredMinutes = sleepTimerConfiguredMinutes,
+            onSelectMinutes = { mins ->
+                MusicSleepTimerManager.startMinutesTimer(mins)
+                playerStatusNote = "Timer set: $mins min"
+            },
+            onSelectEndOfTrack = {
+                MusicSleepTimerManager.enableStopAfterCurrentTrack()
+                playerStatusNote = "Timer: End of song"
+            },
+            onCancelTimer = {
+                MusicSleepTimerManager.cancelTimer()
+                playerStatusNote = "Timer off"
+            },
+            onDismiss = { showSleepTimerDialog = false }
+        )
+    }
+}
+
+private fun serializeRecentTracks(tracks: List<MusicTrack>): String {
+    val array = JSONArray()
+    tracks.take(10).forEach { track ->
+        array.put(
+            JSONObject().apply {
+                put("id", track.id)
+                put("title", track.title)
+                put("artist", track.artist)
+                put("album", track.album)
+                put("mood", track.mood.name)
+                put("language", track.language)
+                put("durationLabel", track.durationLabel)
+                put("durationMillis", track.durationMillis)
+                put("bpm", track.bpm)
+                put("artworkUrl", track.artworkUrl ?: "")
+                put("previewAudioUrl", track.previewAudioUrl ?: "")
+                put("externalListenUrl", track.externalListenUrl)
+                put("accentHex", track.accentHex)
+                put("isOnlineLive", track.isOnlineLive)
+                put("isFullStream", track.isFullStream)
+                put("sourceBadge", track.sourceBadge)
+                put("releaseYear", track.releaseYear)
+                put("isLiveRadio", track.isLiveRadio)
+            }
+        )
+    }
+    return array.toString()
+}
+
+private fun deserializeRecentTracks(rawJson: String?): List<MusicTrack> {
+    if (rawJson.isNullOrBlank()) return emptyList()
+    return try {
+        val array = JSONArray(rawJson)
+        buildList {
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val id = obj.optString("id")
+                val title = obj.optString("title")
+                if (id.isBlank() || title.isBlank()) continue
+                val moodName = obj.optString("mood")
+                val mood = MusicMood.entries.firstOrNull { it.name == moodName } ?: MusicMood.ALL
+                add(
+                    MusicTrack(
+                        id = id,
+                        title = title,
+                        artist = obj.optString("artist", "Artist"),
+                        album = obj.optString("album", "Single"),
+                        mood = mood,
+                        language = obj.optString("language", "Music"),
+                        durationLabel = obj.optString("durationLabel", "Full"),
+                        durationMillis = obj.optLong("durationMillis", 0L),
+                        bpm = obj.optInt("bpm", 100),
+                        artworkUrl = obj.optString("artworkUrl").takeIf { it.isNotBlank() },
+                        previewAudioUrl = obj.optString("previewAudioUrl").takeIf { it.isNotBlank() },
+                        externalListenUrl = obj.optString("externalListenUrl"),
+                        accentHex = obj.optLong("accentHex", 0xFF1DB954),
+                        isOnlineLive = obj.optBoolean("isOnlineLive", true),
+                        isFullStream = obj.optBoolean("isFullStream", true),
+                        sourceBadge = obj.optString("sourceBadge", "Full"),
+                        releaseYear = obj.optString("releaseYear", "2026"),
+                        isLiveRadio = obj.optBoolean("isLiveRadio", false)
+                    )
+                )
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
     }
 }

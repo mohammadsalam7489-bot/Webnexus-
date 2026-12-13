@@ -19,8 +19,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +30,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -41,11 +41,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
@@ -77,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.CatalogSeedData
 import com.example.data.network.AppUpdateInfo
@@ -85,28 +83,25 @@ import com.example.data.network.OtaPatchState
 import com.example.data.network.RemoteOtaPatch
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
-import com.example.ui.components.GlassCard
 import com.example.ui.components.InAppOtaPatchBanner
 import com.example.ui.components.InAppUpdateBanner
 import com.example.ui.components.LiveWebsiteHeroCarousel
 import com.example.ui.components.categoryAccentColor
 import com.example.ui.components.categoryIcon
-import com.example.ui.screens.DeviceToolTab
+import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.ChampagneGoldBg
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElectricCyanContainer
-import com.example.ui.theme.MidnightBorder
+import com.example.ui.theme.LuxuryGoldHairline
+import com.example.ui.theme.LuxuryHairline
+import com.example.ui.theme.MidnightSurface
 import com.example.ui.theme.MidnightSurfaceElevated
 import com.example.ui.theme.MidnightSurfaceHigh
-import com.example.ui.theme.OfficialGold
-import com.example.ui.theme.OfficialGoldBg
 import com.example.ui.theme.SoftViolet
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextOnAccent
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.VerifiedGreen
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     searchQuery: String,
@@ -140,10 +135,10 @@ fun HomeScreen(
 
     val glowTransition = rememberInfiniteTransition(label = "search_glow")
     val glowAlpha by glowTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.72f,
+        initialValue = 0.28f,
+        targetValue = 0.62f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1800, easing = FastOutSlowInEasing),
+            animation = tween(1900, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "glow_pulse"
@@ -161,16 +156,16 @@ fun HomeScreen(
             modifier = Modifier
                 .widthIn(max = 860.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Hero Header with App Logo, Name, and Subtle Atmospheric Backdrop
+            // 1. Compact Luxury Brand Header + Compact Live Showcase Carousel
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
-                        .border(1.dp, MidnightBorder, RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(0.8.dp, LuxuryGoldHairline.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_nexus_header),
@@ -178,7 +173,7 @@ fun HomeScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .matchParentSize()
-                            .alpha(0.32f)
+                            .alpha(0.24f)
                     )
                     Box(
                         modifier = Modifier
@@ -186,15 +181,15 @@ fun HomeScreen(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        Color(0xBB050914),
-                                        Color(0xE6080E1E)
+                                        Color(0xC8050914),
+                                        Color(0xF0080E1E)
                                     )
                                 )
                             )
                     )
                     Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -205,20 +200,21 @@ fun HomeScreen(
                                 contentDescription = stringResource(R.string.app_name),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(11.dp))
                                     .border(
-                                        1.dp,
-                                        ElectricCyan.copy(alpha = 0.45f),
-                                        RoundedCornerShape(14.dp)
+                                        0.8.dp,
+                                        ChampagneGold.copy(alpha = 0.55f),
+                                        RoundedCornerShape(11.dp)
                                     )
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = stringResource(R.string.app_name),
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontWeight = FontWeight.Bold
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp
                                     ),
                                     color = TextPrimary,
                                     maxLines = 1,
@@ -226,8 +222,8 @@ fun HomeScreen(
                                 )
                                 Text(
                                     text = stringResource(R.string.app_tagline),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = ElectricCyan,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                    color = ChampagneGold.copy(alpha = 0.9f),
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
@@ -235,30 +231,31 @@ fun HomeScreen(
                             }
                             Surface(
                                 onClick = onOpenPremium,
-                                shape = RoundedCornerShape(14.dp),
-                                color = OfficialGoldBg,
-                                border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.55f)),
+                                shape = RoundedCornerShape(11.dp),
+                                color = ChampagneGoldBg,
+                                border = BorderStroke(0.8.dp, ChampagneGold.copy(alpha = 0.6f)),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .testTag("home_header_premium_button")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.WorkspacePremium,
                                         contentDescription = stringResource(R.string.nav_premium),
-                                        tint = OfficialGold,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = ChampagneGold,
+                                        modifier = Modifier.size(15.dp)
                                     )
                                     Text(
                                         text = stringResource(R.string.nav_premium),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Bold
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.sp
                                         ),
-                                        color = OfficialGold
+                                        color = ChampagneGold
                                     )
                                 }
                             }
@@ -273,7 +270,7 @@ fun HomeScreen(
                 }
             }
 
-            // 1b. In-App Live Resource Patch Banner (PUBG-style zero-reinstall update)
+            // 1b. In-App Live Resource Patch Banner
             item {
                 val showOtaBanner = !isOtaBannerDismissed && (
                     otaPatchState is OtaPatchState.PatchAvailable ||
@@ -294,27 +291,27 @@ fun HomeScreen(
                 }
             }
 
-            // 1c. Live Announcement Notice (pushed remotely via OTA patch)
+            // 1c. Live Announcement Notice
             if (!otaAnnouncementBanner.isNullOrBlank()) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = MidnightSurfaceElevated,
-                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f)),
+                        border = BorderStroke(0.8.dp, ElectricCyan.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("ota_announcement_banner")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
                                 tint = ElectricCyan,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = otaAnnouncementBanner,
@@ -326,7 +323,7 @@ fun HomeScreen(
                 }
             }
 
-            // 1d. In-App Update Notification Banner (when a newer GitHub Release exists)
+            // 1d. In-App Update Notification Banner
             item {
                 val updateAvailable = appUpdateState as? AppUpdateState.UpdateAvailable
                 AnimatedVisibility(
@@ -346,15 +343,15 @@ fun HomeScreen(
                 }
             }
 
-            // 2. Prominent AI Search Bar + Glowing Search CTA + Voice Input
+            // 2. Compact Luxury AI Search Bar + Voice & CTA
             item {
                 val borderBrush = if (isFocused) {
-                    Brush.linearGradient(listOf(ElectricCyan, SoftViolet))
+                    Brush.linearGradient(listOf(ElectricCyan, ChampagneGold))
                 } else {
                     Brush.linearGradient(
                         listOf(
-                            ElectricCyan.copy(alpha = 0.32f),
-                            SoftViolet.copy(alpha = 0.28f)
+                            ElectricCyan.copy(alpha = 0.28f),
+                            ChampagneGold.copy(alpha = 0.24f)
                         )
                     )
                 }
@@ -363,49 +360,47 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .border(
-                            width = if (isFocused) 1.5.dp else 1.dp,
+                            width = if (isFocused) 1.2.dp else 0.8.dp,
                             brush = borderBrush,
-                            shape = RoundedCornerShape(22.dp)
+                            shape = RoundedCornerShape(16.dp)
                         ),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MidnightSurfaceElevated
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.Top,
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = null,
                                 tint = ElectricCyan,
-                                modifier = Modifier
-                                    .padding(top = 2.dp)
-                                    .size(22.dp)
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(top = 1.dp)
-                            ) {
+                            Spacer(modifier = Modifier.width(9.dp))
+                            Box(modifier = Modifier.weight(1f)) {
                                 if (searchQuery.isEmpty()) {
                                     Text(
                                         text = stringResource(R.string.search_placeholder),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = TextMuted
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                                        color = TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 BasicTextField(
                                     value = searchQuery,
                                     onValueChange = onQueryChange,
-                                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                        color = TextPrimary
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = TextPrimary,
+                                        fontSize = 13.5.sp
                                     ),
                                     cursorBrush = SolidColor(ElectricCyan),
-                                    maxLines = 4,
+                                    maxLines = 3,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                     keyboardActions = KeyboardActions(
                                         onSearch = { onSubmitSearch(null) }
@@ -420,7 +415,7 @@ fun HomeScreen(
                                 IconButton(
                                     onClick = { onQueryChange("") },
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(32.dp)
                                         .minimumInteractiveComponentSize()
                                         .testTag("clear_search_button")
                                 ) {
@@ -428,13 +423,11 @@ fun HomeScreen(
                                         imageVector = Icons.Rounded.Close,
                                         contentDescription = stringResource(R.string.clear_search_cd),
                                         tint = TextSecondary,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(14.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -443,27 +436,27 @@ fun HomeScreen(
                         ) {
                             Surface(
                                 onClick = onVoiceSearchClick,
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 color = MidnightSurfaceHigh,
-                                border = BorderStroke(1.dp, MidnightBorder),
+                                border = BorderStroke(0.75.dp, LuxuryHairline),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .testTag("voice_search_button")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Mic,
                                         contentDescription = stringResource(R.string.voice_search_cd),
                                         tint = SoftViolet,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
                                     Text(
                                         text = "Voice",
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
                                         color = TextSecondary
                                     )
                                 }
@@ -472,12 +465,12 @@ fun HomeScreen(
                             Box(
                                 modifier = Modifier
                                     .shadow(
-                                        elevation = (14 * glowAlpha).dp,
-                                        shape = RoundedCornerShape(16.dp),
+                                        elevation = (10 * glowAlpha).dp,
+                                        shape = RoundedCornerShape(11.dp),
                                         ambientColor = ElectricCyan.copy(alpha = glowAlpha),
                                         spotColor = ElectricCyan.copy(alpha = glowAlpha)
                                     )
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(11.dp))
                                     .background(
                                         Brush.linearGradient(
                                             colors = listOf(ElectricCyan, SoftViolet)
@@ -485,24 +478,25 @@ fun HomeScreen(
                                     )
                                     .clickable { onSubmitSearch(null) }
                                     .minimumInteractiveComponentSize()
-                                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
                                     .testTag("find_websites_button"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.AutoAwesome,
                                         contentDescription = null,
                                         tint = TextOnAccent,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
                                     Text(
                                         text = stringResource(R.string.search_button),
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.Bold
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
                                         ),
                                         color = TextOnAccent
                                     )
@@ -513,31 +507,28 @@ fun HomeScreen(
                 }
             }
 
-            // 3. Popular Tasks & Natural Language Prompts
+            // 3. Popular Tasks — Sleek Single Horizontal Scroll Strip
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.TrendingUp,
                             contentDescription = null,
-                            tint = ElectricCyan,
-                            modifier = Modifier.size(19.dp)
+                            tint = ChampagneGold,
+                            modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = stringResource(R.string.popular_tasks_title),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
                             color = TextPrimary
                         )
                     }
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CatalogSeedData.popularTasks.forEachIndexed { index, task ->
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(CatalogSeedData.popularTasks) { index, task ->
                             Surface(
                                 onClick = {
                                     if (task.contains("Scan SMS", ignoreCase = true) || task.contains("Web Link", ignoreCase = true)) {
@@ -548,30 +539,32 @@ fun HomeScreen(
                                         onSubmitSearch(task)
                                     }
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 color = MidnightSurfaceElevated,
-                                border = BorderStroke(1.dp, MidnightBorder),
+                                border = BorderStroke(0.75.dp, LuxuryHairline),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .testTag("popular_task_$index")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Text(
                                         text = task,
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            fontWeight = FontWeight.Medium
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 11.5.sp
                                         ),
-                                        color = TextPrimary
+                                        color = TextPrimary,
+                                        maxLines = 1
                                     )
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                         contentDescription = null,
                                         tint = ElectricCyan,
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(12.dp)
                                     )
                                 }
                             }
@@ -580,9 +573,9 @@ fun HomeScreen(
                 }
             }
 
-            // 4. Explore Categories Grid + All Directory button
+            // 4. Compact Luxury Category Grid
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -590,28 +583,32 @@ fun HomeScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.categories_title),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
                             color = TextPrimary
                         )
                         TextButton(
                             onClick = onOpenAllDirectory,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                             modifier = Modifier.testTag("view_all_directory_button")
                         ) {
                             Text(
                                 text = "All Directory",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = ElectricCyan
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp
+                                ),
+                                color = ChampagneGold
                             )
                         }
                     }
 
                     val columns = if (isWideScreen) 3 else 2
                     val rows = WebsiteCategory.entries.chunked(columns)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         rows.forEach { rowItems ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 rowItems.forEach { category ->
                                     CategoryGridCard(
@@ -630,7 +627,7 @@ fun HomeScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(16.dp)) }
+            item { Spacer(modifier = Modifier.height(10.dp)) }
         }
     }
 }
@@ -643,66 +640,89 @@ private fun CategoryGridCard(
     modifier: Modifier = Modifier
 ) {
     val accent = categoryAccentColor(category)
-    GlassCard(
+    Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .testTag("category_card_${category.id}"),
-        borderColor = accent.copy(alpha = 0.25f),
-        cornerRadius = 18.dp
+        shape = RoundedCornerShape(14.dp),
+        color = Color.Transparent,
+        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.28f))
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accent.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = categoryIcon(category),
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                if (count > 0) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(MidnightSurfaceHigh)
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = "$count",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            MidnightSurfaceElevated,
+                            MidnightSurface
                         )
+                    )
+                )
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(accent.copy(alpha = 0.14f))
+                    .border(0.6.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = categoryIcon(category),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = category.displayName,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp
+                        ),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (count > 0) {
+                        Box(
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .clip(CircleShape)
+                                .background(MidnightSurfaceHigh)
+                                .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                        ) {
+                            Text(
+                                text = "$count",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                color = TextSecondary
+                            )
+                        }
                     }
                 }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = category.displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
                 Text(
                     text = category.shortDesc,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    maxLines = 2,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp
+                    ),
+                    color = TextMuted,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }

@@ -48,7 +48,13 @@ internal data class ArchiveVideoFilePick(
     val downloadUrl: String,
     val sizeLabel: String?,
     val durationLabel: String?,
-    val formatLabel: String
+    val formatLabel: String,
+    val heightPx: Int = 0,
+    val rawSizeBytes: Long = 0L,
+    val rawDurationSec: Long = 0L,
+    val qualityLabel: String = "HD",
+    val languageTag: String = "",
+    val isLowBitrateDerivative: Boolean = false
 )
 
 internal data class ArchiveItemStreamsBundle(
@@ -62,6 +68,10 @@ internal data class ArchiveItemStreamsBundle(
  * Zero pirated hosts or copyright-infringing scrapers.
  */
 object OnlineMovieSearchService {
+
+    private val posterLookup: MoviePosterLookupService by lazy {
+        MoviePosterLookupService()
+    }
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -129,42 +139,47 @@ object OnlineMovieSearchService {
                 )
             }
 
-            val posterLookup = MoviePosterLookupService()
             val enriched = coroutineScope {
                 docs.take(10).map { doc ->
                     async {
                         val filePick = fetchBestVideoFileForDoc(doc.identifier)
                         if (filePick == null) return@async null
 
-                        // Ensure it's a full-length movie, not a short clip or trailer
-                        val isFull = SafeCinemaFilter.isFullLengthMovie(0L, 0L, "${doc.title} ${filePick.formatLabel}")
-                        if (!isFull && doc.downloads < 100) return@async null
-
-                        // Resolve high-res clean poster via IMDb / DuckDuckGo / Itunes
-                        val dummyEntry = PremiumMovieEntry(
-                            id = doc.identifier,
-                            title = doc.title,
-                            category = PremiumMediaCategory.BOLLYWOOD,
-                            releaseYear = doc.year,
-                            releaseBadge = "",
-                            genre = "",
-                            languages = emptyList(),
-                            durationOrSeasons = "",
-                            qualityOptions = emptyList(),
-                            posterResId = 0,
-                            features = emptyList(),
-                            directRedirectUrl = ""
+                        // Ensure it's a real full-length movie using actual duration & size
+                        val isFull = SafeCinemaFilter.isFullLengthMovie(
+                            durationSec = filePick.rawDurationSec,
+                            sizeBytes = filePick.rawSizeBytes,
+                            fileNameOrTitle = "${doc.title} ${filePick.formatLabel}"
                         )
+                        if (!isFull) return@async null
+
+                        // Filter out ultra-poor < 300p micro derivatives if tiny size
+                        if (filePick.heightPx in 1..280 && filePick.rawSizeBytes in 1L..95_000_000L) {
+                            return@async null
+                        }
+
+                        // Resolve crisp external movie poster from internet (IMDb / Wikipedia / iTunes / DDG)
                         val resolvedPoster = try {
-                            posterLookup.resolveMissingPosters(listOf(dummyEntry), emptyMap(), true)[doc.identifier]
+                            posterLookup.findCleanPosterForOnlineMovie(
+                                rawTitle = doc.title,
+                                releaseYear = doc.year,
+                                searchQueryHint = cleaned
+                            )
                         } catch (_: Exception) {
                             null
                         }
 
-                        val finalPoster = if (!resolvedPoster.isNullOrBlank() && SafeCinemaFilter.isFamilySafeImageUrl(resolvedPoster)) {
-                            resolvedPoster
+                        val isVerifiedExternal = !resolvedPoster.isNullOrBlank() &&
+                            SafeCinemaFilter.isFamilySafeImageUrl(resolvedPoster)
+
+                        val finalPoster = if (isVerifiedExternal) {
+                            resolvedPoster!!
                         } else {
                             "https://archive.org/services/img/${doc.identifier}"
+                        }
+
+                        val inferredLang = filePick.languageTag.ifBlank {
+                            detectExplicitLanguageTag("${doc.title} ${doc.description}") ?: ""
                         }
 
                         OnlineMovieSearchResult(
@@ -179,7 +194,10 @@ object OnlineMovieSearchService {
                             fileSizeLabel = filePick.sizeLabel,
                             durationLabel = filePick.durationLabel,
                             formatLabel = filePick.formatLabel,
-                            downloadsCount = doc.downloads
+                            downloadsCount = doc.downloads,
+                            isExternalPosterVerified = isVerifiedExternal,
+                            qualityLabel = filePick.qualityLabel,
+                            languageTag = inferredLang
                         )
                     }
                 }.awaitAll().filterNotNull()
@@ -188,20 +206,57 @@ object OnlineMovieSearchService {
             if (enriched.isEmpty()) {
                 return@withContext OnlineMovieSearchState.Empty(
                     query = query.trim(),
-                    message = "Aapke search \"$cleaned\" ke liye sirf trailers ya clips mile. WebNexus sirf full-length movies dikhata hai."
+                    message = "No verified full-length HD movie prints matched \"$cleaned\"."
                 )
             }
 
-            val sorted = enriched.sortedByDescending {
-                (if (!it.directMp4DownloadUrl.isNullOrBlank()) 1_000_000 else 0) + it.downloadsCount.coerceAtMost(500_000)
+            val sorted = enriched.sortedByDescending { item ->
+                val hdScore = when {
+                    item.qualityLabel.contains("1080", ignoreCase = true) -> 400_000
+                    item.qualityLabel.contains("720", ignoreCase = true) -> 280_000
+                    item.qualityLabel.contains("480", ignoreCase = true) -> 120_000
+                    item.qualityLabel.contains("512kb", ignoreCase = true) ||
+                        item.qualityLabel.contains("Saver", ignoreCase = true) -> -150_000
+                    else -> 80_000
+                }
+                (if (!item.directMp4DownloadUrl.isNullOrBlank()) 1_000_000 else 0) +
+                    hdScore +
+                    item.downloadsCount.coerceAtMost(500_000)
             }
 
             OnlineMovieSearchState.Results(query = query.trim(), items = sorted)
         } catch (_: Exception) {
             OnlineMovieSearchState.Empty(
                 query = query.trim(),
-                message = "Online search abhi connect nahi ho paayi. Internet check karein ya neeche legal portals kholein."
+                message = "Online search couldn't connect right now. Check internet or try free portals below."
             )
+        }
+    }
+
+    /**
+     * Looks up Hindi / dubbed or higher-resolution (720p/1080p) streams for a movie title
+     * when the active video stream only contains a single audio language or low resolution.
+     */
+    suspend fun searchHindiOrAlternativeStreams(
+        movieTitle: String,
+        desiredLanguage: String = "Hindi",
+        preferHd: Boolean = false
+    ): List<OnlineMovieSearchResult> = withContext(Dispatchers.IO) {
+        val cleanBase = MoviePosterLookupService.normalizeOnlineMovieTitle(movieTitle)
+            .ifBlank { cleanMovieQuery(movieTitle) }
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            .trim()
+        if (cleanBase.length < 2) return@withContext emptyList()
+
+        val searchQuery = when {
+            preferHd -> "$cleanBase 720p 1080p HD"
+            desiredLanguage.equals("English", ignoreCase = true) -> cleanBase
+            else -> "$cleanBase $desiredLanguage"
+        }
+
+        return@withContext when (val state = searchLegalMoviesOnline(searchQuery)) {
+            is OnlineMovieSearchState.Results -> state.items
+            else -> emptyList()
         }
     }
 
@@ -369,7 +424,9 @@ object OnlineMovieSearchService {
                 val heightPx: Int,
                 val sizeBytes: Long,
                 val durationSec: Long,
-                val isOriginal: Boolean
+                val isOriginal: Boolean,
+                val languageTag: String?,
+                val isLowBitrate: Boolean
             )
 
             val videos = mutableListOf<RawVideo>()
@@ -414,6 +471,8 @@ object OnlineMovieSearchService {
                 val lengthSec = parseDurationSeconds(obj["length"]?.toString())
                 val isOriginal = (obj["source"] as? String).equals("original", ignoreCase = true)
                 val baseKey = normalizeEpisodeGroupKey(name)
+                val langTag = detectExplicitLanguageTag(name)
+                val isLowBitrate = "_512kb" in lower || "_small" in lower || (heightPx in 1..380)
 
                 videos += RawVideo(
                     name = name,
@@ -423,40 +482,50 @@ object OnlineMovieSearchService {
                     heightPx = heightPx,
                     sizeBytes = sizeBytes,
                     durationSec = lengthSec,
-                    isOriginal = isOriginal
+                    isOriginal = isOriginal,
+                    languageTag = langTag,
+                    isLowBitrate = isLowBitrate
                 )
             }
 
             if (videos.isEmpty()) return null
 
-            // Group by base filename so derivatives (e.g. Ep1.mp4 + Ep1_512kb.mp4) become quality options of one episode
+            // Group by base filename so derivatives and multi-language files become selectable variants of one item
             val grouped = videos.groupBy { it.baseKey }
             val episodes = grouped.entries
                 .sortedBy { it.value.first().name.lowercase() }
                 .mapIndexed { idx, (_, groupVideos) ->
                     val sortedVariants = groupVideos
                         .sortedWith(
-                            compareByDescending<RawVideo> { it.format == "MP4" }
+                            compareBy<RawVideo> { it.isLowBitrate }
                                 .thenByDescending { it.heightPx }
                                 .thenByDescending { it.isOriginal }
+                                .thenByDescending { it.format == "MP4" || it.format == "MKV" }
                                 .thenByDescending { it.sizeBytes }
                         )
-                        .distinctBy { "${it.heightPx}_${it.format}" }
+                        .distinctBy { "${it.heightPx}_${it.format}_${it.languageTag.orEmpty()}" }
                         .map { raw ->
-                            val qLabel = buildString {
-                                if (raw.heightPx >= 1000) append("1080p HD")
-                                else if (raw.heightPx >= 700) append("720p HD")
-                                else if (raw.heightPx >= 460) append("480p SD")
-                                else if (raw.heightPx in 1..459) append("${raw.heightPx}p Saver")
-                                else if (raw.isOriginal) append("Original ${raw.format}")
-                                else append("${raw.format} Stream")
+                            val resLabel = when {
+                                raw.heightPx >= 1000 -> "1080p HD"
+                                raw.heightPx >= 700 -> "720p HD"
+                                raw.heightPx >= 460 -> "480p SD"
+                                raw.heightPx in 1..459 -> "${raw.heightPx}p Saver"
+                                raw.isLowBitrate -> "Low (512kbps)"
+                                raw.isOriginal -> "Original ${raw.format}"
+                                else -> "${raw.format} Stream"
+                            }
+                            val finalLabel = if (!raw.languageTag.isNullOrBlank()) {
+                                "$resLabel (${raw.languageTag})"
+                            } else {
+                                resLabel
                             }
                             StreamQualityVariant(
-                                label = qLabel,
+                                label = finalLabel,
                                 streamUrl = raw.url,
                                 formatLabel = raw.format,
                                 sizeLabel = formatFileSize(raw.sizeBytes),
-                                heightPx = raw.heightPx
+                                heightPx = raw.heightPx,
+                                languageLabel = raw.languageTag
                             )
                         }
 
@@ -547,10 +616,12 @@ object OnlineMovieSearchService {
             val files = root["result"] as? List<Any?> ?: return null
 
             var bestName: String? = null
-            var bestScore = -1
+            var bestScore = Int.MIN_VALUE
             var bestSizeBytes = 0L
             var bestDurationSec = 0L
+            var bestHeightPx = 0
             var bestFormat = "MP4"
+            var bestIsLowBitrate = false
 
             files.forEach { entry ->
                 val obj = entry as? Map<String, Any?> ?: return@forEach
@@ -562,39 +633,71 @@ object OnlineMovieSearchService {
 
                 val (extScore, fmtLabel) = when {
                     lower.endsWith(".mp4") -> 100 to "MP4"
-                    lower.endsWith(".mkv") -> 90 to "MKV"
-                    lower.endsWith(".ogv") -> 70 to "OGV"
+                    lower.endsWith(".mkv") -> 95 to "MKV"
                     lower.endsWith(".webm") -> 80 to "WEBM"
+                    lower.endsWith(".ogv") -> 65 to "OGV"
                     else -> -1 to ""
                 }
                 if (extScore < 0) return@forEach
 
+                val heightPx = obj["height"]?.toString()?.toIntOrNull()
+                    ?: Regex("(\\d{3,4})p").find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    ?: 0
                 val sizeBytes = obj["size"]?.toString()?.toLongOrNull() ?: 0L
                 val lengthSec = parseDurationSeconds(obj["length"]?.toString())
                 val isTrailerOrSample = ("trailer" in lower || "sample" in lower || "preview" in lower) &&
                     "full" !in lower
-                val isFeatureLength = lengthSec >= 1800L || sizeBytes >= 80_000_000L
+                val isFeatureLength = lengthSec >= 1500L || sizeBytes >= 80_000_000L
+                val isLowRes = "_512kb" in lower || "_small" in lower || (heightPx in 1..380)
+
+                val resBonus = when {
+                    heightPx >= 1000 -> 50
+                    heightPx >= 700 -> 35
+                    heightPx >= 480 -> 18
+                    heightPx in 1..380 -> -35
+                    else -> 0
+                }
+                val isOriginal = (obj["source"] as? String).equals("original", ignoreCase = true)
+
                 val score = extScore +
-                    (if (isFeatureLength) 30 else 0) +
-                    (if ((obj["source"] as? String) == "original") 10 else 0) -
-                    (if (isTrailerOrSample) 40 else 0)
+                    resBonus +
+                    (if (isFeatureLength) 35 else 0) +
+                    (if (isOriginal) 25 else 0) -
+                    (if ("_512kb" in lower) 65 else 0) -
+                    (if (isTrailerOrSample) 60 else 0)
 
                 if (score > bestScore) {
                     bestScore = score
                     bestName = name
                     bestSizeBytes = sizeBytes
                     bestDurationSec = lengthSec
+                    bestHeightPx = heightPx
                     bestFormat = fmtLabel
+                    bestIsLowBitrate = isLowRes
                 }
             }
 
             val chosenName = bestName ?: return null
+            val qLabel = when {
+                bestHeightPx >= 1000 -> "1080p HD"
+                bestHeightPx >= 700 -> "720p HD"
+                bestHeightPx >= 460 -> "480p SD"
+                bestHeightPx in 1..459 -> "${bestHeightPx}p Saver"
+                bestIsLowBitrate -> "512kbps Low"
+                else -> "HD $bestFormat"
+            }
 
             ArchiveVideoFilePick(
                 downloadUrl = buildArchiveDownloadUrl(identifier, chosenName),
                 sizeLabel = formatFileSize(bestSizeBytes),
                 durationLabel = formatRuntime(bestDurationSec),
-                formatLabel = bestFormat
+                formatLabel = bestFormat,
+                heightPx = bestHeightPx,
+                rawSizeBytes = bestSizeBytes,
+                rawDurationSec = bestDurationSec,
+                qualityLabel = qLabel,
+                languageTag = detectExplicitLanguageTag(chosenName).orEmpty(),
+                isLowBitrateDerivative = bestIsLowBitrate
             )
         } catch (_: Exception) {
             null
@@ -627,8 +730,27 @@ object OnlineMovieSearchService {
         return name.substringAfterLast('/')
             .substringBeforeLast('.')
             .lowercase()
-            .replace(Regex("(_512kb|_ia|_archive|\\d{3,4}p|_hd|_sd)"), "")
+            .replace(
+                Regex("(_512kb|_ia|_archive|\\d{3,4}p|_hd|_sd|_hindi|_english|_tamil|_telugu|_malayalam|_bhojpuri|_dubbed|-hindi|-english|-dubbed)"),
+                ""
+            )
+            .replace(Regex("[_\\-]+$"), "")
             .trim()
+    }
+
+    internal fun detectExplicitLanguageTag(raw: String): String? {
+        val lower = " ${raw.lowercase()} "
+        return when {
+            Regex("(\\bhindi\\b|\\bhi_in\\b|_hindi|-hindi|dubbed)").containsMatchIn(lower) -> "Hindi"
+            Regex("(\\btamil\\b|_tamil|-tamil)").containsMatchIn(lower) -> "Tamil"
+            Regex("(\\btelugu\\b|_telugu|-telugu)").containsMatchIn(lower) -> "Telugu"
+            Regex("(\\bmalayalam\\b|_malayalam|-malayalam)").containsMatchIn(lower) -> "Malayalam"
+            Regex("(\\bbhojpuri\\b|_bhojpuri|-bhojpuri)").containsMatchIn(lower) -> "Bhojpuri"
+            Regex("(\\benglish\\b|_english|-english|\\beng\\b)").containsMatchIn(lower) -> "English"
+            Regex("(\\bspanish\\b|_spa|-spa)").containsMatchIn(lower) -> "Spanish"
+            Regex("(\\bfrench\\b|_fre|-fre)").containsMatchIn(lower) -> "French"
+            else -> null
+        }
     }
 
     private fun guessLanguageFromFilename(name: String): String {

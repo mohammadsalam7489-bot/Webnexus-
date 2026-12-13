@@ -111,52 +111,57 @@ fun SearchResultsScreen(
                 .widthIn(max = 860.dp)
                 .fillMaxSize()
         ) {
-            // Top Search Bar Header
+            // Top Compact Search Bar Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 IconButton(
                     onClick = onBack,
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .minimumInteractiveComponentSize()
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(MidnightSurfaceElevated)
-                        .border(1.dp, MidnightBorder, RoundedCornerShape(14.dp))
+                        .border(0.8.dp, MidnightBorder, RoundedCornerShape(12.dp))
                         .testTag("results_back_button")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(R.string.back_cd),
-                        tint = TextPrimary
+                        tint = TextPrimary,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(13.dp),
                     color = MidnightSurfaceElevated,
-                    border = BorderStroke(1.dp, MidnightBorderBright),
+                    border = BorderStroke(0.8.dp, MidnightBorderBright),
                     modifier = Modifier.weight(1f)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
                             tint = ElectricCyan,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         BasicTextField(
                             value = searchQuery,
                             onValueChange = onQueryChange,
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                            textStyle = MaterialTheme.typography.bodySmall.copy(
+                                color = TextPrimary,
+                                fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp)
+                            ),
                             cursorBrush = SolidColor(ElectricCyan),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { onSubmitSearch(null, false) }),
@@ -170,16 +175,18 @@ fun SearchResultsScreen(
                 IconButton(
                     onClick = { onSubmitSearch(searchQuery, true) },
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .minimumInteractiveComponentSize()
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(MidnightSurfaceElevated)
-                        .border(1.dp, MidnightBorder, RoundedCornerShape(14.dp))
+                        .border(0.8.dp, MidnightBorder, RoundedCornerShape(12.dp))
                         .testTag("refresh_ai_search_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Refresh AI search",
-                        tint = ElectricCyan
+                        tint = ElectricCyan,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -187,8 +194,8 @@ fun SearchResultsScreen(
             // Results Body
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 when (uiState) {
                     is SearchUiState.Idle -> Unit

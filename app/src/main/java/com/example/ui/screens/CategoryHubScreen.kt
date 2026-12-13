@@ -6,8 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,7 +28,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -58,6 +55,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.ui.components.GlassCard
@@ -65,7 +63,9 @@ import com.example.ui.components.WebsiteResultCard
 import com.example.ui.components.categoryAccentColor
 import com.example.ui.components.categoryBannerDrawable
 import com.example.ui.components.categoryIcon
-import com.example.ui.theme.MidnightBorder
+import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.ChampagneGoldBg
+import com.example.ui.theme.LuxuryHairline
 import com.example.ui.theme.MidnightSurfaceElevated
 import com.example.ui.theme.MidnightSurfaceHigh
 import com.example.ui.theme.OfficialGold
@@ -84,20 +84,20 @@ private data class HubMetadata(
 
 private fun hubMetadataFor(category: WebsiteCategory): HubMetadata = when (category) {
     WebsiteCategory.ENTERTAINMENT -> HubMetadata(
-        title = "Entertainment Hub",
+        title = "Media & Streaming",
         badgeText = "Movies • Music • Radio • Comics",
         subtitle = "Verified platforms to stream movies, music, radio, and comics.",
         safetyNote = null,
         quickPrompts = listOf(
-            "Find where a movie is streaming",
-            "Watch free legal movies online",
+            "Where a movie is streaming",
+            "Watch free legal movies",
             "Listen to live global radio",
-            "Read free manga and comics"
+            "Read free manga & comics"
         )
     )
     WebsiteCategory.GOVERNMENT_SERVICES -> HubMetadata(
         title = "Government Portals",
-        badgeText = "Official .gov.in & Authorized Only",
+        badgeText = "Official .gov.in & Authorized",
         subtitle = "Official portals for Aadhaar, PAN, Passport, and civic services.",
         safetyNote = "Verify the official .gov.in domain before entering personal details.",
         quickPrompts = listOf(
@@ -108,39 +108,41 @@ private fun hubMetadataFor(category: WebsiteCategory): HubMetadata = when (categ
         )
     )
     WebsiteCategory.GAMING -> HubMetadata(
-        title = "Gaming Hub",
+        title = "Gaming Directory",
         badgeText = "Browser • Chess • Indie • PC",
-        subtitle = "Play instant browser games, chess, and multiplayer board games.",
+        subtitle = "Curated browser games, chess, and multiplayer board platforms.",
         safetyNote = null,
         quickPrompts = listOf(
-            "Play free browser games no download",
-            "Play chess online for free",
-            "Play board games with friends",
-            "Check how long a game takes"
+            "Free browser games no download",
+            "Play chess online free",
+            "Board games with friends",
+            "Game completion time"
         )
     )
     WebsiteCategory.EDUCATION -> HubMetadata(
         title = "Education & Learning",
-        badgeText = "NCERT • STEM • Coding • MOOCs",
-        subtitle = "Free NCERT books, coding platforms, science labs, and math tools.",
+        badgeText = "Coding • STEM • MOOCs • Courses",
+        subtitle = "Verified coding platforms, virtual science labs, and math tools.",
         safetyNote = null,
         quickPrompts = listOf(
-            "Learn Python coding for free",
-            "NCERT books and CBSE lessons",
+            "Learn Python coding free",
             "Interactive physics virtual lab",
-            "Solve calculus step by step"
+            "Solve calculus step by step",
+            "Free university courses"
         )
     )
     else -> HubMetadata(
         title = category.displayName,
-        badgeText = "Curated Websites",
+        badgeText = "Curated Verified Sites",
         subtitle = category.shortDesc,
         safetyNote = null,
-        quickPrompts = emptyList()
+        quickPrompts = listOf(
+            "Best ${category.displayName.lowercase()} websites",
+            "Top verified platforms"
+        )
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoryHubScreen(
     category: WebsiteCategory,
@@ -148,8 +150,6 @@ fun CategoryHubScreen(
     onOpenWebsite: (WebsiteEntry) -> Unit,
     onShowDetails: (WebsiteEntry) -> Unit,
     onAskAiTask: (String) -> Unit,
-    onOpenGamingPremium: () -> Unit = {},
-    onOpenEducationPremium: () -> Unit = {},
     onOpenMusicPremium: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -186,14 +186,14 @@ fun CategoryHubScreen(
             modifier = Modifier
                 .widthIn(max = 860.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Thematic Hub Hero Header
+            // Compact Luxury Hub Hero Header
             item {
                 GlassCard(
-                    borderColor = accent.copy(alpha = 0.42f),
-                    cornerRadius = 24.dp
+                    borderColor = accent.copy(alpha = 0.35f),
+                    cornerRadius = 18.dp
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Image(
@@ -202,7 +202,7 @@ fun CategoryHubScreen(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .matchParentSize()
-                                .alpha(0.32f)
+                                .alpha(0.24f)
                         )
                         Box(
                             modifier = Modifier
@@ -210,133 +210,81 @@ fun CategoryHubScreen(
                                 .background(
                                     Brush.verticalGradient(
                                         colors = listOf(
-                                            Color(0x99050914),
+                                            Color(0xB8050914),
                                             Color(0xEE080E1E)
                                         )
                                     )
                                 )
                         )
                         Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(accent.copy(alpha = 0.18f)),
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(accent.copy(alpha = 0.16f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = categoryIcon(category),
                                         contentDescription = null,
                                         tint = accent,
-                                        modifier = Modifier.size(24.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = meta.title,
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        color = TextPrimary
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 17.sp
+                                        ),
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = meta.badgeText,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = accent
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                        color = accent,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                if (category == WebsiteCategory.GAMING) {
-                                    Surface(
-                                        onClick = onOpenGamingPremium,
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = OfficialGoldBg,
-                                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.55f)),
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("gaming_header_premium_button")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.WorkspacePremium,
-                                                contentDescription = "Gaming Premium",
-                                                tint = OfficialGold,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Text(
-                                                text = "Premium",
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = FontWeight.Bold
-                                                ),
-                                                color = OfficialGold
-                                            )
-                                        }
-                                    }
-                                } else if (category == WebsiteCategory.EDUCATION) {
-                                    Surface(
-                                        onClick = onOpenEducationPremium,
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = OfficialGoldBg,
-                                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.55f)),
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("education_header_premium_button")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.WorkspacePremium,
-                                                contentDescription = "Education Premium",
-                                                tint = OfficialGold,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Text(
-                                                text = "Premium",
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = FontWeight.Bold
-                                                ),
-                                                color = OfficialGold
-                                            )
-                                        }
-                                    }
-                                } else if (category == WebsiteCategory.ENTERTAINMENT) {
+                                if (category == WebsiteCategory.ENTERTAINMENT) {
                                     Surface(
                                         onClick = onOpenMusicPremium,
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = OfficialGoldBg,
-                                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.55f)),
+                                        shape = RoundedCornerShape(11.dp),
+                                        color = ChampagneGoldBg,
+                                        border = BorderStroke(0.8.dp, ChampagneGold.copy(alpha = 0.6f)),
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
                                             .testTag("media_header_music_premium_button")
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.MusicNote,
                                                 contentDescription = "Music Premium",
-                                                tint = OfficialGold,
-                                                modifier = Modifier.size(18.dp)
+                                                tint = ChampagneGold,
+                                                modifier = Modifier.size(15.dp)
                                             )
                                             Text(
-                                                text = "Music Premium",
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = FontWeight.Bold
+                                                text = "Music Studio",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp
                                                 ),
-                                                color = OfficialGold
+                                                color = ChampagneGold
                                             )
                                         }
                                     }
@@ -345,29 +293,34 @@ fun CategoryHubScreen(
 
                             Text(
                                 text = meta.subtitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
+                                ),
+                                color = TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
 
                             if (meta.safetyNote != null) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(OfficialGoldBg)
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.VerifiedUser,
                                         contentDescription = null,
                                         tint = OfficialGold,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
                                     Text(
                                         text = meta.safetyNote,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = OfficialGold
                                     )
                                 }
@@ -377,30 +330,30 @@ fun CategoryHubScreen(
                 }
             }
 
-            // Inline Filter Bar
+            // Compact Filter Bar
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(13.dp),
                     color = MidnightSurfaceElevated,
-                    border = BorderStroke(1.dp, MidnightBorder),
+                    border = BorderStroke(0.8.dp, LuxuryHairline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
                             tint = accent,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Box(modifier = Modifier.weight(1f)) {
                             if (filterQuery.isEmpty()) {
                                 Text(
                                     text = "Filter ${meta.title.lowercase()}…",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                                     color = TextMuted
                                 )
                             }
@@ -408,7 +361,10 @@ fun CategoryHubScreen(
                                 value = filterQuery,
                                 onValueChange = { filterQuery = it },
                                 singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                    color = TextPrimary,
+                                    fontSize = 13.sp
+                                ),
                                 cursorBrush = SolidColor(accent),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -418,13 +374,13 @@ fun CategoryHubScreen(
                         if (filterQuery.isNotEmpty()) {
                             IconButton(
                                 onClick = { filterQuery = "" },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(24.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "Clear filter",
                                     tint = TextSecondary,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
                         }
@@ -435,14 +391,19 @@ fun CategoryHubScreen(
             // Subcategory Filter Chips
             if (subcategories.isNotEmpty()) {
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         item {
                             FilterChip(
                                 selected = selectedSubcategory == null,
                                 onClick = { selectedSubcategory = null },
-                                label = { Text("All (${categorySites.size})") },
+                                label = {
+                                    Text(
+                                        text = "All (${categorySites.size})",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = accent.copy(alpha = 0.18f),
+                                    selectedContainerColor = accent.copy(alpha = 0.16f),
                                     selectedLabelColor = accent,
                                     containerColor = MidnightSurfaceElevated,
                                     labelColor = TextSecondary
@@ -450,8 +411,8 @@ fun CategoryHubScreen(
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = selectedSubcategory == null,
-                                    borderColor = MidnightBorder,
-                                    selectedBorderColor = accent.copy(alpha = 0.5f)
+                                    borderColor = LuxuryHairline,
+                                    selectedBorderColor = accent.copy(alpha = 0.48f)
                                 )
                             )
                         }
@@ -462,9 +423,14 @@ fun CategoryHubScreen(
                                 onClick = {
                                     selectedSubcategory = if (isSelected) null else sub
                                 },
-                                label = { Text(sub) },
+                                label = {
+                                    Text(
+                                        text = sub,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = accent.copy(alpha = 0.18f),
+                                    selectedContainerColor = accent.copy(alpha = 0.16f),
                                     selectedLabelColor = accent,
                                     containerColor = MidnightSurfaceElevated,
                                     labelColor = TextSecondary
@@ -472,8 +438,8 @@ fun CategoryHubScreen(
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = isSelected,
-                                    borderColor = MidnightBorder,
-                                    selectedBorderColor = accent.copy(alpha = 0.5f)
+                                    borderColor = LuxuryHairline,
+                                    selectedBorderColor = accent.copy(alpha = 0.48f)
                                 )
                             )
                         }
@@ -481,59 +447,51 @@ fun CategoryHubScreen(
                 }
             }
 
-            // Quick AI Task Suggestions for this Hub
+            // Compact Horizontal Quick AI Suggestions
             if (meta.quickPrompts.isNotEmpty()) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        item {
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Ask AI for a specific task",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = TextPrimary
+                                contentDescription = "AI prompts",
+                                tint = ChampagneGold,
+                                modifier = Modifier
+                                    .padding(end = 2.dp)
+                                    .size(15.dp)
                             )
                         }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            meta.quickPrompts.forEach { prompt ->
-                                Surface(
-                                    onClick = { onAskAiTask(prompt) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MidnightSurfaceHigh,
-                                    border = BorderStroke(1.dp, MidnightBorder),
-                                    modifier = Modifier.minimumInteractiveComponentSize()
+                        items(meta.quickPrompts) { prompt ->
+                            Surface(
+                                onClick = { onAskAiTask(prompt) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MidnightSurfaceHigh,
+                                border = BorderStroke(0.75.dp, LuxuryHairline),
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = prompt,
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                fontWeight = FontWeight.Medium
-                                            ),
-                                            color = TextPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                            contentDescription = null,
-                                            tint = accent,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
+                                    Text(
+                                        text = prompt,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(12.dp)
+                                    )
                                 }
                             }
                         }
@@ -541,7 +499,7 @@ fun CategoryHubScreen(
                 }
             }
 
-            // Curated Website Cards
+            // Compact Curated Website Cards
             items(visibleSites, key = { it.id }) { site ->
                 WebsiteResultCard(
                     website = site,
@@ -550,7 +508,7 @@ fun CategoryHubScreen(
                 )
             }
 
-            item { Spacer(modifier = Modifier.height(16.dp)) }
+            item { Spacer(modifier = Modifier.height(10.dp)) }
         }
     }
 }

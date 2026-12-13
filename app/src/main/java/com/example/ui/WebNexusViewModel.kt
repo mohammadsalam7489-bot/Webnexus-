@@ -78,8 +78,6 @@ enum class AppTab(val route: String) {
     TOOLS("tools"),
     SHOPPING("shopping"),
     PREMIUM("premium"),
-    GAMING_PREMIUM("gaming_premium"),
-    EDUCATION_PREMIUM("education_premium"),
     MUSIC_PREMIUM("music_premium")
 }
 
@@ -116,18 +114,6 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
 
     private val _isFetchingPosters = MutableStateFlow(false)
     val isFetchingPosters: StateFlow<Boolean> = _isFetchingPosters.asStateFlow()
-
-    private val _isPremiumUnlocked = MutableStateFlow(false)
-    val isPremiumUnlocked: StateFlow<Boolean> = _isPremiumUnlocked.asStateFlow()
-
-    private val _isGamingPremiumUnlocked = MutableStateFlow(false)
-    val isGamingPremiumUnlocked: StateFlow<Boolean> = _isGamingPremiumUnlocked.asStateFlow()
-
-    private val _isEducationPremiumUnlocked = MutableStateFlow(false)
-    val isEducationPremiumUnlocked: StateFlow<Boolean> = _isEducationPremiumUnlocked.asStateFlow()
-
-    private val _isMusicPremiumUnlocked = MutableStateFlow(false)
-    val isMusicPremiumUnlocked: StateFlow<Boolean> = _isMusicPremiumUnlocked.asStateFlow()
 
     private val _appUpdateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     val appUpdateState: StateFlow<AppUpdateState> = _appUpdateState.asStateFlow()
@@ -255,38 +241,6 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
                 _isFetchingPosters.value = false
             }
         }
-    }
-
-    fun unlockPremium(password: String): Boolean {
-        val valid = isValidPremiumPassword(password)
-        if (valid) {
-            _isPremiumUnlocked.value = true
-        }
-        return valid
-    }
-
-    fun unlockGamingPremium(password: String): Boolean {
-        val valid = isValidGamingPremiumPassword(password)
-        if (valid) {
-            _isGamingPremiumUnlocked.value = true
-        }
-        return valid
-    }
-
-    fun unlockEducationPremium(password: String): Boolean {
-        val valid = isValidEducationPremiumPassword(password)
-        if (valid) {
-            _isEducationPremiumUnlocked.value = true
-        }
-        return valid
-    }
-
-    fun unlockMusicPremium(password: String): Boolean {
-        val valid = isValidMusicPremiumPassword(password)
-        if (valid) {
-            _isMusicPremiumUnlocked.value = true
-        }
-        return valid
     }
 
     fun checkForUpdates(manual: Boolean = true) {
@@ -607,25 +561,5 @@ class WebNexusViewModel(application: Application) : AndroidViewModel(application
         PricingTier.FREE_TRIAL -> 3
         PricingTier.PAID -> 4
         PricingTier.UNKNOWN -> 5
-    }
-
-    companion object {
-        const val UNIFIED_PREMIUM_PASSWORD = "WEBNEXUS01"
-
-        fun isValidPremiumPassword(input: String): Boolean {
-            return input.trim() == UNIFIED_PREMIUM_PASSWORD
-        }
-
-        fun isValidGamingPremiumPassword(input: String): Boolean {
-            return input.trim() == UNIFIED_PREMIUM_PASSWORD
-        }
-
-        fun isValidEducationPremiumPassword(input: String): Boolean {
-            return input.trim() == UNIFIED_PREMIUM_PASSWORD
-        }
-
-        fun isValidMusicPremiumPassword(input: String): Boolean {
-            return input.trim() == UNIFIED_PREMIUM_PASSWORD
-        }
     }
 }

@@ -92,7 +92,7 @@ fun TrendingReelsCarousel(
             .testTag("music_viral_reels_carousel"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Section Title Bar
+        // Clean Spotify Section Title Bar
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -105,25 +105,13 @@ fun TrendingReelsCarousel(
                 Icon(
                     imageVector = Icons.Rounded.Whatshot,
                     contentDescription = null,
-                    tint = OfficialGold,
+                    tint = VerifiedGreen,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Trending Full Hits & Live Radio",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    text = "Trending Now",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                     color = TextPrimary
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = OfficialGoldBg,
-                border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.45f))
-            ) {
-                Text(
-                    text = if (tracks.isNotEmpty()) "${tracks.size} FULL" else "FULL LIVE",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = OfficialGold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
         }
@@ -149,7 +137,7 @@ fun TrendingReelsCarousel(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Fetching Viral Reel Cover Art & Live Audio...",
+                        text = "Loading trending music...",
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondary
                     )
@@ -176,10 +164,10 @@ fun TrendingReelsCarousel(
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
                         contentDescription = null,
-                        tint = OfficialGold
+                        tint = VerifiedGreen
                     )
                     Text(
-                        text = "Trending reel charts load nahi ho paaye. Internet check karke tap karo retry karne ke liye.",
+                        text = "Tap to retry loading trending hits",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -288,7 +276,7 @@ fun TrendingReelsCarousel(
                             )
                     )
 
-                    // Top Floating Pills
+                    // Minimal Top Tag Pill
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -299,8 +287,7 @@ fun TrendingReelsCarousel(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = Color(0xCC0A0F1F),
-                            border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.65f))
+                            color = Color(0xCC0A0F1F)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -309,23 +296,11 @@ fun TrendingReelsCarousel(
                             ) {
                                 LiveEqualizerMiniPulse(active = isThisPlaying)
                                 Text(
-                                    text = track.viralBadge ?: "VIRAL REEL",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = OfficialGold
+                                    text = track.viralBadge ?: track.mood.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
                                 )
                             }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (track.isFullStream) VerifiedGreenBg else ElectricCyanContainer
-                        ) {
-                            Text(
-                                text = "${track.sourceBadge} • ${track.durationLabel}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (track.isFullStream) VerifiedGreen else ElectricCyan,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
                         }
                     }
 
@@ -358,40 +333,32 @@ fun TrendingReelsCarousel(
                             )
                         }
 
-                        Button(
+                        Surface(
                             onClick = { onPlayTrack(track) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (track.isFullStream) VerifiedGreen else ElectricCyan,
-                                contentColor = TextOnAccent
-                            ),
-                            shape = RoundedCornerShape(999.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            shape = CircleShape,
+                            color = VerifiedGreen,
+                            shadowElevation = 8.dp,
                             modifier = Modifier
+                                .size(48.dp)
                                 .minimumInteractiveComponentSize()
                                 .testTag("viral_reel_play_btn_${track.id}")
                         ) {
-                            if (isThisBuffering) {
-                                CircularProgressIndicator(
-                                    color = TextOnAccent,
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = if (isThisPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = if (isThisPlaying) "Pause" else "Play",
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            Box(contentAlignment = Alignment.Center) {
+                                if (isThisBuffering) {
+                                    CircularProgressIndicator(
+                                        color = TextOnAccent,
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (isThisPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = if (isThisPlaying) "Pause" else "Play",
+                                        tint = TextOnAccent,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = when {
-                                    isThisBuffering -> "Loading"
-                                    isThisPlaying -> "Pause"
-                                    else -> "Play"
-                                },
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold)
-                            )
                         }
                     }
                 }

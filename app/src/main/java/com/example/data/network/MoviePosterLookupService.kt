@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.model.PremiumMediaCategory
 import com.example.model.PremiumMovieEntry
+import com.example.util.SafeCinemaFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -16,7 +17,9 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 private const val POSTER_CACHE_VERSION_KEY = "__poster_engine_version"
 private const val POSTER_CACHE_VERSION = 2
@@ -56,6 +59,8 @@ class MoviePosterLookupService(
         "webnexus_movie_poster_cache",
         Context.MODE_PRIVATE
     )
+
+    private val onlinePosterCache = ConcurrentHashMap<String, String>()
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(7, TimeUnit.SECONDS)
@@ -115,6 +120,99 @@ class MoviePosterLookupService(
             editor?.apply()
         }
         result
+    }
+
+    /**
+     * Resolves a crisp external movie poster (IMDb / iTunes / Wikipedia / DDG Images)
+     * for messy online / Archive.org titles, replacing missing or low-res video frame thumbnails.
+     */
+    suspend fun findCleanPosterForOnlineMovie(
+        rawTitle: String,
+        releaseYear: String,
+        searchQueryHint: String = ""
+    ): String? = withContext(Dispatchers.IO) {
+        val cleanYear = releaseYear.trim().take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }.orEmpty()
+        val targetYear = cleanYear.toIntOrNull()
+
+        val cleanedPrimary = normalizeOnlineMovieTitle(rawTitle)
+        val prefixPrimary = cleanedPrimary
+            .split(":", "|", " - ", "(")
+            .firstOrNull()
+            .orEmpty()
+            .trim()
+        val cleanedHint = normalizeOnlineMovieTitle(searchQueryHint)
+
+        val candidates = listOf(cleanedPrimary, prefixPrimary, cleanedHint)
+            .map { it.trim() }
+            .filter { it.length >= 2 }
+            .distinct()
+
+        if (candidates.isEmpty()) return@withContext null
+
+        val cacheKey = "${candidates.first().lowercase()}|$cleanYear"
+        onlinePosterCache[cacheKey]?.let { cached ->
+            return@withContext cached
+        }
+
+        // 1. IMDb Suggestion API across cleaned title variants
+        for (candidate in candidates) {
+            val prefix = candidate.split(":").firstOrNull().orEmpty().trim()
+            val imdbUrl = fetchFromImdb(
+                fullTitle = candidate,
+                prefixTitle = prefix,
+                targetYear = targetYear,
+                category = PremiumMediaCategory.ALL
+            )
+            if (isCleanExternalPoster(imdbUrl)) {
+                onlinePosterCache[cacheKey] = imdbUrl!!
+                return@withContext imdbUrl
+            }
+        }
+
+        // 2. Wikipedia Movie Thumbnail (reliable for classic Hindi, regional, and world cinema posters)
+        for (candidate in candidates.take(2)) {
+            val wikiFilm = fetchFromWikipedia(candidate, isSeries = false)
+            if (isCleanExternalPoster(wikiFilm)) {
+                onlinePosterCache[cacheKey] = wikiFilm!!
+                return@withContext wikiFilm
+            }
+            val wikiPlain = fetchFromWikipediaPlain(candidate)
+            if (isCleanExternalPoster(wikiPlain)) {
+                onlinePosterCache[cacheKey] = wikiPlain!!
+                return@withContext wikiPlain
+            }
+        }
+
+        // 3. iTunes Movie Store Artwork
+        for (candidate in candidates.take(2)) {
+            val itunesUrl = fetchFromItunes(candidate)
+            if (isCleanExternalPoster(itunesUrl)) {
+                onlinePosterCache[cacheKey] = itunesUrl!!
+                return@withContext itunesUrl
+            }
+        }
+
+        // 4. DuckDuckGo Image Search (movie poster)
+        val ddgTitle = candidates.first()
+        val ddgUrl = fetchFromDuckDuckGoImages(
+            title = ddgTitle,
+            releaseYear = cleanYear,
+            category = PremiumMediaCategory.ALL,
+            excludeArchiveOrg = true
+        )
+        if (isCleanExternalPoster(ddgUrl)) {
+            onlinePosterCache[cacheKey] = ddgUrl!!
+            return@withContext ddgUrl
+        }
+
+        null
+    }
+
+    private fun isCleanExternalPoster(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val lower = url.lowercase()
+        if (lower.contains("archive.org")) return false
+        return isRasterImageUrl(url) && SafeCinemaFilter.isFamilySafeImageUrl(url)
     }
 
     private fun findPosterForMovie(movie: PremiumMovieEntry): String? {
@@ -182,7 +280,8 @@ class MoviePosterLookupService(
     private fun fetchFromDuckDuckGoImages(
         title: String,
         releaseYear: String,
-        category: PremiumMediaCategory
+        category: PremiumMediaCategory,
+        excludeArchiveOrg: Boolean = false
     ): String? {
         val mediaWord = if (category == PremiumMediaCategory.SERIES) "web series poster" else "movie poster"
         val query = listOf(title, releaseYear.trim(), mediaWord)
@@ -196,6 +295,8 @@ class MoviePosterLookupService(
         val json = executeGet(ijsUrl) ?: return null
         val candidates = parseDuckDuckGoImageUrls(json)
         for (candidate in candidates) {
+            if (excludeArchiveOrg && candidate.contains("archive.org", ignoreCase = true)) continue
+            if (!SafeCinemaFilter.isFamilySafeImageUrl(candidate)) continue
             if (verifyImageReachable(candidate)) {
                 return candidate
             }
@@ -227,6 +328,14 @@ class MoviePosterLookupService(
         return parseWikiPosterUrl(json, cleanTitle)
     }
 
+    private fun fetchFromWikipediaPlain(cleanTitle: String): String? {
+        val encoded = URLEncoder.encode(cleanTitle, "UTF-8")
+        val url = "https://en.wikipedia.org/w/api.php?action=query&generator=search" +
+            "&gsrsearch=$encoded&gsrlimit=4&prop=pageimages&piprop=thumbnail&pithumbsize=800&pilicense=any&format=json"
+        val json = executeGet(url) ?: return null
+        return parseWikiPosterUrl(json, cleanTitle)
+    }
+
     private fun executeGet(url: String): String? {
         return try {
             val request = Request.Builder()
@@ -245,17 +354,16 @@ class MoviePosterLookupService(
     }
 
     private fun verifyImageReachable(url: String): Boolean {
+        if (!SafeCinemaFilter.isFamilySafeImageUrl(url)) return false
         return try {
             val request = Request.Builder()
                 .url(url)
                 .header("User-Agent", CHROME_MOBILE_UA)
-                .header("Range", "bytes=0-128")
                 .get()
                 .build()
             client.newCall(request).execute().use { response ->
                 val ct = response.header("Content-Type").orEmpty().lowercase()
-                (response.code == 200 || response.code == 206) &&
-                    (ct.startsWith("image/") || ct.isBlank())
+                response.isSuccessful && (ct.startsWith("image/") || ct.isBlank())
             }
         } catch (_: Exception) {
             false
@@ -287,6 +395,31 @@ class MoviePosterLookupService(
                 .replace(" - ", " ")
                 .replace(Regex("\\s+"), " ")
                 .trim()
+        }
+
+        fun normalizeOnlineMovieTitle(rawTitle: String): String {
+            val stripped = rawTitle
+                .replace('_', ' ')
+                .replace(Regex("\\[[^\\]]*\\]"), " ")
+                .replace(Regex("\\(\\s*(?:19\\d{2}|20[0-2]\\d)[^)]*\\)"), " ")
+                .replace(
+                    Regex(
+                        "\\b(full\\s+(?:(?:hindi|tamil|telugu|bhojpuri|south|malayalam|kannada|english)\\s+)?(?:movie|film)|" +
+                            "(?:hindi|tamil|telugu|bhojpuri|south|malayalam|kannada)\\s+(?:dubbed\\s+)?(?:full\\s+)?(?:movie|film)|" +
+                            "hindi\\s+dubbed|complete\\s+film|with\\s+(?:english\\s+)?subtitles|eng\\s+sub|" +
+                            "public\\s+domain|colorized|restored|remastered|uncut|original|official|" +
+                            "hd|1080p|720p|480p|360p|bluray|dvdrip|webrip|x264|x265|aac|mp4|mkv)\\b",
+                        RegexOption.IGNORE_CASE
+                    ),
+                    " "
+                )
+                .replace(Regex("\\(\\s*\\)"), " ")
+                .replace(Regex("\\b(?:19\\d{2}|20[0-2]\\d)\\b"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim(' ', '-', ':', '|', '.', ',')
+            return stripped.ifBlank {
+                rawTitle.replace('_', ' ').replace(Regex("\\s+"), " ").trim()
+            }
         }
 
         fun isReasonableTitleMatch(queryTitle: String, candidateTitle: String): Boolean {
@@ -392,10 +525,12 @@ class MoviePosterLookupService(
                     else if (label.lowercase().contains(queryTitle.lowercase())) score += 15
 
                     if (targetYear != null && itemYear == targetYear) {
-                        score += 30
+                        score += 35
+                    } else if (targetYear != null && itemYear != null && abs(itemYear - targetYear) <= 2) {
+                        score += 22
                     } else if (itemYear != null && itemYear in 2024..2027) {
                         score += 12
-                    } else if (itemYear != null && itemYear < 2000) {
+                    } else if (itemYear != null && itemYear < 2000 && (targetYear == null || targetYear >= 2020)) {
                         score -= 15
                     }
 

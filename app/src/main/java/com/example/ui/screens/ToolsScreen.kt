@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.FilterChip
@@ -23,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,8 +37,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.MidnightBorder
+import com.example.ui.theme.LuxuryHairline
 import com.example.ui.theme.MidnightSurfaceElevated
 import com.example.ui.theme.SoftViolet
 import com.example.ui.theme.TextPrimary
@@ -69,39 +72,47 @@ fun ToolsScreen(
             modifier = Modifier
                 .widthIn(max = 860.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
+                            .minimumInteractiveComponentSize()
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(MidnightSurfaceElevated)
+                            .border(0.8.dp, LuxuryHairline, RoundedCornerShape(12.dp))
                             .testTag("tools_back_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
-                            tint = TextPrimary
+                            tint = TextPrimary,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "WebNexus Real Utility Suite",
-                            style = MaterialTheme.typography.titleLarge,
+                            text = "WebNexus Utility Suite",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp
+                            ),
                             color = TextPrimary
                         )
                         Text(
-                            text = "Live Network Link Audit • Real Photo & PDF Compression",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = VerifiedGreen
+                            text = "Live Network Link Audit • Photo & PDF KB Compression",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = VerifiedGreen,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -110,7 +121,7 @@ fun ToolsScreen(
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     DeviceToolTab.entries.forEach { tab ->
                         val selected = activeTool == tab
@@ -124,7 +135,7 @@ fun ToolsScreen(
                             label = {
                                 Text(
                                     text = tab.label,
-                                    style = MaterialTheme.typography.labelLarge.copy(
+                                    style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = FontWeight.SemiBold
                                     ),
                                     maxLines = 1,
@@ -132,7 +143,7 @@ fun ToolsScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = accent.copy(alpha = 0.18f),
+                                selectedContainerColor = accent.copy(alpha = 0.16f),
                                 selectedLabelColor = accent,
                                 containerColor = MidnightSurfaceElevated,
                                 labelColor = TextSecondary
@@ -140,8 +151,8 @@ fun ToolsScreen(
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = selected,
-                                borderColor = MidnightBorder,
-                                selectedBorderColor = accent.copy(alpha = 0.6f)
+                                borderColor = LuxuryHairline,
+                                selectedBorderColor = accent.copy(alpha = 0.55f)
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -165,7 +176,7 @@ fun ToolsScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(20.dp)) }
+            item { Spacer(modifier = Modifier.height(12.dp)) }
         }
     }
 }

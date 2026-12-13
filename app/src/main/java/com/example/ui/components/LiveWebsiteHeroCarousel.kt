@@ -176,13 +176,13 @@ private fun LiveWebsiteImageSlide(
 
     Surface(
         modifier = modifier
-            .height(178.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .height(138.dp)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .testTag("hero_slide_card_${site.id}"),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MidnightSurface,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f))
+        border = BorderStroke(0.85.dp, accent.copy(alpha = 0.48f))
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Real Website Image (OG preview or live website screenshot) with favicon + banner fallback
@@ -212,13 +212,13 @@ private fun LiveWebsiteImageSlide(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(86.dp)
+                    .height(68.dp)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                MidnightBg.copy(alpha = 0.84f),
-                                MidnightBg.copy(alpha = 0.96f)
+                                MidnightBg.copy(alpha = 0.85f),
+                                MidnightBg.copy(alpha = 0.97f)
                             )
                         )
                     )
@@ -228,7 +228,7 @@ private fun LiveWebsiteImageSlide(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(10.dp)
+                    .padding(8.dp)
             ) {
                 TrustStatusPill(status = site.trustStatus)
             }
@@ -238,15 +238,15 @@ private fun LiveWebsiteImageSlide(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 WebsiteMonogramBadge(
                     name = site.name,
                     accentHex = site.accentHex,
                     trustStatus = site.trustStatus,
-                    size = 36.dp,
+                    size = 32.dp,
                     iconKey = site.iconKey,
                     category = site.category,
                     subcategory = site.subcategory
@@ -273,7 +273,7 @@ private fun LiveWebsiteImageSlide(
                     imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                     contentDescription = "Open ${site.name}",
                     tint = ElectricCyan,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }

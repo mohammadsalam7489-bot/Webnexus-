@@ -10,25 +10,34 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.Whatshot
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,13 +67,10 @@ import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.example.model.PremiumMovieEntry
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.MidnightBg
-import com.example.ui.theme.MidnightSurface
-import com.example.ui.theme.OfficialGold
-import com.example.ui.theme.TextOnAccent
+import com.example.ui.theme.CinemaCardSurface
+import com.example.ui.theme.NetflixRed
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.VerifiedGreen
+import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 import kotlin.math.absoluteValue
 
@@ -72,8 +78,11 @@ import kotlin.math.absoluteValue
 fun MovieShowcaseCarousel(
     movies: List<PremiumMovieEntry>,
     resolvedPosterUrls: Map<String, String> = emptyMap(),
+    myListIds: Set<String> = emptySet(),
     onOpenMovie: (PremiumMovieEntry) -> Unit,
     onUpcomingClick: (PremiumMovieEntry) -> Unit,
+    onToggleMyList: (PremiumMovieEntry) -> Unit = {},
+    onShowDetails: (PremiumMovieEntry) -> Unit = onOpenMovie,
     modifier: Modifier = Modifier
 ) {
     val showcaseSlides = remember(movies) {
@@ -96,11 +105,10 @@ fun MovieShowcaseCarousel(
 
         LaunchedEffect(isDragged) {
             if (isDragged) {
-                pauseUntilMs = System.currentTimeMillis() + 5000L
+                pauseUntilMs = System.currentTimeMillis() + 5500L
             }
         }
 
-        // Auto-slide loop: glides smoothly forward, pauses cleanly when user swipes back/forward
         LaunchedEffect(totalSlides) {
             if (totalSlides <= 1) return@LaunchedEffect
             var elapsedSinceSlide = 0L
@@ -112,7 +120,7 @@ fun MovieShowcaseCarousel(
                     continue
                 }
                 elapsedSinceSlide += 250L
-                if (elapsedSinceSlide >= 2400L) {
+                if (elapsedSinceSlide >= 3800L) {
                     elapsedSinceSlide = 0L
                     val nextPage = pagerState.currentPage + 1
                     if (nextPage >= virtualPageCount - 2) {
@@ -121,56 +129,89 @@ fun MovieShowcaseCarousel(
                     } else {
                         pagerState.animateScrollToPage(
                             page = nextPage,
-                            animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing)
+                            animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing)
                         )
                     }
                 }
             }
         }
 
-        HorizontalPager(
-            state = pagerState,
-            userScrollEnabled = totalSlides > 1,
-            beyondViewportPageCount = 1,
-            pageSpacing = 12.dp,
-            modifier = modifier
-                .fillMaxWidth()
-                .testTag("movie_showcase_carousel")
-        ) { page ->
-            val movie = showcaseSlides[page.mod(totalSlides)]
-            val pageOffset = (
-                (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                ).absoluteValue.coerceIn(0f, 1f)
-            val cardScale = 1f - (0.04f * pageOffset)
-            val cardAlpha = 1f - (0.25f * pageOffset)
-
-            MoviePosterSlideCard(
-                movie = movie,
-                onlinePosterUrl = resolvedPosterUrls[movie.id],
-                onClick = {
-                    if (movie.isUpcoming || movie.directRedirectUrl.isBlank()) {
-                        onUpcomingClick(movie)
-                    } else {
-                        onOpenMovie(movie)
-                    }
-                },
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = totalSlides > 1,
+                beyondViewportPageCount = 1,
+                pageSpacing = 12.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer {
-                        scaleX = cardScale
-                        scaleY = cardScale
-                        alpha = cardAlpha
+                    .testTag("movie_showcase_carousel")
+            ) { page ->
+                val movie = showcaseSlides[page.mod(totalSlides)]
+                val pageOffset = (
+                    (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                    ).absoluteValue.coerceIn(0f, 1f)
+                val cardScale = 1f - (0.03f * pageOffset)
+                val cardAlpha = 1f - (0.2f * pageOffset)
+
+                NetflixHeroSpotlightCard(
+                    movie = movie,
+                    onlinePosterUrl = resolvedPosterUrls[movie.id],
+                    isInMyList = movie.id in myListIds,
+                    onPlayClick = {
+                        if (movie.isUpcoming || movie.directRedirectUrl.isBlank()) {
+                            onUpcomingClick(movie)
+                        } else {
+                            onOpenMovie(movie)
+                        }
+                    },
+                    onToggleMyList = { onToggleMyList(movie) },
+                    onDetailsClick = { onShowDetails(movie) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            scaleX = cardScale
+                            scaleY = cardScale
+                            alpha = cardAlpha
+                        }
+                )
+            }
+
+            if (totalSlides > 1) {
+                val activeDot = pagerState.currentPage.mod(totalSlides)
+                val visibleDots = totalSlides.coerceAtMost(8)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(visibleDots) { idx ->
+                        val active = idx == (activeDot % visibleDots)
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 3.dp)
+                                .height(4.dp)
+                                .width(if (active) 16.dp else 5.dp)
+                                .clip(CircleShape)
+                                .background(if (active) NetflixRed else Color.White.copy(alpha = 0.28f))
+                        )
                     }
-            )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun MoviePosterSlideCard(
+private fun NetflixHeroSpotlightCard(
     movie: PremiumMovieEntry,
     onlinePosterUrl: String?,
-    onClick: () -> Unit,
+    isInMyList: Boolean,
+    onPlayClick: () -> Unit,
+    onToggleMyList: () -> Unit,
+    onDetailsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -182,24 +223,23 @@ private fun MoviePosterSlideCard(
                     "User-Agent",
                     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
                 )
-                .crossfade(350)
+                .crossfade(320)
                 .build()
         )
     } else {
         null
     }
     val hasLoadedOnlinePoster = remotePainter?.state is AsyncImagePainter.State.Success
-    val accentBorder = if (movie.isUpcoming) ElectricCyan else OfficialGold
 
     Surface(
         modifier = modifier
-            .height(194.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .height(276.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onDetailsClick)
             .testTag("movie_slide_card_${movie.id}"),
-        shape = RoundedCornerShape(20.dp),
-        color = MidnightSurface,
-        border = BorderStroke(1.dp, accentBorder.copy(alpha = 0.55f))
+        shape = RoundedCornerShape(18.dp),
+        color = CinemaCardSurface,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (!hasLoadedOnlinePoster) {
@@ -223,164 +263,158 @@ private fun MoviePosterSlideCard(
                 Image(
                     painter = remotePainter,
                     contentDescription = "${movie.title} poster",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(vertical = 4.dp)
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
-            // Crisp cinema gradient scrim
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = if (movie.hasOriginalPosterArtwork || hasLoadedOnlinePoster) {
-                                listOf(
-                                    Color(0x38050914),
-                                    Color.Transparent,
-                                    Color(0xE8050914)
-                                )
-                            } else {
-                                listOf(
-                                    Color(0x66050914),
-                                    Color(0x99050914),
-                                    Color(0xEC050914)
-                                )
-                            }
+                            colors = listOf(
+                                Color(0x44000000),
+                                Color(0x28000000),
+                                Color(0xD805070C),
+                                Color(0xFA05070C)
+                            )
                         )
                     )
             )
 
-            // Top-left status badge: UPCOMING (with date) vs TRENDING
+            // Minimal Netflix-style TOP 10 / Release tag at top-start
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = if (movie.isUpcoming) ElectricCyan else OfficialGold,
+                shape = RoundedCornerShape(6.dp),
+                color = if (movie.isUpcoming) Color(0xCC121928) else NetflixRed,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(10.dp)
+                    .padding(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = if (movie.isUpcoming) Icons.Rounded.Schedule else Icons.Rounded.Whatshot,
-                        contentDescription = null,
-                        tint = TextOnAccent,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = if (movie.isUpcoming) {
-                            "UPCOMING • ${movie.upcomingReleaseDate.uppercase()}"
-                        } else {
-                            "TRENDING • ${movie.category.label.uppercase()}"
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = TextOnAccent
-                    )
-                }
+                Text(
+                    text = if (movie.isUpcoming) {
+                        "COMING ${movie.upcomingReleaseDate.uppercase()}"
+                    } else if (movie.isTrending) {
+                        "TOP FEATURED"
+                    } else {
+                        movie.category.label.uppercase()
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.6.sp
+                    ),
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
             }
 
-            // Top-right action / lock indicator
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = Color(0xCC050914),
-                border = BorderStroke(
-                    1.dp,
-                    if (movie.isUpcoming) ElectricCyan.copy(alpha = 0.65f) else VerifiedGreen.copy(alpha = 0.65f)
-                ),
+            IconButton(
+                onClick = onDetailsClick,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(10.dp)
+                    .padding(4.dp)
+                    .minimumInteractiveComponentSize()
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = if (movie.isUpcoming) Icons.Rounded.Lock else Icons.Rounded.TouchApp,
-                        contentDescription = null,
-                        tint = if (movie.isUpcoming) ElectricCyan else VerifiedGreen,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = if (movie.isUpcoming) "Locked" else "Watch / DL",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (movie.isUpcoming) ElectricCyan else VerifiedGreen
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = "Details for ${movie.title}",
+                    tint = Color.White.copy(alpha = 0.85f)
+                )
             }
 
-            // Center title fallback while internet poster resolves
-            if (!movie.hasOriginalPosterArtwork && !hasLoadedOnlinePoster) {
+            // Bottom Netflix Title + Metadata + Play & My List actions
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
-                    text = movie.title.uppercase(),
-                    style = MaterialTheme.typography.titleLarge.copy(
+                    text = movie.title,
+                    style = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.2.sp,
                         shadow = Shadow(
-                            color = Color(0xEE000000),
+                            color = Color.Black,
                             offset = Offset(0f, 3f),
                             blurRadius = 12f
                         )
                     ),
-                    color = Color.White,
+                    color = TextPrimary,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 20.dp)
+                    overflow = TextOverflow.Ellipsis
                 )
-            }
 
-            // Bottom overlay bar inside the card
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = movie.title,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (movie.isUpcoming) {
-                            "Releasing ${movie.upcomingReleaseDate} • ${movie.genre}"
-                        } else {
-                            "${movie.category.label} • ${movie.genre}"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (movie.isUpcoming) ElectricCyan else OfficialGold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Icon(
-                    imageVector = if (movie.isUpcoming) {
-                        Icons.Rounded.Lock
-                    } else {
-                        Icons.AutoMirrored.Rounded.OpenInNew
-                    },
-                    contentDescription = if (movie.isUpcoming) {
-                        "${movie.title} download locked until ${movie.upcomingReleaseDate}"
-                    } else {
-                        "Open ${movie.title}"
-                    },
-                    tint = if (movie.isUpcoming) ElectricCyan else OfficialGold,
-                    modifier = Modifier.size(18.dp)
+                Text(
+                    text = listOfNotNull(
+                        movie.releaseYear.takeIf { it.isNotBlank() },
+                        movie.genre.split("•").firstOrNull()?.trim(),
+                        movie.languages.firstOrNull()
+                    ).joinToString(" • "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = onPlayClick,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = Color.Black
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("hero_play_${movie.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (movie.isUpcoming) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (movie.isUpcoming) "Coming Soon" else "Play",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onToggleMyList,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color(0x66121722),
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("hero_mylist_${movie.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (isInMyList) Icons.Rounded.Check else Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isInMyList) "My List" else "My List",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                    }
+                }
             }
         }
     }

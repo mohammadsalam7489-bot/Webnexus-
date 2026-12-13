@@ -313,15 +313,15 @@ fun GlassCard(
     modifier: Modifier = Modifier,
     borderColor: Color = MidnightBorder,
     containerColor: Color = MidnightGlass,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 16.dp,
     content: @Composable () -> Unit
 ) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(cornerRadius),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        tonalElevation = 2.dp
+        border = BorderStroke(0.8.dp, borderColor),
+        tonalElevation = 1.dp
     ) {
         content()
     }
@@ -462,20 +462,20 @@ fun TrustStatusPill(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(bg)
-            .border(0.75.dp, fg.copy(alpha = 0.35f), RoundedCornerShape(50))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .border(0.65.dp, fg.copy(alpha = 0.38f), RoundedCornerShape(50))
+            .padding(horizontal = 7.dp, vertical = 2.5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = fg,
-            modifier = Modifier.size(13.dp)
+            modifier = Modifier.size(11.dp)
         )
         Text(
             text = status.label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = fg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -490,11 +490,11 @@ fun PricingPill(
 ) {
     val (fg, bg) = when (pricing) {
         PricingTier.FREE, PricingTier.OFFICIAL_FREE ->
-            VerifiedGreen to VerifiedGreen.copy(alpha = 0.12f)
+            VerifiedGreen to VerifiedGreen.copy(alpha = 0.11f)
         PricingTier.FREEMIUM ->
-            ElectricCyan to ElectricCyan.copy(alpha = 0.12f)
+            ElectricCyan to ElectricCyan.copy(alpha = 0.11f)
         PricingTier.FREE_TRIAL ->
-            SoftViolet to SoftViolet.copy(alpha = 0.14f)
+            SoftViolet to SoftViolet.copy(alpha = 0.13f)
         PricingTier.PAID, PricingTier.UNKNOWN ->
             TextSecondary to MidnightSurfaceHigh
     }
@@ -502,11 +502,12 @@ fun PricingPill(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(bg)
-            .padding(horizontal = 9.dp, vertical = 4.dp)
+            .border(0.6.dp, fg.copy(alpha = 0.28f), RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 2.5.dp)
     ) {
         Text(
             text = pricing.label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = fg,
             maxLines = 1
         )
@@ -531,55 +532,47 @@ fun SkeletonWebsiteCard(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         borderColor = MidnightBorder
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(barColor)
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.55f)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .fillMaxWidth(0.52f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(5.dp))
                             .background(barColor)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.35f)
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .fillMaxWidth(0.32f)
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp))
                             .background(barColor)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(13.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .height(11.dp)
+                    .clip(RoundedCornerShape(5.dp))
                     .background(barColor)
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.78f)
-                    .height(13.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(barColor)
-            )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(barColor)
             )
         }

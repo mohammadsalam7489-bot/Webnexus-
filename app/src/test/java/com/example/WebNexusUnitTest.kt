@@ -14,23 +14,14 @@ import com.example.model.PremiumMediaCategory
 import com.example.model.TrustStatus
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
-import com.example.data.ai.AiGeneratedLessonPack
-import com.example.data.ai.AiMcqItem
-import com.example.data.ai.EducationAiService
-import com.example.data.local.EducationSyllabusData
-import com.example.data.local.EducationCurriculumRepository
-import com.example.data.local.EducationLibraryRepository
 import com.example.data.local.LocalPhoneAudioHelper
 import com.example.data.local.MusicCatalogRepository
 import com.example.data.network.MusicOnlineSearchService
-import com.example.data.network.SyllabusVerificationService
-import com.example.data.network.UniversalEducationSearchService
-import com.example.model.CurriculumVerificationStatus
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
 import com.example.security.AppCheckMode
 import com.example.security.resolveAppCheckMode
-import com.example.ui.WebNexusViewModel
+import com.example.service.MusicSleepTimerManager
 import com.example.ui.components.buildShowcaseSlides
 import com.example.util.LinkSafetyVerdict
 import com.example.util.ScamLinkAnalyzer
@@ -411,349 +402,6 @@ class WebNexusUnitTest {
         val extracted = ScamLinkAnalyzer.extractLinksFromText(smsText)
         assertEquals(listOf("http://pm-kisan-free-money.tk/claim.apk"), extracted)
         assertEquals(LinkSafetyVerdict.HIGH_RISK, ScamLinkAnalyzer.analyze(smsText).verdict)
-    }
-
-    @Test
-    fun `all premium sections accept unified WEBNEXUS01 password and reject legacy passwords`() {
-        val legacyPasswords = listOf("WEBNEXUS0", "WEBNEXUS1", "WEBNEXUS2", "webnexus01", "")
-        val validators: List<(String) -> Boolean> = listOf(
-            WebNexusViewModel::isValidPremiumPassword,
-            WebNexusViewModel::isValidGamingPremiumPassword,
-            WebNexusViewModel::isValidEducationPremiumPassword,
-            WebNexusViewModel::isValidMusicPremiumPassword
-        )
-
-        validators.forEach { validator ->
-            assertTrue(validator("WEBNEXUS01"))
-            assertTrue(validator("  WEBNEXUS01  "))
-            legacyPasswords.forEach { rejected ->
-                assertFalse("Legacy/invalid password '$rejected' must be rejected", validator(rejected))
-            }
-        }
-    }
-
-    @Test
-    fun `education syllabus dataset covers Class 1 to Class 12 with genuine subjects and valid youtube and ncert links`() {
-        val grades = EducationSyllabusData.grades
-        assertEquals(12, grades.size)
-        (1..12).forEach { gradeNum ->
-            val subjects = EducationSyllabusData.getSubjectsForGrade(gradeNum)
-            assertTrue("Class $gradeNum must have at least 2 subjects", subjects.size >= 2)
-            assertTrue(
-                "Class $gradeNum subjects must have real chapters",
-                subjects.all { it.chapters.isNotEmpty() }
-            )
-        }
-
-        val class10 = EducationSyllabusData.getSubjectsForGrade(10)
-        assertTrue(class10.any { it.id == "science_10" && it.chapters.size >= 10 })
-        assertTrue(class10.any { it.id == "maths_10" && it.chapters.size >= 10 })
-
-        val class12 = EducationSyllabusData.getSubjectsForGrade(12)
-        assertTrue(class12.any { it.id == "physics_12" && it.chapters.size >= 10 })
-        assertTrue(class12.any { it.id == "chemistry_12" && it.chapters.size >= 8 })
-        assertTrue(class12.any { it.id == "maths_12" && it.chapters.size >= 8 })
-        assertTrue(class12.any { it.id == "biology_12" && it.chapters.size >= 5 })
-
-        val ytUrl = EducationSyllabusData.buildYoutubeLectureUrl(10, "Science", "Life Processes")
-        assertTrue(ytUrl.startsWith("https://www.youtube.com/results?search_query="))
-        assertTrue(ytUrl.contains("Life+Processes") || ytUrl.contains("Life%20Processes"))
-
-        val ncertUrl = EducationSyllabusData.buildNcertBookUrl(10, "Science")
-        assertTrue(ncertUrl.startsWith("https://ncert.nic.in/"))
-
-        val portals = EducationSyllabusData.nationalPortals
-        assertTrue(portals.size >= 5)
-        assertTrue(portals.all { it.officialUrl.startsWith("https://") })
-    }
-
-    @Test
-    fun `education curriculum repository supports multi-board state selection authentic 2026-27 session and rich chapter learning data`() {
-        val states = EducationCurriculumRepository.states
-        assertTrue(states.size >= 7)
-        assertTrue(states.any { it.id == "punjab" })
-        assertTrue(states.any { it.isNational })
-
-        val boards = EducationCurriculumRepository.boards
-        assertTrue(boards.any { it.id == "cbse_ncert" })
-        assertTrue(boards.any { it.id == "pseb" })
-        assertTrue(boards.any { it.id == "hbse" })
-        assertTrue(boards.any { it.id == "upmsp" })
-
-        // Check CBSE Class 10 Science has full rich learning sections
-        val cbse10 = EducationCurriculumRepository.getSubjects("cbse_ncert", 10, "English")
-        val science = cbse10.first { it.name == "Science" }
-        assertEquals(CurriculumVerificationStatus.VERIFIED, science.curriculumMeta.verificationStatus)
-        assertEquals("2026–27", science.curriculumMeta.academicSession)
-        val ch1 = science.chapters.first { it.chapterNum == 1 }
-        assertTrue("Chapter 1 must have detailed topics", ch1.topics.isNotEmpty())
-        assertTrue("Chapter 1 must have interactive MCQs", ch1.mcqs.isNotEmpty())
-        assertTrue("Chapter 1 must have practice questions with model answers", ch1.practiceQuestions.isNotEmpty())
-        assertTrue("Chapter 1 must have board exam questions", ch1.examQuestions.isNotEmpty())
-
-        // Check PSEB Class 10 Punjabi medium Mathematics
-        val pseb10 = EducationCurriculumRepository.getSubjects("pseb", 10, "Punjabi")
-        assertTrue(pseb10.any { it.name.contains("Mathematics") || it.name.contains("ਗਣਿਤ") })
-        val psebMath = pseb10.first { it.name.contains("Mathematics") || it.name.contains("ਗਣਿਤ") }
-        assertEquals("PSEB", psebMath.curriculumMeta.boardCode)
-        val psebCh4 = psebMath.chapters.first { it.chapterNum == 4 }
-        assertTrue(psebCh4.regionalTitle.contains("ਦੋ ਘਾਤੀ ਸਮੀਕਰਣ"))
-        assertTrue(psebCh4.topics.isNotEmpty())
-
-        // Test dynamic YouTube URL generation
-        val dynamicYt = EducationCurriculumRepository.buildDynamicYoutubeUrl(
-            boardCode = "Punjab Board",
-            classNum = 10,
-            subjectName = "Mathematics",
-            chapterTitle = "Quadratic Equations",
-            medium = "Punjabi",
-            isOneShot = true
-        )
-        assertTrue(dynamicYt.startsWith("https://www.youtube.com/results?search_query="))
-        assertTrue(dynamicYt.contains("Punjab+Board") || dynamicYt.contains("Punjab%20Board"))
-        assertTrue(dynamicYt.contains("Quadratic+Equations") || dynamicYt.contains("Quadratic%20Equations"))
-        assertTrue(dynamicYt.contains("Punjabi"))
-    }
-
-    @Test
-    fun `digital library video lessons study notes quizzes and global search are fully functional`() {
-        val books = EducationLibraryRepository.books
-        assertTrue("Digital Library must contain books", books.isNotEmpty())
-        assertTrue(books.any { it.id == "ncert_10_science" })
-        assertTrue(books.any { it.id == "pseb_10_maths_pb" })
-        val scBook = EducationLibraryRepository.getBookById("ncert_10_science")!!
-        assertTrue(scBook.tableOfContents.isNotEmpty())
-        assertTrue(scBook.samplePages.isNotEmpty())
-        assertTrue(scBook.officialPdfUrl.startsWith("https://"))
-
-        val videos = EducationLibraryRepository.videoLessons
-        assertTrue(videos.isNotEmpty())
-        assertTrue(videos.any { it.language.contains("Punjabi") })
-
-        val notes = EducationLibraryRepository.studyNotes
-        assertTrue(notes.isNotEmpty())
-        val chemNote = notes.first { it.subject == "Science" }
-        assertTrue(chemNote.formulas.isNotEmpty())
-        assertTrue(chemNote.keyDefinitions.isNotEmpty())
-
-        val quizzes = EducationLibraryRepository.practiceQuizzes
-        assertTrue(quizzes.isNotEmpty())
-        val sciQuiz = quizzes.first { it.subject == "Science" }
-        assertTrue(sciQuiz.questions.size >= 4)
-
-        val exams = EducationLibraryRepository.examPapers
-        assertTrue(exams.isNotEmpty())
-
-        // Global search test
-        val sciResults = EducationLibraryRepository.searchAll("Science")
-        assertTrue(sciResults.isNotEmpty())
-        assertTrue(sciResults.any { it.type == "Book" })
-
-        val mathResults = EducationLibraryRepository.searchAll("Quadratic")
-        assertTrue(mathResults.isNotEmpty())
-
-        assertTrue(books.any { it.id == "ncert_1_rimjhim_hindi" })
-        assertTrue(books.any { it.id == "ncert_9_science" })
-        assertTrue(books.any { it.id == "icse_10_computer_java" })
-        assertTrue(videos.any { it.id == "vid_hindi_1_titli" })
-        assertTrue(videos.any { it.id == "vid_icse_10_java" })
-        assertTrue(quizzes.any { it.id == "quiz_8_eng_grammar" })
-        assertTrue(quizzes.any { it.id == "quiz_12_physics_basics" })
-        assertTrue(exams.any { it.id == "icse_10_math_2026" })
-        assertTrue(exams.any { it.id == "upmsp_10_sci_2026" })
-        assertTrue(exams.any { it.id == "pseb_12_phys_2026" })
-    }
-
-    @Test
-    fun `universal education search resolves bundled poems and parses wikipedia dictionary and duckduckgo live json`() {
-        val titli = UniversalEducationSearchService.findTopicSample("titli udi")
-        assertTrue(titli.title.contains("Titli Udi", ignoreCase = true))
-        assertTrue(titli.sampleText.contains("तितली उड़ी"))
-        assertTrue(titli.youtubeVideoUrl.startsWith("https://www.youtube.com/"))
-        assertTrue(titli.officialPortalUrl.startsWith("https://diksha.gov.in/"))
-
-        val wikiJson = """
-            {
-              "query": {
-                "pages": {
-                  "42": {
-                    "index": 1,
-                    "title": "Photosynthesis",
-                    "extract": "Photosynthesis is a system of biological processes by which photosynthetic organisms convert light energy into chemical energy.",
-                    "fullurl": "https://en.wikipedia.org/wiki/Photosynthesis",
-                    "thumbnail": { "source": "https://upload.wikimedia.org/photo.jpg" }
-                  }
-                }
-              }
-            }
-        """.trimIndent()
-        val wikiParsed = UniversalEducationSearchService.parseWikipediaTopicJson(wikiJson, "en")
-        assertTrue(wikiParsed != null)
-        assertEquals("Photosynthesis", wikiParsed!!.title)
-        assertEquals("https://en.wikipedia.org/wiki/Photosynthesis", wikiParsed.pageUrl)
-        assertEquals("https://upload.wikimedia.org/photo.jpg", wikiParsed.thumbnailUrl)
-
-        val dictJson = """
-            [
-              {
-                "word": "gravity",
-                "phonetic": "/ˈɡrævɪti/",
-                "meanings": [
-                  {
-                    "partOfSpeech": "noun",
-                    "definitions": [
-                      {
-                        "definition": "The force that attracts a body towards the centre of the earth.",
-                        "example": "Newton studied the laws of gravity."
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-        """.trimIndent()
-        val dictParsed = UniversalEducationSearchService.parseDictionaryJson(dictJson)
-        assertTrue(dictParsed != null)
-        assertEquals("Gravity", dictParsed!!.word)
-        assertEquals("noun", dictParsed.partOfSpeech)
-        assertTrue(dictParsed.definition.contains("force"))
-
-        val ddgJson = """
-            {
-              "Heading": "Newton's laws of motion",
-              "AbstractText": "Newton's laws of motion are three basic laws of classical mechanics that describe the relationship between the motion of an object and the forces acting on it.",
-              "AbstractSource": "Wikipedia",
-              "AbstractURL": "https://en.wikipedia.org/wiki/Newton%27s_laws_of_motion",
-              "Image": "/i/newton.png"
-            }
-        """.trimIndent()
-        val ddgParsed = UniversalEducationSearchService.parseDuckDuckGoEduJson(ddgJson, "newton laws")
-        assertTrue(ddgParsed != null)
-        assertTrue(ddgParsed!!.isLiveFromInternet)
-        assertEquals("https://duckduckgo.com/i/newton.png", ddgParsed.thumbnailUrl)
-    }
-
-    @Test
-    fun `syllabus verification parses official html title and 2026-27 academic session`() {
-        val html = """
-            <html>
-              <head><title>CBSE Academic Curriculum 2026-27 Portal</title></head>
-              <body>Updated Secondary and Senior Secondary Syllabus for 2026-27</body>
-            </html>
-        """.trimIndent()
-        val result = SyllabusVerificationService.parseSyllabusHtml(
-            boardId = "cbse_ncert",
-            boardCode = "CBSE / NCERT",
-            checkedUrl = "https://cbseacademic.nic.in/curriculum_2026.html",
-            httpCode = 200,
-            html = html,
-            timestamp = "11 Dec 2026"
-        )
-        assertTrue(result.isPortalReachable)
-        assertEquals("CBSE Academic Curriculum 2026-27 Portal", result.portalTitle)
-        assertTrue(result.detectedSessionLabel.contains("2026-27"))
-    }
-
-    @Test
-    fun `curriculum supports icse bihar mp boards primary rimjhim chapters and storage key resolution`() {
-        assertTrue(EducationCurriculumRepository.states.any { it.id == "bihar" })
-        assertTrue(EducationCurriculumRepository.states.any { it.id == "madhya_pradesh" })
-        assertTrue(EducationCurriculumRepository.boards.any { it.id == "icse_cisce" })
-        assertTrue(EducationCurriculumRepository.boards.any { it.id == "bseb" })
-        assertTrue(EducationCurriculumRepository.boards.any { it.id == "mpbse" })
-
-        val primarySubjects = EducationCurriculumRepository.getSubjects("cbse_ncert", 1, "Hindi")
-        val hindiRimjhim = primarySubjects.firstOrNull { it.name.contains("Rimjhim") }
-        assertTrue("Class 1 must include Hindi Rimjhim", hindiRimjhim != null)
-        assertTrue(hindiRimjhim!!.chapters.any { it.title.contains("Titli Udi") })
-        assertTrue(hindiRimjhim.chapters.any { it.title.contains("Jhoola") })
-
-        val resolved = EducationCurriculumRepository.findChapterByStorageKey("cbse_ncert_10_science_1")
-        assertTrue(resolved != null)
-        assertEquals(10, resolved!!.first.classNum)
-        assertEquals(1, resolved.second.chapterNum)
-    }
-
-    @Test
-    fun `ai lesson pack json round-trip preserves bilingual notes, key terms, and mcqs`() {
-        val original = AiGeneratedLessonPack(
-            topicTitle = "Photosynthesis (प्रकाश संश्लेषण)",
-            simpleExplanation = "Plants convert sunlight, CO2, and water into \"glucose\" and oxygen.",
-            bulletNotes = listOf("Occurs in chloroplasts", "Chlorophyll absorbs sunlight"),
-            keyTerms = listOf("Chloroplast" to "Organelle where photosynthesis happens"),
-            realLifeExample = "Green leaves in sunlight releasing O2 bubbles in water.",
-            examTip = "Always write the balanced equation: 6CO2 + 6H2O -> C6H12O6 + 6O2.",
-            practiceMcqs = listOf(
-                AiMcqItem(
-                    question = "Which pigment absorbs light energy?",
-                    options = listOf("Chlorophyll", "Haemoglobin", "Melanin", "Keratin"),
-                    correctIndex = 0,
-                    explanation = "Chlorophyll traps solar energy inside thylakoids."
-                )
-            ),
-            modelUsed = "gemini-4-hydrogen",
-            cachedAtMillis = 1700000000000L
-        )
-        val encoded = original.toJsonString()
-        val decoded = AiGeneratedLessonPack.fromJsonString(encoded)
-        assertTrue(decoded != null)
-        assertEquals(original.topicTitle, decoded!!.topicTitle)
-        assertEquals(original.simpleExplanation, decoded.simpleExplanation)
-        assertEquals(2, decoded.bulletNotes.size)
-        assertEquals(1, decoded.keyTerms.size)
-        assertEquals("Chloroplast", decoded.keyTerms.first().first)
-        assertEquals(1, decoded.practiceMcqs.size)
-        assertEquals(0, decoded.practiceMcqs.first().correctIndex)
-        assertEquals("gemini-4-hydrogen", decoded.modelUsed)
-    }
-
-    @Test
-    fun `gemini ai error handling identifies quota exhaustion and transient server failures cleanly`() {
-        val quotaMsg = EducationAiService.formatFriendlyAiError(
-            IllegalStateException("429 RESOURCE_EXHAUSTED quota exceeded")
-        )
-        assertTrue(quotaMsg.contains("live web study backup", ignoreCase = true))
-
-        val appCheckMsg = EducationAiService.formatFriendlyAiError(
-            IllegalStateException("403 App Check token invalid")
-        )
-        assertTrue(appCheckMsg.contains("App Check", ignoreCase = true))
-
-        assertTrue(EducationAiService.isTransientStatusOrMessage("503 service unavailable"))
-        assertTrue(EducationAiService.isTransientStatusOrMessage("429 Too Many Requests quota"))
-        assertFalse(EducationAiService.isTransientStatusOrMessage("403 App Check token invalid"))
-        assertFalse(EducationAiService.isTransientAiFailure(IllegalArgumentException("bad argument")))
-    }
-
-    @Test
-    fun `expanded maharashtra bihar biology books quizzes and diksha links resolve cleanly`() {
-        val mhScience = EducationCurriculumRepository.getSubjects("msbshse", 10, "Marathi")
-        assertTrue(mhScience.isNotEmpty())
-        assertTrue(mhScience.any { it.name.contains("Science") || it.name.contains("विज्ञान") })
-
-        val biharHindi = EducationCurriculumRepository.getSubjects("bseb", 10, "Hindi")
-        assertTrue(biharHindi.isNotEmpty())
-
-        val class11Bio = EducationCurriculumRepository.getSubjects("cbse_ncert", 11, "English")
-        assertTrue(class11Bio.any { it.name == "Biology" })
-
-        val dikshaUrl = EducationCurriculumRepository.buildDikshaChapterUrl(10, "Science", "Life Processes", "English")
-        assertTrue(dikshaUrl.startsWith("https://diksha.gov.in/"))
-
-        val officialBookUrl = EducationCurriculumRepository.buildOfficialChapterBookUrl(
-            boardId = "msbshse",
-            classNum = 10,
-            subjectName = "Science",
-            chapterTitle = "Gravitation",
-            medium = "Marathi"
-        )
-        assertTrue(officialBookUrl.startsWith("https://books.ebalbharati.in/"))
-
-        assertTrue(EducationLibraryRepository.books.any { it.id == "msbshse_10_science_part1" })
-        assertTrue(EducationLibraryRepository.books.any { it.id == "ncert_6_ganita_prakash" })
-        assertTrue(EducationLibraryRepository.practiceQuizzes.any { it.id == "quiz_primary_1_5_fun" })
-        assertTrue(EducationLibraryRepository.practiceQuizzes.any { it.id == "quiz_6_8_foundation" })
-        assertTrue(EducationLibraryRepository.practiceQuizzes.any { it.id == "quiz_12_biology_neet" })
     }
 
     @Test
@@ -1256,6 +904,85 @@ class WebNexusUnitTest {
         assertEquals(2, bundle.subtitles.size)
         assertTrue(bundle.subtitles.any { it.mimeType == "text/vtt" })
         assertTrue(bundle.subtitles.any { it.mimeType == "application/x-subrip" })
+
+        // Verify HD original beats _512kb derivative and multi-language variants both survive
+        val multiLangJson = """
+            {
+              "result": [
+                { "name": "HeroFilm_512kb.mp4", "source": "derivative", "height": "240", "size": "70000000", "length": "5400" },
+                { "name": "HeroFilm_720p_hindi.mp4", "source": "original", "height": "720", "size": "720000000", "length": "5400" },
+                { "name": "HeroFilm_720p_english.mp4", "source": "original", "height": "720", "size": "710000000", "length": "5400" }
+              ]
+            }
+        """.trimIndent()
+        val hdPick = OnlineMovieSearchService.pickBestArchiveVideoFile(multiLangJson, "herofilm_id")
+        assertTrue(hdPick != null)
+        assertEquals("720p HD", hdPick!!.qualityLabel)
+        assertFalse(hdPick.isLowBitrateDerivative)
+
+        val multiLangBundle = OnlineMovieSearchService.parseArchiveItemStreamsBundle(multiLangJson, "herofilm_id")
+        assertTrue(multiLangBundle != null)
+        assertEquals(1, multiLangBundle!!.episodes.size)
+        val langs = multiLangBundle.episodes.first().variants.mapNotNull { it.languageLabel }
+        assertTrue(langs.contains("Hindi"))
+        assertTrue(langs.contains("English"))
+    }
+
+    @Test
+    fun `spotify music groups, sleep timer formatting, and online movie title normalization work accurately`() {
+        assertEquals(
+            MusicMood.BHOJPURI,
+            MusicCatalogRepository.detectGroupFromTrackOrQuery(
+                trackTitle = "Lollipop Lagelu",
+                trackArtist = "Pawan Singh",
+                trackLanguage = "Bhojpuri",
+                trackMood = MusicMood.ALL
+            )
+        )
+        assertEquals(
+            MusicMood.WEDDING_SHAADI,
+            MusicCatalogRepository.detectGroupFromTrackOrQuery(
+                trackTitle = "Banno Ki Mehndi Baraat",
+                trackArtist = "DJ Wedding Mix",
+                trackLanguage = "Hindi",
+                trackMood = MusicMood.ALL
+            )
+        )
+        assertEquals(
+            MusicMood.SAD_HEARTBREAK,
+            MusicCatalogRepository.detectGroupFromTrackOrQuery(
+                trackTitle = "Filhall",
+                trackArtist = "B Praak",
+                trackLanguage = "Hindi",
+                trackMood = MusicMood.ALL
+            )
+        )
+
+        assertEquals("30:00", MusicSleepTimerManager.formatCountdown(1800L))
+        assertEquals("1:30:00", MusicSleepTimerManager.formatCountdown(5400L))
+        assertEquals("00:05", MusicSleepTimerManager.formatCountdown(5L))
+
+        assertEquals(
+            "Awaara",
+            MoviePosterLookupService.normalizeOnlineMovieTitle("Awaara (1951) Full Hindi Movie HD 720p")
+        )
+        assertEquals(
+            "Sholay",
+            MoviePosterLookupService.normalizeOnlineMovieTitle("Sholay [1975] Restored 1080p BluRay")
+        )
+        assertEquals(
+            "Charade",
+            MoviePosterLookupService.normalizeOnlineMovieTitle("Charade (1963) Public Domain Colorized")
+        )
+
+        assertEquals(
+            "pawan singh bhojpuri",
+            MusicOnlineSearchService.simplifyMusicSearchQuery("pawan singh ka new bhojpuri full song mp3")
+        )
+        assertEquals(
+            "kesariya",
+            MusicOnlineSearchService.simplifyMusicSearchQuery("kesariya full audio official")
+        )
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {

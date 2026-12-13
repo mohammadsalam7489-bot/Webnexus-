@@ -11,7 +11,11 @@ enum class MusicMood(val label: String) {
     ENGLISH_POP("English Pop"),
     WORKOUT_PHONK("Workout & Phonk"),
     RETRO_90S("90s Retro"),
-    SUFI_BHAKTI("Sufi & Soul")
+    SUFI_BHAKTI("Sufi & Soul"),
+    WEDDING_SHAADI("Shaadi & Wedding 💍"),
+    ROMANTIC_LOVE("Romantic ❤️"),
+    PARTY_DJ("Party & DJ 🎧"),
+    SAD_HEARTBREAK("Sad & Soul 💔")
 }
 
 data class MusicTrack(

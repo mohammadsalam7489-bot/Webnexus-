@@ -82,25 +82,28 @@ import com.example.model.WebsiteEntry
 import com.example.security.configureAppCheck
 import com.example.ui.AppTab
 import com.example.ui.WebNexusViewModel
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.HorizontalDivider
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.CinemaVideoPlayerOverlay
 import com.example.ui.components.GovPortalRedirectDialog
 import com.example.ui.components.MidnightAtmosphereBackground
-import com.example.ui.components.PremiumPasswordDialog
 import com.example.ui.components.WebNexusSplashOverlay
 import com.example.ui.components.WebsiteDetailSheet
 import com.example.ui.screens.CategoryHubScreen
 import com.example.ui.screens.DirectoryScreen
-import com.example.ui.screens.EducationPremiumScreen
-import com.example.ui.screens.GamingPremiumScreen
 import com.example.ui.screens.GovtServicesScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MusicPremiumScreen
 import com.example.ui.screens.PremiumScreen
 import com.example.ui.screens.SearchResultsScreen
 import com.example.ui.screens.ToolsScreen
+import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
+import com.example.ui.theme.LuxuryHairline
+import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.MidnightSurface
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.WebNexusTheme
@@ -253,27 +256,15 @@ fun WebNexusAppRoot(
     val resolvedPosterUrls by viewModel.resolvedPosterUrls.collectAsStateWithLifecycle()
     val websitePreviewUrls by viewModel.websitePreviewUrls.collectAsStateWithLifecycle()
     val isFetchingPosters by viewModel.isFetchingPosters.collectAsStateWithLifecycle()
-    val isPremiumUnlocked by viewModel.isPremiumUnlocked.collectAsStateWithLifecycle()
-    val isGamingPremiumUnlocked by viewModel.isGamingPremiumUnlocked.collectAsStateWithLifecycle()
-    val isEducationPremiumUnlocked by viewModel.isEducationPremiumUnlocked.collectAsStateWithLifecycle()
-    val isMusicPremiumUnlocked by viewModel.isMusicPremiumUnlocked.collectAsStateWithLifecycle()
 
     var activeTab by rememberSaveable { mutableStateOf(AppTab.DISCOVER) }
-    var showPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
-    var showGamingPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
-    var showEducationPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
-    var showMusicPremiumPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var activeCinemaPlayerData by remember { mutableStateOf<CinemaPlayerLaunchData?>(null) }
     var splashFinished by rememberSaveable { mutableStateOf(false) }
     var revealProgress by remember { mutableFloatStateOf(if (splashFinished) 1f else 0f) }
 
     LaunchedEffect(openMusicStudioNonce) {
         if (openMusicStudioNonce > 0) {
-            if (isMusicPremiumUnlocked) {
-                activeTab = AppTab.MUSIC_PREMIUM
-            } else {
-                showMusicPremiumPasswordDialog = true
-            }
+            activeTab = AppTab.MUSIC_PREMIUM
         }
     }
 
@@ -287,35 +278,11 @@ fun WebNexusAppRoot(
     }
 
     val requestPremiumAccess: () -> Unit = {
-        if (isPremiumUnlocked) {
-            activeTab = AppTab.PREMIUM
-        } else {
-            showPremiumPasswordDialog = true
-        }
-    }
-
-    val requestGamingPremiumAccess: () -> Unit = {
-        if (isGamingPremiumUnlocked) {
-            activeTab = AppTab.GAMING_PREMIUM
-        } else {
-            showGamingPremiumPasswordDialog = true
-        }
-    }
-
-    val requestEducationPremiumAccess: () -> Unit = {
-        if (isEducationPremiumUnlocked) {
-            activeTab = AppTab.EDUCATION_PREMIUM
-        } else {
-            showEducationPremiumPasswordDialog = true
-        }
+        activeTab = AppTab.PREMIUM
     }
 
     val requestMusicPremiumAccess: () -> Unit = {
-        if (isMusicPremiumUnlocked) {
-            activeTab = AppTab.MUSIC_PREMIUM
-        } else {
-            showMusicPremiumPasswordDialog = true
-        }
+        activeTab = AppTab.MUSIC_PREMIUM
     }
 
     val voiceUnavailableMsg = stringResource(R.string.voice_unavailable)
@@ -390,8 +357,6 @@ fun WebNexusAppRoot(
     if (activeTab != AppTab.DISCOVER && !isShowingResults && !isShowingDirectory && !isShowingTools) {
         BackHandler {
             activeTab = when (activeTab) {
-                AppTab.GAMING_PREMIUM -> AppTab.GAMING
-                AppTab.EDUCATION_PREMIUM -> AppTab.EDUCATION
                 AppTab.MUSIC_PREMIUM -> AppTab.ENTERTAINMENT
                 else -> AppTab.DISCOVER
             }
@@ -400,8 +365,6 @@ fun WebNexusAppRoot(
 
     val showNavigationChrome = !isShowingResults && !isShowingDirectory && !isShowingTools &&
         activeCinemaPlayerData == null &&
-        activeTab != AppTab.GAMING_PREMIUM &&
-        activeTab != AppTab.EDUCATION_PREMIUM &&
         activeTab != AppTab.MUSIC_PREMIUM
 
     val contentScale = if (splashFinished) 1f else 0.94f + 0.06f * revealProgress
@@ -424,40 +387,48 @@ fun WebNexusAppRoot(
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 bottomBar = {
                     if (!isWideScreen && showNavigationChrome) {
-                        NavigationBar(
-                            containerColor = MidnightSurface.copy(alpha = 0.94f),
-                            tonalElevation = 0.dp
-                        ) {
-                            mainTabs.forEach { item ->
-                                val selected = activeTab == item.tab
-                                val label = stringResource(item.labelRes)
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { activeTab = item.tab },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                            contentDescription = label
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = label,
-                                            fontSize = 10.sp,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = ElectricCyan,
-                                        selectedTextColor = ElectricCyan,
-                                        indicatorColor = ElectricCyanContainer,
-                                        unselectedIconColor = TextMuted,
-                                        unselectedTextColor = TextMuted
-                                    ),
-                                    modifier = Modifier.testTag(item.testTag)
-                                )
+                        Column {
+                            HorizontalDivider(
+                                thickness = 0.75.dp,
+                                color = LuxuryHairline
+                            )
+                            NavigationBar(
+                                containerColor = MidnightBg.copy(alpha = 0.96f),
+                                tonalElevation = 0.dp
+                            ) {
+                                mainTabs.forEach { item ->
+                                    val selected = activeTab == item.tab
+                                    val label = stringResource(item.labelRes)
+                                    val activeTint = if (item.tab == AppTab.GOVERNMENT) ChampagneGold else ElectricCyan
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { activeTab = item.tab },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                                contentDescription = label,
+                                                modifier = Modifier.size(if (selected) 21.dp else 19.dp)
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = label,
+                                                fontSize = 9.5.sp,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = activeTint,
+                                            selectedTextColor = activeTint,
+                                            indicatorColor = activeTint.copy(alpha = 0.14f),
+                                            unselectedIconColor = TextMuted,
+                                            unselectedTextColor = TextMuted
+                                        ),
+                                        modifier = Modifier.testTag(item.testTag)
+                                    )
+                                }
                             }
                         }
                     }
@@ -470,7 +441,7 @@ fun WebNexusAppRoot(
                 ) {
                     if (isWideScreen && showNavigationChrome) {
                         NavigationRail(
-                            containerColor = MidnightSurface.copy(alpha = 0.9f),
+                            containerColor = MidnightBg.copy(alpha = 0.94f),
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .statusBarsPadding()
@@ -479,20 +450,29 @@ fun WebNexusAppRoot(
                             mainTabs.forEach { item ->
                                 val selected = activeTab == item.tab
                                 val label = stringResource(item.labelRes)
+                                val activeTint = if (item.tab == AppTab.GOVERNMENT) ChampagneGold else ElectricCyan
                                 NavigationRailItem(
                                     selected = selected,
                                     onClick = { activeTab = item.tab },
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                            contentDescription = label
+                                            contentDescription = label,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     },
-                                    label = { Text(label) },
+                                    label = {
+                                        Text(
+                                            text = label,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
                                     colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = ElectricCyan,
-                                        selectedTextColor = ElectricCyan,
-                                        indicatorColor = ElectricCyanContainer,
+                                        selectedIconColor = activeTint,
+                                        selectedTextColor = activeTint,
+                                        indicatorColor = activeTint.copy(alpha = 0.14f),
                                         unselectedIconColor = TextMuted,
                                         unselectedTextColor = TextMuted
                                     ),
@@ -621,23 +601,16 @@ fun WebNexusAppRoot(
                                         onOpenMusicPremium = requestMusicPremiumAccess
                                     )
 
-                                    AppTab.MUSIC_PREMIUM -> if (isMusicPremiumUnlocked) {
-                                        MusicPremiumScreen(
-                                            onOpenUrl = { url ->
-                                                if (url.isNotBlank() && !openExternalUrl(context, url)) {
-                                                    scope.launch {
-                                                        snackbarHostState.showSnackbar(browserUnavailableMsg)
-                                                    }
+                                    AppTab.MUSIC_PREMIUM -> MusicPremiumScreen(
+                                        onOpenUrl = { url ->
+                                            if (url.isNotBlank() && !openExternalUrl(context, url)) {
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(browserUnavailableMsg)
                                                 }
-                                            },
-                                            onBack = { activeTab = AppTab.ENTERTAINMENT }
-                                        )
-                                    } else {
-                                        androidx.compose.runtime.LaunchedEffect(Unit) {
-                                            activeTab = AppTab.ENTERTAINMENT
-                                            showMusicPremiumPasswordDialog = true
-                                        }
-                                    }
+                                            }
+                                        },
+                                        onBack = { activeTab = AppTab.ENTERTAINMENT }
+                                    )
 
                                     AppTab.GOVERNMENT -> GovtServicesScreen(
                                         allSites = catalogWebsites,
@@ -663,20 +636,8 @@ fun WebNexusAppRoot(
                                         onAskAiTask = { prompt ->
                                             activeTab = AppTab.DISCOVER
                                             viewModel.submitSearch(prompt)
-                                        },
-                                        onOpenGamingPremium = requestGamingPremiumAccess
-                                    )
-
-                                    AppTab.GAMING_PREMIUM -> if (isGamingPremiumUnlocked) {
-                                        GamingPremiumScreen(
-                                            onBack = { activeTab = AppTab.GAMING }
-                                        )
-                                    } else {
-                                        androidx.compose.runtime.LaunchedEffect(Unit) {
-                                            activeTab = AppTab.GAMING
-                                            showGamingPremiumPasswordDialog = true
                                         }
-                                    }
+                                    )
 
                                     AppTab.EDUCATION -> CategoryHubScreen(
                                         category = WebsiteCategory.EDUCATION,
@@ -686,27 +647,8 @@ fun WebNexusAppRoot(
                                         onAskAiTask = { prompt ->
                                             activeTab = AppTab.DISCOVER
                                             viewModel.submitSearch(prompt)
-                                        },
-                                        onOpenEducationPremium = requestEducationPremiumAccess
-                                    )
-
-                                    AppTab.EDUCATION_PREMIUM -> if (isEducationPremiumUnlocked) {
-                                        EducationPremiumScreen(
-                                            onOpenUrl = { url ->
-                                                if (!openExternalUrl(context, url)) {
-                                                    scope.launch {
-                                                        snackbarHostState.showSnackbar(browserUnavailableMsg)
-                                                    }
-                                                }
-                                            },
-                                            onBack = { activeTab = AppTab.EDUCATION }
-                                        )
-                                    } else {
-                                        androidx.compose.runtime.LaunchedEffect(Unit) {
-                                            activeTab = AppTab.EDUCATION
-                                            showEducationPremiumPasswordDialog = true
                                         }
-                                    }
+                                    )
 
                                     AppTab.TOOLS -> ToolsScreen(
                                         initialTab = selectedToolTab,
@@ -733,41 +675,34 @@ fun WebNexusAppRoot(
                                         }
                                     )
 
-                                    AppTab.PREMIUM -> if (isPremiumUnlocked) {
-                                        PremiumScreen(
-                                            movies = premiumMovies,
-                                            resolvedPosterUrls = resolvedPosterUrls,
-                                            isFetchingPosters = isFetchingPosters,
-                                            onRefreshPosters = { viewModel.refreshMoviePosters(forceRefresh = true) },
-                                            onOpenMovieUrl = { url ->
-                                                if (url.isNotBlank() && !openExternalUrl(context, url)) {
-                                                    scope.launch {
-                                                        snackbarHostState.showSnackbar(browserUnavailableMsg)
-                                                    }
-                                                }
-                                            },
-                                            onLaunchInAppPlayer = { launchData ->
-                                                activeCinemaPlayerData = launchData
-                                            },
-                                            onShowCinemaMessage = { msg ->
+                                    AppTab.PREMIUM -> PremiumScreen(
+                                        movies = premiumMovies,
+                                        resolvedPosterUrls = resolvedPosterUrls,
+                                        isFetchingPosters = isFetchingPosters,
+                                        onRefreshPosters = { viewModel.refreshMoviePosters(forceRefresh = true) },
+                                        onOpenMovieUrl = { url ->
+                                            if (url.isNotBlank() && !openExternalUrl(context, url)) {
                                                 scope.launch {
-                                                    snackbarHostState.showSnackbar(msg)
-                                                }
-                                            },
-                                            onUpcomingMovieClick = { upcoming ->
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar(
-                                                        "${upcoming.title} releases on ${upcoming.upcomingReleaseDate}. Download is locked until release."
-                                                    )
+                                                    snackbarHostState.showSnackbar(browserUnavailableMsg)
                                                 }
                                             }
-                                        )
-                                    } else {
-                                        androidx.compose.runtime.LaunchedEffect(Unit) {
-                                            activeTab = AppTab.DISCOVER
-                                            showPremiumPasswordDialog = true
+                                        },
+                                        onLaunchInAppPlayer = { launchData ->
+                                            activeCinemaPlayerData = launchData
+                                        },
+                                        onShowCinemaMessage = { msg ->
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(msg)
+                                            }
+                                        },
+                                        onUpcomingMovieClick = { upcoming ->
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    "${upcoming.title} releases on ${upcoming.upcomingReleaseDate}. Download is locked until release."
+                                                )
+                                            }
                                         }
-                                    }
+                                    )
                                 }
                             }
                         }
@@ -815,67 +750,6 @@ fun WebNexusAppRoot(
         )
     }
 
-    if (showPremiumPasswordDialog) {
-        PremiumPasswordDialog(
-            onSubmitPassword = { entered ->
-                val unlocked = viewModel.unlockPremium(entered)
-                if (unlocked) {
-                    showPremiumPasswordDialog = false
-                    activeTab = AppTab.PREMIUM
-                }
-                unlocked
-            },
-            onDismiss = { showPremiumPasswordDialog = false }
-        )
-    }
-
-    if (showGamingPremiumPasswordDialog) {
-        PremiumPasswordDialog(
-            onSubmitPassword = { entered ->
-                val unlocked = viewModel.unlockGamingPremium(entered)
-                if (unlocked) {
-                    showGamingPremiumPasswordDialog = false
-                    activeTab = AppTab.GAMING_PREMIUM
-                }
-                unlocked
-            },
-            onDismiss = { showGamingPremiumPasswordDialog = false },
-            titleText = "Gaming Premium Access",
-            subtitleText = "Enter the Gaming Premium passkey to unlock this section."
-        )
-    }
-
-    if (showEducationPremiumPasswordDialog) {
-        PremiumPasswordDialog(
-            onSubmitPassword = { entered ->
-                val unlocked = viewModel.unlockEducationPremium(entered)
-                if (unlocked) {
-                    showEducationPremiumPasswordDialog = false
-                    activeTab = AppTab.EDUCATION_PREMIUM
-                }
-                unlocked
-            },
-            onDismiss = { showEducationPremiumPasswordDialog = false },
-            titleText = "Education Premium Access",
-            subtitleText = "Enter the Education Premium passkey to unlock this section."
-        )
-    }
-
-    if (showMusicPremiumPasswordDialog) {
-        PremiumPasswordDialog(
-            onSubmitPassword = { entered ->
-                val unlocked = viewModel.unlockMusicPremium(entered)
-                if (unlocked) {
-                    showMusicPremiumPasswordDialog = false
-                    activeTab = AppTab.MUSIC_PREMIUM
-                }
-                unlocked
-            },
-            onDismiss = { showMusicPremiumPasswordDialog = false },
-            titleText = "Music Premium Access",
-            subtitleText = "Enter the Music Premium passkey to unlock this section."
-        )
-    }
 
         activeCinemaPlayerData?.let { playerData ->
             CinemaVideoPlayerOverlay(

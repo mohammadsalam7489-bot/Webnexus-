@@ -49,20 +49,24 @@ object MusicOnlineSearchService {
 
     private val SAAVN_HOSTS = listOf(
         "https://saavn.sumit.co",
+        "https://saavn.dev",
         "https://jiosaavn-api-privatecvc2.vercel.app",
-        "https://saavn.dev"
+        "https://jiosaavn-api.vercel.app",
+        "https://jiosaavn-api-2-harshithashok.vercel.app"
     )
 
     private val PIPED_HOSTS = listOf(
         "https://pipedapi.kavin.rocks",
         "https://api.piped.private.coffee",
-        "https://pipedapi.adminforge.de"
+        "https://pipedapi.adminforge.de",
+        "https://pipedapi.in.projectsegfau.lt"
     )
 
     private val INVIDIOUS_HOSTS = listOf(
         "https://inv.nadeko.net",
         "https://iv.datura.network",
-        "https://invidious.nerdvpn.de"
+        "https://invidious.nerdvpn.de",
+        "https://yewtu.be"
     )
 
     private val RADIO_BROWSER_HOSTS = listOf(
@@ -87,9 +91,9 @@ object MusicOnlineSearchService {
 
     suspend fun fetchTrendingAdFreeTracks(): List<MusicTrack> = withContext(Dispatchers.IO) {
         coroutineScope {
-            val saavnHindiDeferred = async { searchSaavnSongs("hindi viral trending 2025", limit = 8) }
-            val saavnRegionalDeferred = async { searchSaavnSongs("pawan singh bhojpuri pushpa 2", limit = 6) }
-            val ytReelsDeferred = async { searchYoutubeAudioTracks("instagram trending reels song india 2025", limit = 6) }
+            val saavnHindiDeferred = async { searchSaavnSongsConcurrently("hindi viral trending 2025", limit = 8) }
+            val saavnRegionalDeferred = async { searchSaavnSongsConcurrently("pawan singh bhojpuri pushpa 2", limit = 6) }
+            val ytReelsDeferred = async { searchYoutubeAudioTracksConcurrently("instagram trending reels song india 2025", limit = 6) }
             val audiusDeferred = async {
                 val host = resolveAudiusHost()
                 fetchAudiusEndpoint(
@@ -98,28 +102,34 @@ object MusicOnlineSearchService {
                 )
             }
 
-            interleaveAllSources(
+            val fullList = interleaveAllSources(
                 saavnSongs = (saavnHindiDeferred.await() + saavnRegionalDeferred.await()).distinctBy { it.id },
                 ytSongs = ytReelsDeferred.await(),
                 audiusSongs = audiusDeferred.await(),
                 archiveSongs = emptyList()
-            ).take(24)
+            )
+            if (fullList.size >= 8) {
+                fullList.take(24)
+            } else {
+                val itunesBackup = searchItunesSongs("hindi bollywood bhojpuri hits", country = "IN", limit = 12)
+                (fullList + itunesBackup).distinctBy { it.id }.take(24)
+            }
         }
     }
 
     /**
      * Fetches 100% FULL-LENGTH trending & viral showcase tracks across Meta Reels, Bhojpuri,
-     * South Indian, Bollywood, Punjabi + Live 24/7 Radio with HD cover art. Zero 30s cutoffs.
+     * South Indian, Bollywood, Punjabi + Live 24/7 Radio with HD cover art.
      */
     suspend fun fetchViralReelShowcase(): List<MusicTrack> = withContext(Dispatchers.IO) {
         coroutineScope {
             val host = resolveAudiusHost()
             val viralFullDeferred = MusicCatalogRepository.fullViralShowcaseQueries.map { (query, badge) ->
                 async {
-                    val saavnHit = searchSaavnSongs(query, limit = 3)
+                    val saavnHit = searchSaavnSongsConcurrently(query, limit = 3)
                         .firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
                     val hit = saavnHit
-                        ?: searchYoutubeAudioTracks(query, limit = 3)
+                        ?: searchYoutubeAudioTracksConcurrently(query, limit = 3)
                             .firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
                         ?: run {
                             val encoded = URLEncoder.encode(query, "UTF-8")
@@ -128,16 +138,18 @@ object MusicOnlineSearchService {
                                 host = host
                             ).firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
                         }
+                        ?: searchItunesSongs(query, country = "IN", limit = 3)
+                            .firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
                     hit?.copy(viralBadge = badge)
                 }
             }
 
             val trendingSaavnDeferred = async {
-                searchSaavnSongs("trending reels hindi 2025", limit = 6)
+                searchSaavnSongsConcurrently("trending reels hindi 2025", limit = 6)
                     .filter { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
                     .take(3)
                     .mapIndexed { idx, track ->
-                        track.copy(viralBadge = if (idx == 0) "TRENDING FULL #1" else "FULL HD • AD-FREE")
+                        track.copy(viralBadge = if (idx == 0) "TRENDING #1" else "TRENDING")
                     }
             }
 
@@ -145,7 +157,7 @@ object MusicOnlineSearchService {
                 fetchLiveRadioStations(queryOrTag = "bollywood", byTag = true, limit = 4)
                     .filter { !it.previewAudioUrl.isNullOrBlank() }
                     .take(2)
-                    .map { it.copy(viralBadge = "24/7 LIVE RADIO") }
+                    .map { it.copy(viralBadge = "LIVE RADIO") }
             }
 
             val viralFull = viralFullDeferred.awaitAll().filterNotNull()
@@ -164,8 +176,8 @@ object MusicOnlineSearchService {
     }
 
     /**
-     * Fetches 100% FULL-LENGTH songs across JioSaavn Mirrors, Piped/Invidious YT Audio,
-     * Audius, Internet Archive, and 24/7 Live Radio for any selected MusicMood and page.
+     * Fetches songs across JioSaavn Mirrors, Piped/Invidious YT Audio,
+     * Audius, Internet Archive, iTunes India, and 24/7 Live Radio for any MusicMood and page.
      */
     suspend fun fetchLiveMoodFeed(mood: MusicMood, page: Int = 0): List<MusicTrack> = withContext(Dispatchers.IO) {
         val saavnQuery = MusicCatalogRepository.getSaavnMoodQuery(mood, page)
@@ -176,10 +188,10 @@ object MusicOnlineSearchService {
 
         coroutineScope {
             val saavnDeferred = async {
-                searchSaavnSongs(saavnQuery, limit = 14)
+                searchSaavnSongsConcurrently(saavnQuery, limit = 16)
             }
             val ytDeferred = async {
-                searchYoutubeAudioTracks(ytQuery, limit = 8)
+                searchYoutubeAudioTracksConcurrently(ytQuery, limit = 10)
             }
             val audiusDeferred = async {
                 val host = resolveAudiusHost()
@@ -209,8 +221,14 @@ object MusicOnlineSearchService {
                 audiusSongs = audiusDeferred.await(),
                 archiveSongs = archiveDeferred.await()
             )
+            val tracksWithBackup = if (fullTracks.size >= 4) {
+                fullTracks
+            } else {
+                val itunesBackup = searchItunesSongs(saavnQuery, country = "IN", limit = 14)
+                (fullTracks + itunesBackup).distinctBy { it.id }
+            }
             val stations = radioDeferred.await()
-            if (stations.isEmpty()) fullTracks else (fullTracks + stations).distinctBy { it.id }
+            if (stations.isEmpty()) tracksWithBackup else (tracksWithBackup + stations).distinctBy { it.id }
         }
     }
 
@@ -225,12 +243,23 @@ object MusicOnlineSearchService {
             return@withContext MusicOnlineSearchState.Idle
         }
 
+        val simplified = simplifyMusicSearchQuery(cleaned)
         val combined = coroutineScope {
             val saavnPrimaryDeferred = async {
-                searchSaavnSongs(cleaned, limit = 20)
+                searchSaavnSongsConcurrently(cleaned, limit = 20)
+            }
+            val saavnSimplifiedDeferred = async {
+                if (simplified.isNotBlank() && !simplified.equals(cleaned, ignoreCase = true)) {
+                    searchSaavnSongsConcurrently(simplified, limit = 15)
+                } else {
+                    emptyList()
+                }
             }
             val ytPrimaryDeferred = async {
-                searchYoutubeAudioTracks(cleaned, limit = 14)
+                searchYoutubeAudioTracksConcurrently(cleaned, limit = 14)
+            }
+            val itunesIndiaDeferred = async {
+                searchItunesSongs(cleaned, country = "IN", limit = 18)
             }
             val host = resolveAudiusHost()
             val audiusPrimaryDeferred = async {
@@ -264,8 +293,11 @@ object MusicOnlineSearchService {
                 fetchLiveRadioStations(queryOrTag = smartRadioTag, byTag = true, limit = 4)
             }
 
-            val saavnHits = saavnPrimaryDeferred.await()
-            val ytHits = ytPrimaryDeferred.await()
+            val saavnHits = (saavnPrimaryDeferred.await() + saavnSimplifiedDeferred.await()).distinctBy { it.id }
+            var ytHits = ytPrimaryDeferred.await()
+            if (ytHits.isEmpty() && simplified.isNotBlank() && !simplified.equals(cleaned, ignoreCase = true)) {
+                ytHits = searchYoutubeAudioTracksConcurrently(simplified, limit = 10)
+            }
             val primaryAudius = audiusPrimaryDeferred.await()
             val extraAudius = if (saavnHits.size + ytHits.size + primaryAudius.size < 8) {
                 audiusExpandedDeferred.awaitAll().flatten()
@@ -274,7 +306,12 @@ object MusicOnlineSearchService {
             }
             val allAudius = (primaryAudius + extraAudius).distinctBy { it.id }
             val archiveHits = archiveDeferred.await()
+            val itunesHits = itunesIndiaDeferred.await().let { hits ->
+                if (hits.isNotEmpty() || simplified.isBlank()) hits
+                else searchItunesSongs(simplified, country = "IN", limit = 15)
+            }
 
+            // Full-stream sources take top priority; iTunes tracks fill gaps cleanly so searches rarely miss
             val fullSongs = interleaveSearchResults(
                 query = cleaned,
                 saavnSongs = saavnHits,
@@ -283,11 +320,16 @@ object MusicOnlineSearchService {
                 archiveSongs = archiveHits
             )
 
+            val existingTitles = fullSongs.map { "${it.title.lowercase()}|${it.artist.lowercase()}" }.toSet()
+            val extraItunes = itunesHits.filter {
+                "${it.title.lowercase()}|${it.artist.lowercase()}" !in existingTitles
+            }
+
             val namedStations = radioByNameDeferred.await()
             val tagStations = radioBySmartTagDeferred.await()
             val radios = (namedStations + tagStations).distinctBy { it.id }.take(4)
 
-            (fullSongs + radios).distinctBy { it.id }
+            (fullSongs + extraItunes + radios).distinctBy { it.id }
         }
 
         if (combined.isNotEmpty()) {
@@ -295,9 +337,22 @@ object MusicOnlineSearchService {
         } else {
             MusicOnlineSearchState.Empty(
                 query = query.trim(),
-                message = "Abhi is keyword ke liye stream nahi mila. Chhota keyword (jaise gaane ya singer ka naam) try karo ya 24/7 Radio chalao."
+                message = "No exact match for \"${query.trim()}\". Try song or singer name."
             )
         }
+    }
+
+    internal fun simplifyMusicSearchQuery(cleaned: String): String {
+        val noise = setOf(
+            "song", "songs", "gana", "gaana", "full", "mp3", "audio", "video",
+            "official", "new", "latest", "hd", "ka", "ke", "ki", "wala", "wali", "remix"
+        )
+        val core = cleaned
+            .split(" ")
+            .filter { token -> token.isNotBlank() && token.lowercase() !in noise }
+            .joinToString(" ")
+            .trim()
+        return if (core.length >= 2) core else cleaned
     }
 
     internal fun buildAudiusExpansionTerms(cleaned: String, tokens: List<String>): List<String> {
@@ -313,6 +368,57 @@ object MusicOnlineSearchService {
             .filter { it.isNotBlank() && !it.equals(cleaned, ignoreCase = true) }
             .distinct()
             .take(3)
+    }
+
+    private suspend fun searchSaavnSongsConcurrently(query: String, limit: Int = 20): List<MusicTrack> = coroutineScope {
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        if (encoded.isBlank()) return@coroutineScope emptyList()
+
+        val deferred = SAAVN_HOSTS.map { host ->
+            async {
+                val urls = listOf(
+                    "$host/api/search/songs?query=$encoded&limit=$limit",
+                    "$host/search/songs?query=$encoded&limit=$limit"
+                )
+                for (url in urls) {
+                    try {
+                        val req = Request.Builder()
+                            .url(url)
+                            .header("User-Agent", "WebNexusMusic/1.0")
+                            .build()
+                        val parsed = client.newCall(req).execute().use { resp ->
+                            if (!resp.isSuccessful) return@use emptyList()
+                            val body = resp.body?.string().orEmpty()
+                            if (body.isBlank()) return@use emptyList()
+                            parseSaavnSongsJson(body)
+                        }
+                        if (parsed.isNotEmpty()) return@async parsed
+                    } catch (_: Exception) {
+                    }
+                }
+                emptyList()
+            }
+        }
+        deferred.awaitAll().firstOrNull { it.isNotEmpty() } ?: emptyList()
+    }
+
+    private fun searchItunesSongs(query: String, country: String = "IN", limit: Int = 15): List<MusicTrack> {
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        if (encoded.isBlank()) return emptyList()
+        return try {
+            val req = Request.Builder()
+                .url("https://itunes.apple.com/search?term=$encoded&country=$country&media=music&entity=song&limit=$limit")
+                .header("User-Agent", "WebNexusMusic/1.0")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return emptyList()
+                parseItunesSearchJson(body)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     private fun searchSaavnSongs(query: String, limit: Int = 20): List<MusicTrack> {
@@ -466,6 +572,59 @@ object MusicOnlineSearchService {
             }
         }
         return mapped.lastOrNull()?.let { it.second to it.first }
+    }
+
+    private suspend fun searchYoutubeAudioTracksConcurrently(query: String, limit: Int = 12): List<MusicTrack> = coroutineScope {
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        if (encoded.isBlank()) return@coroutineScope emptyList()
+
+        val pipedDeferred = PIPED_HOSTS.map { host ->
+            async {
+                val urls = listOf(
+                    "$host/search?q=$encoded&filter=music_songs",
+                    "$host/search?q=$encoded&filter=videos"
+                )
+                for (url in urls) {
+                    try {
+                        val req = Request.Builder()
+                            .url(url)
+                            .header("User-Agent", "WebNexusMusic/1.0")
+                            .build()
+                        val parsed = client.newCall(req).execute().use { resp ->
+                            if (!resp.isSuccessful) return@use emptyList()
+                            val body = resp.body?.string().orEmpty()
+                            if (body.isBlank()) return@use emptyList()
+                            parsePipedSearchJson(body).take(limit)
+                        }
+                        if (parsed.isNotEmpty()) return@async parsed
+                    } catch (_: Exception) {
+                    }
+                }
+                emptyList()
+            }
+        }
+
+        val invDeferred = INVIDIOUS_HOSTS.map { host ->
+            async {
+                try {
+                    val req = Request.Builder()
+                        .url("$host/api/v1/search?q=$encoded&type=video")
+                        .header("User-Agent", "WebNexusMusic/1.0")
+                        .build()
+                    client.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use emptyList()
+                        val body = resp.body?.string().orEmpty()
+                        if (body.isBlank()) return@use emptyList()
+                        parseInvidiousSearchJson(body).take(limit)
+                    }
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+        }
+
+        val allLists = (pipedDeferred + invDeferred).awaitAll()
+        allLists.firstOrNull { it.isNotEmpty() } ?: emptyList()
     }
 
     private fun searchYoutubeAudioTracks(query: String, limit: Int = 12): List<MusicTrack> {
@@ -922,11 +1081,11 @@ object MusicOnlineSearchService {
         val cleaned = cleanMusicQuery("$title $artist")
         if (cleaned.length < 2) return@withContext null
 
-        val saavnHit = searchSaavnSongs(cleaned, limit = 4)
+        val saavnHit = searchSaavnSongsConcurrently(cleaned, limit = 4)
             .firstOrNull { !it.previewAudioUrl.isNullOrBlank() }?.previewAudioUrl
         if (!saavnHit.isNullOrBlank()) return@withContext saavnHit
 
-        val ytHit = searchYoutubeAudioTracks(cleaned, limit = 3)
+        val ytHit = searchYoutubeAudioTracksConcurrently(cleaned, limit = 3)
             .firstOrNull { !it.previewAudioUrl.isNullOrBlank() }?.previewAudioUrl
         if (!ytHit.isNullOrBlank()) {
             val resolvedYt = resolveFinalStreamUrl(ytHit, false)
@@ -1363,6 +1522,10 @@ object MusicOnlineSearchService {
     private fun accentForMood(mood: MusicMood): Long = when (mood) {
         MusicMood.META_REELS -> 0xFFFF5C7A
         MusicMood.BHOJPURI -> 0xFFFF9F43
+        MusicMood.WEDDING_SHAADI -> 0xFFFFC857
+        MusicMood.ROMANTIC_LOVE -> 0xFFFF5C7A
+        MusicMood.PARTY_DJ -> 0xFF00E5FF
+        MusicMood.SAD_HEARTBREAK -> 0xFF9D6BFF
         MusicMood.SOUTH -> 0xFF22E58A
         MusicMood.BOLLYWOOD -> 0xFF00E5FF
         MusicMood.PUNJABI -> 0xFFFFC857
@@ -1377,6 +1540,9 @@ object MusicOnlineSearchService {
     private fun inferMoodFromGenre(genre: String, title: String, artist: String): MusicMood {
         val combined = "$genre $title $artist".lowercase()
         return when {
+            "shaadi" in combined || "wedding" in combined || "vivah" in combined ||
+                "mehndi" in combined || "haldi" in combined || "sangeet" in combined || "baraat" in combined ->
+                MusicMood.WEDDING_SHAADI
             "bhojpuri" in combined || "pawan singh" in combined || "khesari" in combined ||
                 "shilpi raj" in combined || "neelkamal" in combined || "ritesh pandey" in combined ->
                 MusicMood.BHOJPURI
@@ -1392,6 +1558,12 @@ object MusicOnlineSearchService {
                 MusicMood.SUFI_BHAKTI
             "lofi" in combined || "lo-fi" in combined || "chill" in combined || "ambient" in combined ->
                 MusicMood.LOFI_CHILL
+            "sad" in combined || "bewafa" in combined || "dard" in combined || "heartbreak" in combined ->
+                MusicMood.SAD_HEARTBREAK
+            "party" in combined || "dj" in combined || "club" in combined || "honey singh" in combined ->
+                MusicMood.PARTY_DJ
+            "romantic" in combined || "ishq" in combined || "love" in combined ->
+                MusicMood.ROMANTIC_LOVE
             "hip-hop" in combined || "rap" in combined || "workout" in combined || "phonk" in combined ->
                 MusicMood.WORKOUT_PHONK
             "bollywood" in combined || "hindi" in combined || "indian" in combined || "soundtrack" in combined ->

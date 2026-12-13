@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,14 +41,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.ui.components.WebsiteResultCard
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
-import com.example.ui.theme.MidnightBorder
+import com.example.ui.theme.LuxuryHairline
 import com.example.ui.theme.MidnightSurfaceElevated
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -77,64 +80,69 @@ fun DirectoryScreen(
                 .fillMaxSize()
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .minimumInteractiveComponentSize()
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(MidnightSurfaceElevated)
-                            .border(1.dp, MidnightBorder, RoundedCornerShape(14.dp))
+                            .border(0.8.dp, LuxuryHairline, RoundedCornerShape(12.dp))
                             .testTag("directory_back_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.back_cd),
-                            tint = TextPrimary
+                            tint = TextPrimary,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                     Column {
                         Text(
                             text = selectedCategory?.displayName ?: stringResource(R.string.nav_directory),
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp
+                            ),
                             color = TextPrimary
                         )
                         Text(
                             text = stringResource(R.string.directory_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                             color = TextSecondary
                         )
                     }
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(13.dp),
                     color = MidnightSurfaceElevated,
-                    border = BorderStroke(1.dp, MidnightBorder),
+                    border = BorderStroke(0.8.dp, LuxuryHairline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
                             tint = ElectricCyan,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Box(modifier = Modifier.weight(1f)) {
                             if (filterQuery.isEmpty()) {
                                 Text(
                                     text = "Filter websites by name or task…",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                                     color = TextMuted
                                 )
                             }
@@ -142,7 +150,10 @@ fun DirectoryScreen(
                                 value = filterQuery,
                                 onValueChange = onFilterQueryChange,
                                 singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                    color = TextPrimary,
+                                    fontSize = 13.sp
+                                ),
                                 cursorBrush = SolidColor(ElectricCyan),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -152,45 +163,58 @@ fun DirectoryScreen(
                         if (filterQuery.isNotEmpty()) {
                             IconButton(
                                 onClick = { onFilterQueryChange("") },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(24.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "Clear filter",
                                     tint = TextSecondary,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
                         }
                     }
                 }
 
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     item {
                         FilterChip(
                             selected = selectedCategory == null,
                             onClick = { onSelectCategory(null) },
-                            label = { Text("All") },
+                            label = { Text("All", style = MaterialTheme.typography.labelSmall) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = ElectricCyanContainer,
                                 selectedLabelColor = ElectricCyan,
                                 containerColor = MidnightSurfaceElevated,
                                 labelColor = TextSecondary
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selectedCategory == null,
+                                borderColor = LuxuryHairline,
+                                selectedBorderColor = ElectricCyan.copy(alpha = 0.45f)
                             )
                         )
                     }
                     items(WebsiteCategory.entries) { category ->
+                        val isSel = selectedCategory == category
                         FilterChip(
-                            selected = selectedCategory == category,
+                            selected = isSel,
                             onClick = {
-                                onSelectCategory(if (selectedCategory == category) null else category)
+                                onSelectCategory(if (isSel) null else category)
                             },
-                            label = { Text(category.displayName) },
+                            label = { Text(category.displayName, style = MaterialTheme.typography.labelSmall) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = ElectricCyanContainer,
                                 selectedLabelColor = ElectricCyan,
                                 containerColor = MidnightSurfaceElevated,
                                 labelColor = TextSecondary
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSel,
+                                borderColor = LuxuryHairline,
+                                selectedBorderColor = ElectricCyan.copy(alpha = 0.45f)
                             )
                         )
                     }
@@ -199,8 +223,8 @@ fun DirectoryScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(websites, key = { it.id }) { site ->
                     WebsiteResultCard(
@@ -209,7 +233,7 @@ fun DirectoryScreen(
                         onShowDetails = onShowDetails
                     )
                 }
-                item { Spacer(modifier = Modifier.height(16.dp)) }
+                item { Spacer(modifier = Modifier.height(12.dp)) }
             }
         }
     }

@@ -48,7 +48,10 @@ data class OnlineMovieSearchResult(
     val fileSizeLabel: String? = null,
     val durationLabel: String? = null,
     val formatLabel: String = "MP4",
-    val downloadsCount: Int = 0
+    val downloadsCount: Int = 0,
+    val isExternalPosterVerified: Boolean = false,
+    val qualityLabel: String = "HD",
+    val languageTag: String = ""
 )
 
 data class StreamQualityVariant(
@@ -56,7 +59,8 @@ data class StreamQualityVariant(
     val streamUrl: String,
     val formatLabel: String = "MP4",
     val sizeLabel: String? = null,
-    val heightPx: Int = 0
+    val heightPx: Int = 0,
+    val languageLabel: String? = null
 )
 
 data class StreamSubtitleTrack(

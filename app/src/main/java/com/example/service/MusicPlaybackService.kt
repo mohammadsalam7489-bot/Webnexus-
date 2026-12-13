@@ -71,7 +71,24 @@ class MusicPlaybackService : MediaSessionService() {
             .build()
             .apply {
                 repeatMode = Player.REPEAT_MODE_ALL
+                addListener(object : Player.Listener {
+                    override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                            MusicSleepTimerManager.consumeStopAfterCurrentTrackIfArmed()
+                        }
+                    }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_ENDED) {
+                            MusicSleepTimerManager.consumeStopAfterCurrentTrackIfArmed()
+                        }
+                    }
+                })
             }
+
+        MusicSleepTimerManager.attachPauseCallback {
+            player.pause()
+        }
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             putExtra(EXTRA_OPEN_MUSIC_STUDIO, true)
@@ -115,6 +132,7 @@ class MusicPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        MusicSleepTimerManager.detachPauseCallback()
         mediaSession?.run {
             player.release()
             release()
