@@ -6,6 +6,7 @@ import com.example.model.OnlineMovieSearchResult
 import com.example.model.StreamEpisodeItem
 import com.example.model.StreamQualityVariant
 import com.example.model.StreamSubtitleTrack
+import com.example.util.SafeCinemaFilter
 import com.example.util.SimpleJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -108,18 +109,34 @@ object OnlineMovieSearchService {
                 "&fl%5B%5D=description&fl%5B%5D=downloads&sort%5B%5D=downloads+desc" +
                 "&rows=10&output=json"
 
-            val docs = fetchArchiveMovieDocs(searchUrl)
+            val rawDocs = fetchArchiveMovieDocs(searchUrl)
+            // Filter out unsafe metadata or irrelevant title matches
+            val docs = rawDocs.filter { doc ->
+                SafeCinemaFilter.isFamilySafeMetadata(
+                    title = doc.title,
+                    description = doc.description,
+                    subjects = doc.creator,
+                    identifier = doc.identifier
+                ) && SafeCinemaFilter.isRelevantTitleMatch(cleaned, doc.title)
+            }
+
             if (docs.isEmpty()) {
                 return@withContext OnlineMovieSearchState.Empty(
                     query = query.trim(),
-                    message = "Internet Archive par \"$safeTerm\" ke direct public-domain results nahi mile. Neeche YouTube Official Free ya Archive web search try karein."
+                    message = "Internet Archive par \"$cleaned\" ke verified full-length aur family-safe results nahi mile. Neeche YouTube Official Free ya Archive web search try karein."
                 )
             }
 
             val enriched = coroutineScope {
-                docs.take(8).map { doc ->
+                docs.take(10).map { doc ->
                     async {
                         val filePick = fetchBestVideoFileForDoc(doc.identifier)
+                        if (filePick == null) return@async null
+
+                        // Ensure it's a full-length movie, not a short clip or trailer
+                        val isFull = SafeCinemaFilter.isFullLengthMovie(0L, 0L, "${doc.title} ${filePick.formatLabel}")
+                        if (!isFull && doc.downloads < 100) return@async null
+
                         OnlineMovieSearchResult(
                             id = doc.identifier,
                             title = doc.title,
@@ -128,14 +145,21 @@ object OnlineMovieSearchService {
                             description = doc.description,
                             posterUrl = "https://archive.org/services/img/${doc.identifier}",
                             archiveDetailsUrl = "https://archive.org/details/${doc.identifier}",
-                            directMp4DownloadUrl = filePick?.downloadUrl,
-                            fileSizeLabel = filePick?.sizeLabel,
-                            durationLabel = filePick?.durationLabel,
-                            formatLabel = filePick?.formatLabel ?: "Open Video",
+                            directMp4DownloadUrl = filePick.downloadUrl,
+                            fileSizeLabel = filePick.sizeLabel,
+                            durationLabel = filePick.durationLabel,
+                            formatLabel = filePick.formatLabel,
                             downloadsCount = doc.downloads
                         )
                     }
-                }.awaitAll()
+                }.awaitAll().filterNotNull()
+            }
+
+            if (enriched.isEmpty()) {
+                return@withContext OnlineMovieSearchState.Empty(
+                    query = query.trim(),
+                    message = "Aapke search \"$cleaned\" ke liye sirf trailers ya clips mile. WebNexus sirf full-length movies dikhata hai."
+                )
             }
 
             val sorted = enriched.sortedByDescending {

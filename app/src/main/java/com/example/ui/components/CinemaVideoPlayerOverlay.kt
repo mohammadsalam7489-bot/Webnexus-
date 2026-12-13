@@ -4,10 +4,12 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.Uri
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,6 +53,8 @@ import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ClosedCaptionDisabled
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.List
@@ -218,9 +222,29 @@ fun CinemaVideoPlayerOverlay(
     var aspectMode by remember { mutableStateOf(MxAspectMode.FIT) }
     var graphicsTone by remember { mutableStateOf(MxGraphicsTone.STANDARD) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
-    var isLandscape by remember { mutableStateOf(false) }
+    val configuration = LocalConfiguration.current
+    val isDeviceCurrentlyLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var isLandscape by remember { mutableStateOf(isDeviceCurrentlyLandscape) }
+
+    LaunchedEffect(isDeviceCurrentlyLandscape) {
+        isLandscape = isDeviceCurrentlyLandscape
+    }
+
     var activeSheet by remember { mutableStateOf(MxPlayerSheet.NONE) }
     var lastTapResetToken by remember { mutableIntStateOf(0) }
+    var doubleTapFeedbackText by remember { mutableStateOf<String?>(null) }
+
+    val toggleOrientation: () -> Unit = {
+        val nextLandscape = !isLandscape
+        isLandscape = nextLandscape
+        activity?.requestedOrientation = if (nextLandscape) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        doubleTapFeedbackText = if (nextLandscape) "Landscape Fullscreen" else "Portrait Mode"
+        lastTapResetToken++
+    }
 
     // Track lists extracted from Media3 ExoPlayer
     var audioTracks by remember { mutableStateOf<List<DetectedAudioTrackUi>>(emptyList()) }
@@ -234,7 +258,6 @@ fun CinemaVideoPlayerOverlay(
     var gestureHudProgress by remember { mutableFloatStateOf(0f) }
     var gestureIsBrightness by remember { mutableStateOf(false) }
     var gestureSeekPreviewText by remember { mutableStateOf<String?>(null) }
-    var doubleTapFeedbackText by remember { mutableStateOf<String?>(null) }
 
     var brightnessLevel by remember {
         val current = activity?.window?.attributes?.screenBrightness ?: -1f
@@ -429,7 +452,15 @@ fun CinemaVideoPlayerOverlay(
         when {
             activeSheet != MxPlayerSheet.NONE -> activeSheet = MxPlayerSheet.NONE
             isScreenLocked -> isScreenLocked = false
-            else -> onClose()
+            isLandscape -> {
+                isLandscape = false
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                doubleTapFeedbackText = "Portrait Mode"
+            }
+            else -> {
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                onClose()
+            }
         }
     }
 
@@ -811,7 +842,10 @@ fun CinemaVideoPlayerOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
-                            onClick = onClose,
+                            onClick = {
+                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                onClose()
+                            },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("mx_player_back_btn")
@@ -871,6 +905,14 @@ fun CinemaVideoPlayerOverlay(
                             tint = ElectricCyan,
                             onClick = { activeSheet = MxPlayerSheet.AUDIO_LANGUAGE },
                             testTag = "mx_audio_language_btn"
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        MxHudChipButton(
+                            icon = if (isLandscape) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                            label = if (isLandscape) "Portrait" else "Landscape",
+                            tint = OfficialGold,
+                            onClick = toggleOrientation,
+                            testTag = "mx_top_rotate_btn"
                         )
                     }
                 }
@@ -1110,22 +1152,14 @@ fun CinemaVideoPlayerOverlay(
                         )
 
                         IconButton(
-                            onClick = {
-                                isLandscape = !isLandscape
-                                activity?.requestedOrientation = if (isLandscape) {
-                                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                } else {
-                                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                }
-                                lastTapResetToken++
-                            },
+                            onClick = toggleOrientation,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("mx_rotate_btn")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.ScreenRotation,
-                                contentDescription = "Rotate screen",
+                                imageVector = if (isLandscape) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                contentDescription = if (isLandscape) "Exit landscape mode" else "Watch in landscape mode",
                                 tint = OfficialGold
                             )
                         }

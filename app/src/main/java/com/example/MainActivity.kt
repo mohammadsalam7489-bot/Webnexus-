@@ -399,6 +399,7 @@ fun WebNexusAppRoot(
     }
 
     val showNavigationChrome = !isShowingResults && !isShowingDirectory && !isShowingTools &&
+        activeCinemaPlayerData == null &&
         activeTab != AppTab.GAMING_PREMIUM &&
         activeTab != AppTab.EDUCATION_PREMIUM &&
         activeTab != AppTab.MUSIC_PREMIUM
