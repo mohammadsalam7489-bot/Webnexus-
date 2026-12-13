@@ -3,6 +3,8 @@ package com.example.data.network
 import android.net.Uri
 import com.example.model.CinemaPlayerLaunchData
 import com.example.model.OnlineMovieSearchResult
+import com.example.model.PremiumMediaCategory
+import com.example.model.PremiumMovieEntry
 import com.example.model.StreamEpisodeItem
 import com.example.model.StreamQualityVariant
 import com.example.model.StreamSubtitleTrack
@@ -127,6 +129,7 @@ object OnlineMovieSearchService {
                 )
             }
 
+            val posterLookup = MoviePosterLookupService()
             val enriched = coroutineScope {
                 docs.take(10).map { doc ->
                     async {
@@ -137,13 +140,40 @@ object OnlineMovieSearchService {
                         val isFull = SafeCinemaFilter.isFullLengthMovie(0L, 0L, "${doc.title} ${filePick.formatLabel}")
                         if (!isFull && doc.downloads < 100) return@async null
 
+                        // Resolve high-res clean poster via IMDb / DuckDuckGo / Itunes
+                        val dummyEntry = PremiumMovieEntry(
+                            id = doc.identifier,
+                            title = doc.title,
+                            category = PremiumMediaCategory.BOLLYWOOD,
+                            releaseYear = doc.year,
+                            releaseBadge = "",
+                            genre = "",
+                            languages = emptyList(),
+                            durationOrSeasons = "",
+                            qualityOptions = emptyList(),
+                            posterResId = 0,
+                            features = emptyList(),
+                            directRedirectUrl = ""
+                        )
+                        val resolvedPoster = try {
+                            posterLookup.resolveMissingPosters(listOf(dummyEntry), emptyMap(), true)[doc.identifier]
+                        } catch (_: Exception) {
+                            null
+                        }
+
+                        val finalPoster = if (!resolvedPoster.isNullOrBlank() && SafeCinemaFilter.isFamilySafeImageUrl(resolvedPoster)) {
+                            resolvedPoster
+                        } else {
+                            "https://archive.org/services/img/${doc.identifier}"
+                        }
+
                         OnlineMovieSearchResult(
                             id = doc.identifier,
                             title = doc.title,
                             year = doc.year,
                             creatorOrDirector = doc.creator,
                             description = doc.description,
-                            posterUrl = "https://archive.org/services/img/${doc.identifier}",
+                            posterUrl = finalPoster,
                             archiveDetailsUrl = "https://archive.org/details/${doc.identifier}",
                             directMp4DownloadUrl = filePick.downloadUrl,
                             fileSizeLabel = filePick.sizeLabel,
