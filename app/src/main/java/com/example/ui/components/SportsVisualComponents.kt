@@ -502,11 +502,11 @@ fun SportsHeroCarousel(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = when {
-                                    isLive && hasDirectPlayable -> "Watch Live • MX Landscape"
-                                    hasDirectPlayable -> "Watch Now • Landscape"
+                                    isLive && hasDirectPlayable -> "Watch Live Inside App"
+                                    hasDirectPlayable -> "Watch Inside App • Landscape"
                                     isLive -> "Watch Live • ${platform.name}"
                                     platform.isFree -> "Watch Free • ${platform.name}"
-                                    else -> "Watch in Landscape • ${platform.name}"
+                                    else -> "Watch on ${platform.name}"
                                 },
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.ExtraBold,

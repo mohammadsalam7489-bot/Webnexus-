@@ -1201,6 +1201,12 @@ class WebNexusUnitTest {
         assertTrue(channels.any { it.discipline == SportsDiscipline.CRICKET && it.name.contains("FanCode") })
         assertTrue(channels.any { it.discipline == SportsDiscipline.CRICKET && it.launchUrl == "https://www.wavespb.com/" })
         assertTrue(channels.any { it.discipline == SportsDiscipline.UFC && it.name.contains("Sony LIV") })
+        val wtvChannel = channels.firstOrNull { it.id == "ch_wtv_hype" }
+        assertTrue(wtvChannel != null)
+        assertEquals(SportsDiscipline.UFC, wtvChannel!!.discipline)
+        assertEquals("https://w.tv/", wtvChannel.launchUrl)
+        assertTrue(wtvChannel.isFree)
+
         val daznChannel = channels.firstOrNull { it.id == "ch_dazn_free" }
         assertTrue(daznChannel != null)
         assertEquals(SportsDiscipline.UFC, daznChannel!!.discipline)
@@ -1209,15 +1215,15 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `hype fc dubai event resolves real Dec 14 kickoff window on DAZN Free and never points to YouTube`() {
+    fun `hype fc dubai event resolves real Dec 14 kickoff window on W_tv and never points to YouTube`() {
         val kickoffUtc = LiveSportsNetworkService.parseIsoTimestampMillis("2026-12-14T15:30:00Z")!!
 
         val preEvent = LiveSportsNetworkService.buildHypeFcDubaiEvent(nowMillis = kickoffUtc - 30 * 60_000L)
         assertEquals(MatchStatus.UPCOMING, preEvent.status)
         assertEquals("Owais Yaqoob (IND)", preEvent.teamAFull)
         assertEquals("Rizwan Ali (PAK)", preEvent.teamBFull)
-        assertEquals("DAZN Free", preEvent.broadcasterName)
-        assertEquals("https://www.dazn.com/", preEvent.officialLegalUrl)
+        assertEquals("W.tv Live", preEvent.broadcasterName)
+        assertEquals("https://w.tv/", preEvent.officialLegalUrl)
         assertTrue(preEvent.inAppStreamUrl == null)
         assertEquals(kickoffUtc, preEvent.startEpochMillis)
         assertTrue(preEvent.venue.contains("Dubai"))
@@ -1231,8 +1237,9 @@ class WebNexusUnitTest {
         assertEquals(MatchStatus.FINAL, finalEvent.status)
 
         val platform = LiveSportsNetworkService.resolveRealPlatformForMatch(preEvent)
-        assertEquals("DAZN Free", platform.name)
-        assertEquals("https://www.dazn.com/", platform.primaryUrl)
+        assertEquals("W.tv Live (Hype FC)", platform.name)
+        assertEquals("https://w.tv/", platform.primaryUrl)
+        assertEquals("https://www.dazn.com/", platform.secondaryUrl)
         assertTrue(platform.isFree)
     }
 

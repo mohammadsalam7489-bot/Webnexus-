@@ -312,6 +312,7 @@ class LiveSportsNetworkService(
         const val CRICINFO_RSS_URL = "https://static.cricinfo.com/rss/livescores.xml"
         const val BBC_CRICKET_FIXTURES_BASE = "https://www.bbc.com/sport/cricket/scores-fixtures"
         private const val ESPN_UFC_URL = "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard"
+        const val WTV_HYPE_FC_URL = "https://w.tv/"
         const val DAZN_FREE_HYPE_FC_URL = "https://www.dazn.com/"
         const val IPTV_SPORTS_M3U_URL = "https://iptv-org.github.io/iptv/categories/sports.m3u"
         const val IPTV_INDIA_M3U_URL = "https://iptv-org.github.io/iptv/countries/in.m3u"
@@ -395,24 +396,37 @@ class LiveSportsNetworkService(
         }
 
         fun resolveRealPlatformForMatch(match: SportsMatchEntry): OfficialSportsPlatform {
+            val directOfficial = match.officialLegalUrl.takeIf { url ->
+                val u = url.lowercase()
+                u.startsWith("https://") && (
+                    "w.tv" in u ||
+                        "hotstar.com" in u ||
+                        "fancode.com" in u ||
+                        "sonyliv.com" in u ||
+                        "jiocinema.com" in u ||
+                        "wavespb.com" in u ||
+                        "dazn.com" in u
+                    )
+            }
             val isHypeFc = match.id.startsWith("hype_fc_") ||
                 match.competition.contains("Hype", ignoreCase = true) ||
+                match.broadcasterName.contains("W.tv", ignoreCase = true) ||
                 match.broadcasterName.contains("DAZN", ignoreCase = true)
             if (isHypeFc) {
                 return OfficialSportsPlatform(
-                    name = "DAZN Free",
-                    badge = "DAZN FREE",
-                    primaryUrl = DAZN_FREE_HYPE_FC_URL,
+                    name = "W.tv Live (Hype FC)",
+                    badge = "LIVE ON W.TV",
+                    primaryUrl = directOfficial ?: WTV_HYPE_FC_URL,
                     isFree = true,
-                    secondaryLabel = "DAZN Boxing & MMA",
-                    secondaryUrl = "https://www.dazn.com/en-GLOBAL/welcome"
+                    secondaryLabel = "DAZN Global (Outside India)",
+                    secondaryUrl = DAZN_FREE_HYPE_FC_URL
                 )
             }
             if (match.discipline == SportsDiscipline.UFC) {
                 return OfficialSportsPlatform(
                     name = "Sony LIV UFC",
                     badge = "SONY LIV",
-                    primaryUrl = "https://www.sonyliv.com/sports/ufc",
+                    primaryUrl = directOfficial ?: "https://www.sonyliv.com/sports/ufc",
                     isFree = false,
                     secondaryLabel = "UFC Fight Hub",
                     secondaryUrl = match.officialLegalUrl.ifBlank { "https://www.ufc.com/events" }
@@ -428,7 +442,7 @@ class LiveSportsNetworkService(
                 return OfficialSportsPlatform(
                     name = "FanCode Cricket",
                     badge = "FANCODE",
-                    primaryUrl = "https://www.fancode.com/cricket",
+                    primaryUrl = directOfficial ?: "https://www.fancode.com/cricket/matches",
                     isFree = false,
                     secondaryLabel = "Live Scorecard",
                     secondaryUrl = match.officialLegalUrl.ifBlank { "https://www.espncricinfo.com/" }
@@ -437,7 +451,7 @@ class LiveSportsNetworkService(
             return OfficialSportsPlatform(
                 name = "JioHotstar Cricket",
                 badge = "JIOHOTSTAR",
-                primaryUrl = "https://www.hotstar.com/in/sports/cricket",
+                primaryUrl = directOfficial ?: "https://www.hotstar.com/in/sports/cricket",
                 isFree = false,
                 secondaryLabel = "Live Scorecard",
                 secondaryUrl = match.officialLegalUrl.ifBlank { "https://www.bbc.com/sport/cricket/scores-fixtures" }
@@ -486,14 +500,24 @@ class LiveSportsNetworkService(
                 accentHex = 0xFF24E38B
             ),
             LiveSportsChannel(
-                id = "ch_dazn_free",
-                name = "DAZN Free • Hype FC",
-                subtitle = "Owais Yaqoob vs Rizwan Ali • Live Free 9:00 PM",
+                id = "ch_wtv_hype",
+                name = "W.tv • Hype FC Live",
+                subtitle = "India-Accessible Exclusive • Owais vs Rizwan",
                 discipline = SportsDiscipline.UFC,
-                launchUrl = DAZN_FREE_HYPE_FC_URL,
-                badge = "DAZN FREE",
+                launchUrl = WTV_HYPE_FC_URL,
+                badge = "LIVE ON W.TV",
                 isFree = true,
                 accentHex = 0xFF24E38B
+            ),
+            LiveSportsChannel(
+                id = "ch_dazn_free",
+                name = "DAZN Global • MMA",
+                subtitle = "Global Partner (Outside India) • Fight Replay",
+                discipline = SportsDiscipline.UFC,
+                launchUrl = DAZN_FREE_HYPE_FC_URL,
+                badge = "DAZN GLOBAL",
+                isFree = true,
+                accentHex = 0xFF2CE6FF
             ),
             LiveSportsChannel(
                 id = "ch_sony_liv",
@@ -1250,13 +1274,13 @@ class LiveSportsNetworkService(
                     slotLabel = "India vs Pakistan Feature",
                     matchup = "Owais Yaqoob (IND) vs Rizwan Ali (PAK)",
                     weightClass = "154 lbs • 10m Submission Grappling",
-                    statusNote = if (status == MatchStatus.LIVE) "DAZN Free • $indPakCardLabel" else indPakCardLabel
+                    statusNote = if (status == MatchStatus.LIVE) "W.tv Live • $indPakCardLabel" else indPakCardLabel
                 ),
                 UfcFightCardRow(
                     slotLabel = "Main Event",
                     matchup = "Arman Tsarukyan vs Bykov",
                     weightClass = "Hype Fighting Championship",
-                    statusNote = "DAZN Free • Main Event"
+                    statusNote = "W.tv Live • Main Event"
                 ),
                 UfcFightCardRow(
                     slotLabel = "Co-Feature",
@@ -1284,20 +1308,20 @@ class LiveSportsNetworkService(
                 teamBScore = "11-1 MMA • Grappling",
                 teamBLogoUrl = "https://a.espncdn.com/i/teamlogos/countries/500/pak.png",
                 bannerImageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e6/Dubai_Marina_Skyline.jpg/960px-Dubai_Marina_Skyline.jpg",
-                broadcasterName = "DAZN Free",
+                broadcasterName = "W.tv Live",
                 surfaceOrFormatLabel = "Submission-Only Grappling (Not UFC) • 154 lbs / 70 kg",
                 isLiveFromApi = true,
                 statusTicker = when (status) {
-                    MatchStatus.LIVE -> "LIVE FREE ON DAZN • Hype FC Dubai (7:30 PM GST / 9:00 PM IST)"
-                    MatchStatus.FINAL -> "Completed • Stream Full Event on DAZN Free"
-                    MatchStatus.UPCOMING -> "Free Live on DAZN • Card $localKickoff • IND vs PAK $indPakCardLabel"
+                    MatchStatus.LIVE -> "LIVE ON W.TV • Hype FC Dubai (7:30 PM GST / 9:00 PM IST)"
+                    MatchStatus.FINAL -> "Completed • Full Event Replay on W.tv"
+                    MatchStatus.UPCOMING -> "Exclusive Live on W.tv • Card $localKickoff • IND vs PAK $indPakCardLabel"
                 },
-                viewersLabel = "DAZN FREE",
+                viewersLabel = "LIVE ON W.TV",
                 accentHex = if (status == MatchStatus.LIVE) 0xFFFF3B5C else 0xFF24E38B,
                 secondaryHex = 0xFFE7C274,
                 isHeroFeatured = true,
-                highlightTags = listOf("DAZN FREE", "HYPE FC", "IND vs PAK"),
-                officialLegalUrl = DAZN_FREE_HYPE_FC_URL,
+                highlightTags = listOf("LIVE ON W.TV", "HYPE FC", "IND vs PAK"),
+                officialLegalUrl = WTV_HYPE_FC_URL,
                 inAppStreamUrl = null,
                 ufcBoutDetail = UfcBoutDetail(
                     eventTitle = "Hype Fighting Championship • Dubai",
@@ -1342,14 +1366,14 @@ class LiveSportsNetworkService(
                 ),
                 commentary = listOf(
                     SportsCommentaryItem(
-                        id = "hype_dazn_1",
+                        id = "hype_wtv_1",
                         timestampLabel = localKickoff,
-                        headline = "Stream Free Live on DAZN (App & Website)",
-                        detail = "Hype Fighting Championship Dubai is streaming FREE on DAZN (free registration). Doors open 6:30 PM GST; main card & IND vs PAK bout follow live.",
+                        headline = "Stream Exclusive Live on W.tv (Works in India)",
+                        detail = "Hype Fighting Championship Dubai is streaming exclusively on official partner W.tv (accessible in India, whereas DAZN is geo-restricted in India). Main card starts 7:30 PM GST / 9:00 PM IST.",
                         isHighlight = true
                     ),
                     SportsCommentaryItem(
-                        id = "hype_dazn_2",
+                        id = "hype_wtv_2",
                         timestampLabel = "HYPE FC",
                         headline = "Hype Fighting Promotion (Not UFC) • Match Rules",
                         detail = "Owais Yaqoob (Pulwama, Kashmir, India) vs Rizwan Ali (Pakistan) in a 10-minute submission-only grappling bout at 154 lbs (no strikes) at La Perle / Al Habtoor City, Dubai.",

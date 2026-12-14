@@ -188,12 +188,31 @@ fun SportsPremiumScreen(
         }
     }
 
-    val effectiveMatches = remember(matches, nowMillis / 15_000L) {
+    val directFreeCricketM3u8 = remember(inAppLiveTvChannels) {
+        inAppLiveTvChannels.firstOrNull { ch ->
+            ch.discipline == SportsDiscipline.CRICKET &&
+                !ch.streamM3u8Url.isNullOrBlank() &&
+                ("dd sports" in ch.name.lowercase() || "cricket" in ch.name.lowercase())
+        }?.streamM3u8Url
+    }
+
+    val effectiveMatches = remember(matches, nowMillis / 15_000L, directFreeCricketM3u8) {
         matches.map { entry ->
-            if (entry.id == "hype_fc_dubai_20261214") {
+            val base = if (entry.id == "hype_fc_dubai_20261214") {
                 LiveSportsNetworkService.buildHypeFcDubaiEvent(nowMillis)
             } else {
                 entry
+            }
+            if (base.inAppStreamUrl.isNullOrBlank() &&
+                base.status == MatchStatus.LIVE &&
+                base.discipline == SportsDiscipline.CRICKET &&
+                directFreeCricketM3u8 != null &&
+                (base.teamAFull.contains("India", ignoreCase = true) ||
+                    base.teamBFull.contains("India", ignoreCase = true))
+            ) {
+                base.copy(inAppStreamUrl = directFreeCricketM3u8)
+            } else {
+                base
             }
         }
     }
@@ -274,12 +293,21 @@ fun SportsPremiumScreen(
         )
     }
 
-    val openMatchWithMode: (SportsMatchEntry, Boolean) -> Unit = { match, startLandscape ->
-        if (startLandscape && !match.inAppStreamUrl.isNullOrBlank()) {
+    val watchMatchDirectly: (SportsMatchEntry) -> Unit = { match ->
+        if (!match.inAppStreamUrl.isNullOrBlank()) {
             launchMxForMatch(match)
         } else {
+            val directPlatformUrl = LiveSportsNetworkService.resolveRealPlatformForMatch(match).primaryUrl
+            onOpenUrl(directPlatformUrl)
+        }
+    }
+
+    val openMatchWithMode: (SportsMatchEntry, Boolean) -> Unit = { match, directWatch ->
+        if (directWatch || match.status == MatchStatus.LIVE) {
+            watchMatchDirectly(match)
+        } else {
             mxStatusMessage = null
-            openMatchInLandscape = startLandscape
+            openMatchInLandscape = false
             selectedMatchId = match.id
         }
     }
@@ -529,7 +557,7 @@ fun SportsPremiumScreen(
                     title = if (selectedCategory == SportsCategory.CRICKET) {
                         "Official Cricket Match Apps"
                     } else {
-                        "Official Hype FC (DAZN) & UFC Apps"
+                        "Official Hype FC (W.tv) & UFC Apps"
                     },
                     channels = sportChannels,
                     onSelectChannel = { ch -> onOpenUrl(ch.launchUrl) },
@@ -669,7 +697,7 @@ fun SportsPremiumScreen(
                                     resolvedBackdrop = resolvedImages[match.id].orEmpty(),
                                     nowMillis = nowMillis,
                                     onOpenMatch = {
-                                        openMatchWithMode(match, true)
+                                        openMatchWithMode(match, false)
                                     }
                                 )
                             }

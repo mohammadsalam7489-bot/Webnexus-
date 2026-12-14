@@ -100,7 +100,7 @@ fun LiveSportsChannelsShelf(
                 Surface(
                     onClick = { onSelectChannel(ch) },
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFF121622),
+                    color = Color(0xFF101218),
                     border = BorderStroke(
                         0.7.dp,
                         if (ch.streamM3u8Url != null) VerifiedGreen.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.09f)
@@ -194,7 +194,7 @@ fun BroadcasterDirectWatchGrid(
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = Color(0xFF121622),
+        color = Color(0xFF101218),
         border = BorderStroke(0.65.dp, Color.White.copy(alpha = 0.08f)),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -299,7 +299,7 @@ fun BroadcasterDirectWatchGrid(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (platform.isFree) {
-                            "Stream Free Live on ${platform.name.substringBefore(" Free")}"
+                            "Stream Free on ${platform.name}"
                         } else {
                             "Watch Live on ${platform.name}"
                         },
