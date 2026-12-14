@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -151,6 +152,7 @@ fun CategoryHubScreen(
     onShowDetails: (WebsiteEntry) -> Unit,
     onAskAiTask: (String) -> Unit,
     onOpenMusicPremium: () -> Unit = {},
+    onOpenSportsPremium: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val meta = remember(category) { hubMetadataFor(category) }
@@ -285,6 +287,38 @@ fun CategoryHubScreen(
                                                     fontSize = 11.sp
                                                 ),
                                                 color = ChampagneGold
+                                            )
+                                        }
+                                    }
+                                } else if (category == WebsiteCategory.GAMING) {
+                                    Surface(
+                                        onClick = onOpenSportsPremium,
+                                        shape = RoundedCornerShape(11.dp),
+                                        color = ChampagneGoldBg,
+                                        border = BorderStroke(0.8.dp, ChampagneGold.copy(alpha = 0.6f)),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("gaming_header_sports_premium_button")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.EmojiEvents,
+                                                contentDescription = "Cricket and UFC Live",
+                                                tint = ChampagneGold,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = "Cricket & UFC",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp
+                                                ),
+                                                color = ChampagneGold,
+                                                maxLines = 1
                                             )
                                         }
                                     }

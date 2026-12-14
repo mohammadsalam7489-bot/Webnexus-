@@ -84,5 +84,7 @@ data class CinemaPlayerLaunchData(
     val episodes: List<StreamEpisodeItem>,
     val initialEpisodeIndex: Int = 0,
     val subtitles: List<StreamSubtitleTrack> = emptyList(),
-    val fallbackDirectUrl: String? = null
+    val fallbackDirectUrl: String? = null,
+    val autoLandscape: Boolean = false,
+    val isLiveStream: Boolean = false
 )

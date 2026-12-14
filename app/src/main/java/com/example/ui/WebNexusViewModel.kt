@@ -78,7 +78,8 @@ enum class AppTab(val route: String) {
     TOOLS("tools"),
     SHOPPING("shopping"),
     PREMIUM("premium"),
-    MUSIC_PREMIUM("music_premium")
+    MUSIC_PREMIUM("music_premium"),
+    SPORTS_PREMIUM("sports_premium")
 }
 
 class WebNexusViewModel(application: Application) : AndroidViewModel(application) {

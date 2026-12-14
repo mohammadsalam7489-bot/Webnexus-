@@ -204,6 +204,13 @@ fun CinemaVideoPlayerOverlay(
         isLandscape = isDeviceCurrentlyLandscape
     }
 
+    LaunchedEffect(activeLaunchData.autoLandscape) {
+        if (activeLaunchData.autoLandscape && !isLandscape) {
+            isLandscape = true
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
     var activeSheet by remember { mutableStateOf(MxPlayerSheet.NONE) }
     var lastTapResetToken by remember { mutableIntStateOf(0) }
     var doubleTapFeedbackText by remember { mutableStateOf<String?>(null) }
@@ -299,8 +306,14 @@ fun CinemaVideoPlayerOverlay(
                 .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                 .build()
         }
+        val isHlsUrl = streamUrl.contains(".m3u8", ignoreCase = true) ||
+            streamUrl.contains("/hls", ignoreCase = true) ||
+            activeVariant?.formatLabel.equals("HLS", ignoreCase = true)
         return MediaItem.Builder()
             .setUri(streamUrl)
+            .apply {
+                if (isHlsUrl) setMimeType(MimeTypes.APPLICATION_M3U8)
+            }
             .setSubtitleConfigurations(subtitleConfigs)
             .build()
     }
@@ -871,17 +884,35 @@ fun CinemaVideoPlayerOverlay(
                     }
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (activeLaunchData.episodes.size > 1 && currentEpisode != null) {
-                                "${activeLaunchData.title} • ${currentEpisode.title}"
-                            } else {
-                                activeLaunchData.title
-                            },
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (activeLaunchData.isLiveStream) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = NetflixRed
+                                ) {
+                                    Text(
+                                        text = "LIVE",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (activeLaunchData.episodes.size > 1 && currentEpisode != null) {
+                                    "${activeLaunchData.title} • ${currentEpisode.title}"
+                                } else {
+                                    activeLaunchData.title
+                                },
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Text(
                             text = activeVariant?.label ?: adaptiveQualityCap.label,
                             style = MaterialTheme.typography.labelSmall,

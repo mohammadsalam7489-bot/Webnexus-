@@ -98,6 +98,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MusicPremiumScreen
 import com.example.ui.screens.PremiumScreen
 import com.example.ui.screens.SearchResultsScreen
+import com.example.ui.screens.SportsPremiumScreen
 import com.example.ui.screens.ToolsScreen
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.ElectricCyan
@@ -285,6 +286,10 @@ fun WebNexusAppRoot(
         activeTab = AppTab.MUSIC_PREMIUM
     }
 
+    val requestSportsPremiumAccess: () -> Unit = {
+        activeTab = AppTab.SPORTS_PREMIUM
+    }
+
     val voiceUnavailableMsg = stringResource(R.string.voice_unavailable)
     val browserUnavailableMsg = stringResource(R.string.browser_unavailable)
 
@@ -358,6 +363,7 @@ fun WebNexusAppRoot(
         BackHandler {
             activeTab = when (activeTab) {
                 AppTab.MUSIC_PREMIUM -> AppTab.ENTERTAINMENT
+                AppTab.SPORTS_PREMIUM -> AppTab.GAMING
                 else -> AppTab.DISCOVER
             }
         }
@@ -365,7 +371,8 @@ fun WebNexusAppRoot(
 
     val showNavigationChrome = !isShowingResults && !isShowingDirectory && !isShowingTools &&
         activeCinemaPlayerData == null &&
-        activeTab != AppTab.MUSIC_PREMIUM
+        activeTab != AppTab.MUSIC_PREMIUM &&
+        activeTab != AppTab.SPORTS_PREMIUM
 
     val contentScale = if (splashFinished) 1f else 0.94f + 0.06f * revealProgress
     val contentAlpha = if (splashFinished) 1f else revealProgress.coerceIn(0f, 1f)
@@ -636,7 +643,22 @@ fun WebNexusAppRoot(
                                         onAskAiTask = { prompt ->
                                             activeTab = AppTab.DISCOVER
                                             viewModel.submitSearch(prompt)
-                                        }
+                                        },
+                                        onOpenSportsPremium = requestSportsPremiumAccess
+                                    )
+
+                                    AppTab.SPORTS_PREMIUM -> SportsPremiumScreen(
+                                        onOpenUrl = { url ->
+                                            if (url.isNotBlank() && !openExternalUrl(context, url)) {
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(browserUnavailableMsg)
+                                                }
+                                            }
+                                        },
+                                        onLaunchMxPlayer = { launchData ->
+                                            activeCinemaPlayerData = launchData
+                                        },
+                                        onBack = { activeTab = AppTab.GAMING }
                                     )
 
                                     AppTab.EDUCATION -> CategoryHubScreen(
@@ -780,7 +802,14 @@ fun WebNexusAppRoot(
 
 private fun openExternalUrl(context: Context, url: String): Boolean {
     return try {
+        val customTabExtras = Bundle().apply {
+            putBinder("android.support.customtabs.extra.SESSION", null)
+        }
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            putExtras(customTabExtras)
+            putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF06070A.toInt())
+            putExtra("android.support.customtabs.extra.ENABLE_URLBAR_HIDING", true)
+            putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 0)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)

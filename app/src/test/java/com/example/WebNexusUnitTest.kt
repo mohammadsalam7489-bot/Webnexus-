@@ -16,9 +16,13 @@ import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.data.local.LocalPhoneAudioHelper
 import com.example.data.local.MusicCatalogRepository
+import com.example.data.local.SportsCatalogRepository
+import com.example.data.network.LiveSportsNetworkService
 import com.example.data.network.MusicOnlineSearchService
+import com.example.model.MatchStatus
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
+import com.example.model.SportsDiscipline
 import com.example.security.AppCheckMode
 import com.example.security.resolveAppCheckMode
 import com.example.service.MusicSleepTimerManager
@@ -983,6 +987,335 @@ class WebNexusUnitTest {
             "kesariya",
             MusicOnlineSearchService.simplifyMusicSearchQuery("kesariya full audio official")
         )
+    }
+
+    @Test
+    fun `sports time utilities format match countdown and local schedule accurately`() {
+        val now = 1_700_000_000_000L
+        assertEquals("01h 05m 30s", SportsCatalogRepository.formatMatchCountdown(now + 3930_000L, now))
+        assertEquals("Starting Soon", SportsCatalogRepository.formatMatchCountdown(now - 5000L, now))
+        assertEquals("Scheduled", SportsCatalogRepository.formatMatchCountdown(null, now))
+
+        val labelToday = SportsCatalogRepository.formatLocalDateTimeLabel(now + 3_600_000L, now)
+        assertTrue(labelToday.startsWith("Today • "))
+        val labelTomorrow = SportsCatalogRepository.formatLocalDateTimeLabel(now + 86_400_000L, now)
+        assertTrue(labelTomorrow.startsWith("Tomorrow • "))
+    }
+
+    @Test
+    fun `espn ufc parser extracts main event, headshots, upcoming calendar ranges, and never fakes post bouts as live`() {
+        val espnUfcJson = """
+            {
+              "leagues": [
+                {
+                  "name": "Ultimate Fighting Championship",
+                  "logos": [{ "href": "https://a.espncdn.com/i/teamlogos/leagues/500/ufc.png" }],
+                  "calendar": [
+                    { "label": "UFC Fight Night: Rodriguez vs. Garcia", "startDate": "2027-01-17T01:00Z", "endDate": "2027-01-17T07:59Z" }
+                  ]
+                }
+              ],
+              "events": [
+                {
+                  "id": "600062421",
+                  "name": "UFC Fight Night: Rodriguez vs. Garcia",
+                  "date": "2027-01-16T22:00Z",
+                  "competitions": [
+                    {
+                      "date": "2027-01-16T22:00Z",
+                      "status": { "period": 3, "type": { "state": "post", "shortDetail": "Final" } },
+                      "competitors": [
+                        { "id": "1001", "athlete": { "displayName": "Prelim Fighter A" }, "records": [{ "summary": "10-2-0" }] },
+                        { "id": "1002", "athlete": { "displayName": "Prelim Fighter B" }, "records": [{ "summary": "9-3-0" }] }
+                      ]
+                    },
+                    {
+                      "date": "2027-01-17T01:00Z",
+                      "type": { "abbreviation": "Featherweight" },
+                      "status": { "period": 1, "type": { "state": "pre", "shortDetail": "1/16 - 8:00 PM EST" } },
+                      "venue": { "fullName": "UFC Apex", "address": { "city": "Las Vegas" } },
+                      "broadcasts": [{ "names": ["ESPN+"] }],
+                      "competitors": [
+                        { "id": "3023804", "athlete": { "displayName": "Steve Garcia" }, "records": [{ "summary": "19-6-0" }] },
+                        { "id": "3155420", "athlete": { "displayName": "Yair Rodriguez" }, "records": [{ "summary": "21-5-0" }] }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "600050000",
+                  "name": "UFC Finished Card",
+                  "date": "2026-12-01T01:00Z",
+                  "competitions": [
+                    {
+                      "date": "2026-12-01T01:00Z",
+                      "status": { "period": 5, "type": { "state": "post", "description": "Final" } },
+                      "competitors": [
+                        { "id": "4683786", "athlete": { "displayName": "Fighter Red" } },
+                        { "id": "2614933", "athlete": { "displayName": "Fighter Blue" } }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val ufcParsed = LiveSportsNetworkService.parseEspnScoreboardJson(espnUfcJson, SportsDiscipline.UFC, "UFC")
+        assertEquals(2, ufcParsed.size)
+
+        val upcomingMain = ufcParsed[0]
+        assertEquals(MatchStatus.UPCOMING, upcomingMain.status)
+        assertEquals("Steve Garcia", upcomingMain.teamAFull)
+        assertEquals("Yair Rodriguez", upcomingMain.teamBFull)
+        assertEquals("https://a.espncdn.com/i/headshots/mma/players/full/3023804.png", upcomingMain.teamALogoUrl)
+        assertEquals("https://a.espncdn.com/i/headshots/mma/players/full/3155420.png", upcomingMain.teamBLogoUrl)
+        assertTrue(upcomingMain.startEpochMillis != null)
+        assertEquals(2, upcomingMain.ufcBoutDetail?.fightCard?.size)
+
+        val completedCard = ufcParsed[1]
+        assertEquals(MatchStatus.FINAL, completedCard.status)
+
+        val ranges = LiveSportsNetworkService.extractEspnCalendarDateRanges(espnUfcJson, nowMillis = 1_790_000_000_000L)
+        assertTrue(ranges.contains("20270116-20270118"))
+    }
+
+    @Test
+    fun `bbc cricket fixtures html parser decodes real live and upcoming matches accurately`() {
+        val innerJson = """
+            {
+              "data": {
+                "sport-data-scores-fixtures?todayDate=2026-12-14": {
+                  "data": {
+                    "eventGroups": [
+                      {
+                        "secondaryGroups": [
+                          {
+                            "events": [
+                              {
+                                "id": "e-239661",
+                                "startDateTime": "2026-12-14T08:30:00.000Z",
+                                "status": "InPlay",
+                                "groundName": "Wankhede Stadium, Mumbai",
+                                "tournamentName": "Women's One Day Match",
+                                "matchSummary": { "resultString": "India A Women are 173 for 1 with 23.5 overs remaining" },
+                                "participants": {
+                                  "homeTeam": {
+                                    "name": "India A Women",
+                                    "shortName": "India A W",
+                                    "innings": [{ "runs": "173", "wickets": "1", "overs": "26.1", "isLive": true }]
+                                  },
+                                  "awayTeam": {
+                                    "name": "England A Women",
+                                    "shortName": "England A W"
+                                  }
+                                },
+                                "conciseViewScorecardLinkUrl": "/sport/cricket/live/c86699"
+                              },
+                              {
+                                "id": "e-237263",
+                                "startDateTime": "2026-12-16T08:30:00.000Z",
+                                "status": "PreEvent",
+                                "groundName": "M.Chinnaswamy Stadium, Bengaluru",
+                                "tournamentName": "Men's One Day International Series",
+                                "matchSummary": { "resultString": "Teams will be announced at the toss" },
+                                "participants": {
+                                  "homeTeam": { "name": "India", "shortName": "India" },
+                                  "awayTeam": { "name": "Sri Lanka", "shortName": "Sri Lanka" }
+                                }
+                              },
+                              {
+                                "id": "e-empty",
+                                "status": "PreEvent",
+                                "participants": { "homeTeam": {}, "awayTeam": {} }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+        """.trimIndent().replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "")
+
+        val html = "<script>window.__INITIAL_DATA__=\"$innerJson\";</script>"
+        val parsed = LiveSportsNetworkService.parseBbcCricketHtml(html)
+        assertEquals(2, parsed.size)
+
+        val liveMatch = parsed[0]
+        assertEquals(MatchStatus.LIVE, liveMatch.status)
+        assertEquals("India A Women", liveMatch.teamAFull)
+        assertEquals("173/1* (26.1)", liveMatch.teamAScore)
+        assertEquals("https://www.bbc.com/sport/cricket/live/c86699", liveMatch.officialLegalUrl)
+
+        val upcomingMatch = parsed[1]
+        assertEquals(MatchStatus.UPCOMING, upcomingMatch.status)
+        assertEquals("India", upcomingMatch.teamAFull)
+        assertEquals("Sri Lanka", upcomingMatch.teamBFull)
+        assertEquals("Men's One Day International Series", upcomingMatch.competition)
+        assertTrue(upcomingMatch.startEpochMillis != null)
+    }
+
+    @Test
+    fun `live sports network parses cricinfo RSS without fabricating timestamps and keeps only cricket and ufc channels`() {
+        val sampleRssXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <rss version="2.0">
+              <channel>
+                <title>ESPNcricinfo - Live Scores</title>
+                <item>
+                  <title>Australia 307/6 &amp; 379/10 * v New Zealand 480/10</title>
+                  <description>2nd Test, Trans-Tasman Trophy, Day 4</description>
+                  <link>https://www.espncricinfo.com/series/aus-vs-nz-2026/match/1429812/live-cricket-score</link>
+                  <guid>https://www.espncricinfo.com/series/aus-vs-nz-2026/match/1429812/live-cricket-score</guid>
+                </item>
+                <item>
+                  <title>Abu Dhabi Knight Riders v Dubai Capitals</title>
+                  <description>ILT20</description>
+                  <link>https://www.espncricinfo.com/series/ilt20/match/1557472</link>
+                  <guid>https://www.espncricinfo.com/series/ilt20/match/1557472</guid>
+                </item>
+              </channel>
+            </rss>
+        """.trimIndent()
+        val parsed = LiveSportsNetworkService.parseCricinfoRssXml(sampleRssXml)
+        assertEquals(2, parsed.size)
+        val firstMatch = parsed.first()
+        assertEquals(MatchStatus.LIVE, firstMatch.status)
+        assertEquals("Australia", firstMatch.teamAFull)
+        assertEquals("New Zealand", firstMatch.teamBFull)
+        assertEquals("307/6 & 379/10 *", firstMatch.teamAScore)
+        assertEquals("480/10", firstMatch.teamBScore)
+        assertTrue(firstMatch.startEpochMillis == null)
+
+        val secondMatch = parsed[1]
+        assertEquals(MatchStatus.UPCOMING, secondMatch.status)
+        assertTrue(secondMatch.startEpochMillis == null)
+
+        val channels = LiveSportsNetworkService.getVerifiedLiveChannels()
+        assertTrue(channels.all { it.discipline == SportsDiscipline.CRICKET || it.discipline == SportsDiscipline.UFC })
+        assertTrue(channels.none { it.launchUrl.contains("youtube", ignoreCase = true) || it.launchUrl.contains("youtu.be", ignoreCase = true) })
+        assertTrue(channels.any { it.discipline == SportsDiscipline.CRICKET && it.name.contains("Hotstar") })
+        assertTrue(channels.any { it.discipline == SportsDiscipline.CRICKET && it.name.contains("FanCode") })
+        assertTrue(channels.any { it.discipline == SportsDiscipline.CRICKET && it.launchUrl == "https://www.wavespb.com/" })
+        assertTrue(channels.any { it.discipline == SportsDiscipline.UFC && it.name.contains("Sony LIV") })
+        val daznChannel = channels.firstOrNull { it.id == "ch_dazn_free" }
+        assertTrue(daznChannel != null)
+        assertEquals(SportsDiscipline.UFC, daznChannel!!.discipline)
+        assertEquals("https://www.dazn.com/", daznChannel.launchUrl)
+        assertTrue(daznChannel.isFree)
+    }
+
+    @Test
+    fun `hype fc dubai event resolves real Dec 14 kickoff window on DAZN Free and never points to YouTube`() {
+        val kickoffUtc = LiveSportsNetworkService.parseIsoTimestampMillis("2026-12-14T15:30:00Z")!!
+
+        val preEvent = LiveSportsNetworkService.buildHypeFcDubaiEvent(nowMillis = kickoffUtc - 30 * 60_000L)
+        assertEquals(MatchStatus.UPCOMING, preEvent.status)
+        assertEquals("Owais Yaqoob (IND)", preEvent.teamAFull)
+        assertEquals("Rizwan Ali (PAK)", preEvent.teamBFull)
+        assertEquals("DAZN Free", preEvent.broadcasterName)
+        assertEquals("https://www.dazn.com/", preEvent.officialLegalUrl)
+        assertTrue(preEvent.inAppStreamUrl == null)
+        assertEquals(kickoffUtc, preEvent.startEpochMillis)
+        assertTrue(preEvent.venue.contains("Dubai"))
+        assertTrue((preEvent.ufcBoutDetail?.fightCard?.size ?: 0) >= 2)
+
+        val liveEvent = LiveSportsNetworkService.buildHypeFcDubaiEvent(nowMillis = kickoffUtc + 60 * 60_000L)
+        assertEquals(MatchStatus.LIVE, liveEvent.status)
+        assertTrue(liveEvent.startTimeLabel.startsWith("LIVE NOW"))
+
+        val finalEvent = LiveSportsNetworkService.buildHypeFcDubaiEvent(nowMillis = kickoffUtc + 6 * 3600_000L)
+        assertEquals(MatchStatus.FINAL, finalEvent.status)
+
+        val platform = LiveSportsNetworkService.resolveRealPlatformForMatch(preEvent)
+        assertEquals("DAZN Free", platform.name)
+        assertEquals("https://www.dazn.com/", platform.primaryUrl)
+        assertTrue(platform.isFree)
+    }
+
+    @Test
+    fun `real platform resolver routes each cricket and ufc competition to its authentic broadcaster and includes yesterday UTC`() {
+        val ufcMatch = com.example.model.SportsMatchEntry(
+            id = "ufc_1",
+            title = "UFC Main Event",
+            competition = "UFC Fight Night",
+            discipline = SportsDiscipline.UFC,
+            status = MatchStatus.UPCOMING,
+            venue = "UFC Apex",
+            startTimeLabel = "Tomorrow",
+            teamAShort = "A",
+            teamAFull = "Fighter A",
+            teamAScore = "10-0",
+            teamBShort = "B",
+            teamBFull = "Fighter B",
+            teamBScore = "9-1",
+            broadcasterName = "Sony LIV",
+            statusTicker = "Main Card",
+            accentHex = 0xFFFF5C7A,
+            secondaryHex = 0xFF2CE6FF,
+            officialLegalUrl = "https://www.ufc.com/events"
+        )
+        val ufcPlatform = LiveSportsNetworkService.resolveRealPlatformForMatch(ufcMatch)
+        assertEquals("Sony LIV UFC", ufcPlatform.name)
+        assertEquals("https://www.sonyliv.com/sports/ufc", ufcPlatform.primaryUrl)
+
+        val bblMatch = ufcMatch.copy(
+            id = "cric_bbl",
+            competition = "Big Bash League (BBL)",
+            discipline = SportsDiscipline.CRICKET,
+            venue = "Melbourne",
+            officialLegalUrl = "https://www.espncricinfo.com/"
+        )
+        assertEquals("FanCode Cricket", LiveSportsNetworkService.resolveRealPlatformForMatch(bblMatch).name)
+
+        val indMatch = bblMatch.copy(
+            id = "cric_ind",
+            competition = "India vs Australia Test",
+            venue = "Wankhede"
+        )
+        assertEquals("JioHotstar Cricket", LiveSportsNetworkService.resolveRealPlatformForMatch(indMatch).name)
+
+        val fixedUtcNoonDec14 = 1797249600000L // 2026-12-14T12:00:00Z
+        val dates = LiveSportsNetworkService.buildUpcomingDateStrings(nowMillis = fixedUtcNoonDec14, daysAhead = 4, daysBack = 1)
+        assertEquals(5, dates.size)
+        assertEquals("2026-12-13", dates.first())
+        assertEquals("2026-12-14", dates[1])
+    }
+
+    @Test
+    fun `sports m3u parser extracts https live hls channels with logos and routes combat vs cricket channels cleanly`() {
+        val sampleM3u = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="MMAFight.us" tvg-logo="https://cdn.example.com/mma.png" group-title="Sports",Combat MMA TV (1080p) [Geo-blocked]
+            https://cdn.example.com/live/mma.m3u8
+            #EXTINF:-1 tvg-id="DDSports.in" tvg-logo="https://cdn.example.com/dd.png" group-title="Sports",DD Sports India
+            https://cdn.example.com/live/ddsports.m3u8
+            #EXTINF:-1 tvg-id="NewsOnly.in" group-title="News",Random News Channel
+            https://cdn.example.com/live/news.m3u8
+            #EXTINF:-1 tvg-id="Insecure.us" group-title="Sports",Old Insecure Stream
+            http://cdn.example.com/live/insecure.m3u8
+        """.trimIndent()
+
+        val allParsed = LiveSportsNetworkService.parseSportsM3uPlaylist(sampleM3u, filterIndiaOnly = false)
+        assertEquals(3, allParsed.size)
+        assertTrue(allParsed.none { it.streamM3u8Url?.startsWith("http://") == true })
+
+        val combat = allParsed.first { it.name == "Combat MMA TV" }
+        assertEquals(SportsDiscipline.UFC, combat.discipline)
+        assertEquals("https://cdn.example.com/live/mma.m3u8", combat.streamM3u8Url)
+        assertEquals("https://cdn.example.com/mma.png", combat.logoUrl)
+        assertEquals("LIVE IN APP", combat.badge)
+
+        val ddSports = allParsed.first { it.name == "DD Sports India" }
+        assertEquals(SportsDiscipline.CRICKET, ddSports.discipline)
+        assertEquals("https://cdn.example.com/live/ddsports.m3u8", ddSports.streamM3u8Url)
+
+        val indiaOnlyParsed = LiveSportsNetworkService.parseSportsM3uPlaylist(sampleM3u, filterIndiaOnly = true)
+        assertEquals(2, indiaOnlyParsed.size)
+        assertTrue(indiaOnlyParsed.none { it.name == "Random News Channel" })
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {
