@@ -1325,6 +1325,42 @@ class WebNexusUnitTest {
         assertTrue(indiaOnlyParsed.none { it.name == "Random News Channel" })
     }
 
+    @Test
+    fun `car edition catalog supports all 6 luxury car editions with authentic edge palettes and fromId lookup`() {
+        val editions = com.example.ui.components.CarEdition.entries
+        assertEquals(6, editions.size)
+
+        val ids = editions.map { it.id }.toSet()
+        assertEquals(6, ids.size)
+
+        // Verify all 6 requested car editions exist
+        assertTrue(editions.any { it == com.example.ui.components.CarEdition.BMW_M })
+        assertTrue(editions.any { it == com.example.ui.components.CarEdition.MERCEDES_AMG })
+        assertTrue(editions.any { it == com.example.ui.components.CarEdition.PORSCHE_GT })
+        assertTrue(editions.any { it == com.example.ui.components.CarEdition.FERRARI_SCUDERIA })
+        assertTrue(editions.any { it == com.example.ui.components.CarEdition.LAMBORGHINI_SQUADRA })
+        assertTrue(editions.any { it == com.example.ui.components.CarEdition.AUDI_RS })
+
+        // Check fallback and id resolution
+        assertEquals(com.example.ui.components.CarEdition.BMW_M, com.example.ui.components.CarEdition.fromId("bmw_m"))
+        assertEquals(com.example.ui.components.CarEdition.MERCEDES_AMG, com.example.ui.components.CarEdition.fromId("mercedes_amg"))
+        assertEquals(com.example.ui.components.CarEdition.PORSCHE_GT, com.example.ui.components.CarEdition.fromId("porsche_gt"))
+        assertEquals(com.example.ui.components.CarEdition.FERRARI_SCUDERIA, com.example.ui.components.CarEdition.fromId("ferrari_scuderia"))
+        assertEquals(com.example.ui.components.CarEdition.LAMBORGHINI_SQUADRA, com.example.ui.components.CarEdition.fromId("lamborghini_squadra"))
+        assertEquals(com.example.ui.components.CarEdition.AUDI_RS, com.example.ui.components.CarEdition.fromId("audi_rs"))
+        assertEquals(com.example.ui.components.CarEdition.BMW_M, com.example.ui.components.CarEdition.fromId("unknown_fallback"))
+
+        // Check each has rich edge palette and non-empty badge labels
+        editions.forEach { car ->
+            assertTrue("${car.title} must have at least 4 edge color stops", car.edgeColors.size >= 4)
+            assertTrue("${car.title} must have non-blank badge label", car.badgeLabel.isNotBlank())
+            assertTrue("${car.title} must have non-blank subtitle", car.subtitle.isNotBlank())
+        }
+
+        // Verify service intent constant
+        assertEquals("extra_open_rgb_show", com.example.service.MusicPlaybackService.EXTRA_OPEN_RGB_SHOW)
+    }
+
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {
         val tokens = query.lowercase()
             .replace(Regex("[^a-z0-9\\s]"), " ")

@@ -117,6 +117,7 @@ import com.example.service.MusicPlaybackService
 
 class MainActivity : ComponentActivity() {
     private var openMusicStudioNonce by mutableIntStateOf(0)
+    private var openRgbShowNonce by mutableIntStateOf(0)
     private var pendingSharedText by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -128,6 +129,10 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO, false) == true) {
             openMusicStudioNonce++
         }
+        if (intent?.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_RGB_SHOW, false) == true) {
+            openRgbShowNonce++
+            openMusicStudioNonce++
+        }
         extractSharedText(intent)?.let { pendingSharedText = it }
 
         enableEdgeToEdge()
@@ -135,6 +140,7 @@ class MainActivity : ComponentActivity() {
             WebNexusTheme {
                 WebNexusAppRoot(
                     openMusicStudioNonce = openMusicStudioNonce,
+                    openRgbShowNonce = openRgbShowNonce,
                     incomingSharedText = pendingSharedText,
                     onConsumeIncomingSharedText = { pendingSharedText = null }
                 )
@@ -146,6 +152,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO, false)) {
+            openMusicStudioNonce++
+        }
+        if (intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_RGB_SHOW, false)) {
+            openRgbShowNonce++
             openMusicStudioNonce++
         }
         extractSharedText(intent)?.let { pendingSharedText = it }
@@ -221,6 +231,7 @@ private val mainTabs = listOf(
 fun WebNexusAppRoot(
     viewModel: WebNexusViewModel = viewModel(),
     openMusicStudioNonce: Int = 0,
+    openRgbShowNonce: Int = 0,
     incomingSharedText: String? = null,
     onConsumeIncomingSharedText: () -> Unit = {}
 ) {
@@ -265,6 +276,12 @@ fun WebNexusAppRoot(
 
     LaunchedEffect(openMusicStudioNonce) {
         if (openMusicStudioNonce > 0) {
+            activeTab = AppTab.MUSIC_PREMIUM
+        }
+    }
+
+    LaunchedEffect(openRgbShowNonce) {
+        if (openRgbShowNonce > 0) {
             activeTab = AppTab.MUSIC_PREMIUM
         }
     }
@@ -609,6 +626,7 @@ fun WebNexusAppRoot(
                                     )
 
                                     AppTab.MUSIC_PREMIUM -> MusicPremiumScreen(
+                                        initialOpenRgbShowNonce = openRgbShowNonce,
                                         onOpenUrl = { url ->
                                             if (url.isNotBlank() && !openExternalUrl(context, url)) {
                                                 scope.launch {

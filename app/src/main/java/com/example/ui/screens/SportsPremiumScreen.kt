@@ -375,6 +375,33 @@ fun SportsPremiumScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color(0x33FFB300),
+                                    border = BorderStroke(0.8.dp, Color(0xFFFFB300))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFFFB300))
+                                        )
+                                        Text(
+                                            text = "BETA TESTING",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Black,
+                                                fontSize = 8.5.sp,
+                                                letterSpacing = 0.8.sp
+                                            ),
+                                            color = Color(0xFFFFC107)
+                                        )
+                                    }
+                                }
                                 LivePulseBadge(
                                     label = if (liveList.isNotEmpty()) "${liveList.size} LIVE" else "${upcomingList.size} NEXT",
                                     isLive = liveList.isNotEmpty()
@@ -382,9 +409,9 @@ fun SportsPremiumScreen(
                             }
                             Text(
                                 text = when {
-                                    isSyncingLive -> "Syncing live timings & official platforms…"
-                                    syncFailed -> "Offline • Check connection and retry"
-                                    else -> "Real-time kickoff schedule • ${sportMatches.size} events"
+                                    isSyncingLive -> "Beta Testing • Syncing real live schedule & channels…"
+                                    syncFailed -> "Beta Testing • Offline • Check connection and retry"
+                                    else -> "Beta Testing • In Active Development • ${sportMatches.size} events"
                                 },
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                                 color = if (isSyncedFromWeb && !syncFailed) VerifiedGreen else TextSecondary,

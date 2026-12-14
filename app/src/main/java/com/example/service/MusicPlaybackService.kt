@@ -102,16 +102,81 @@ class MusicPlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
-            .setChannelName(R.string.music_notification_channel_name)
-            .build()
-            .apply {
-                setSmallIcon(R.drawable.ic_music_note)
+        val rgbIntent = Intent(this, MainActivity::class.java).apply {
+            putExtra(EXTRA_OPEN_MUSIC_STUDIO, true)
+            putExtra(EXTRA_OPEN_RGB_SHOW, true)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val rgbPendingIntent = PendingIntent.getActivity(
+            this,
+            RGB_REQUEST_CODE,
+            rgbIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notificationProvider = object : DefaultMediaNotificationProvider(this) {
+            override fun addNotificationActions(
+                mediaSession: MediaSession,
+                mediaButtons: com.google.common.collect.ImmutableList<androidx.media3.session.CommandButton>,
+                builder: androidx.core.app.NotificationCompat.Builder,
+                actionFactory: androidx.media3.session.MediaNotification.ActionFactory
+            ): IntArray {
+                val compactIndices = super.addNotificationActions(mediaSession, mediaButtons, builder, actionFactory)
+                builder.addAction(
+                    R.drawable.ic_music_note,
+                    "Car RGB Show",
+                    rgbPendingIntent
+                )
+                return compactIndices
             }
+        }.apply {
+            setSmallIcon(R.drawable.ic_music_note)
+        }
         setMediaNotificationProvider(notificationProvider)
+
+        val rgbCommand = androidx.media3.session.SessionCommand(CUSTOM_COMMAND_RGB_SHOW, android.os.Bundle.EMPTY)
+        val rgbButton = androidx.media3.session.CommandButton.Builder()
+            .setDisplayName("Car RGB Show")
+            .setIconResId(R.drawable.ic_music_note)
+            .setSessionCommand(rgbCommand)
+            .build()
+
+        val sessionCallback = object : MediaSession.Callback {
+            override fun onConnect(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo
+            ): MediaSession.ConnectionResult {
+                val availableCommands = androidx.media3.session.MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                    .add(rgbCommand)
+                    .build()
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailableSessionCommands(availableCommands)
+                    .setCustomLayout(listOf(rgbButton))
+                    .build()
+            }
+
+            override fun onCustomCommand(
+                session: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                customCommand: androidx.media3.session.SessionCommand,
+                args: android.os.Bundle
+            ): com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.SessionResult> {
+                if (customCommand.customAction == CUSTOM_COMMAND_RGB_SHOW) {
+                    try {
+                        startActivity(rgbIntent)
+                    } catch (_: Exception) {
+                    }
+                    return com.google.common.util.concurrent.Futures.immediateFuture(
+                        androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS)
+                    )
+                }
+                return super.onCustomCommand(session, controller, customCommand, args)
+            }
+        }
 
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(sessionActivityPendingIntent)
+            .setCallback(sessionCallback)
             .build()
     }
 
@@ -143,6 +208,9 @@ class MusicPlaybackService : MediaSessionService() {
 
     companion object {
         const val EXTRA_OPEN_MUSIC_STUDIO = "extra_open_music_studio"
+        const val EXTRA_OPEN_RGB_SHOW = "extra_open_rgb_show"
+        const val CUSTOM_COMMAND_RGB_SHOW = "com.example.action.RGB_SHOW"
         private const val SESSION_REQUEST_CODE = 4012
+        private const val RGB_REQUEST_CODE = 4015
     }
 }
