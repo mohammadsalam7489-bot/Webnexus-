@@ -88,6 +88,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -104,6 +106,8 @@ import com.example.model.MusicTrack
 import com.example.service.MusicMediaMapper
 import com.example.service.MusicPlaybackService
 import com.example.service.MusicSleepTimerManager
+import com.example.ui.components.BmwRgbAmbientOverlay
+import com.example.ui.components.BmwRgbEditionStyle
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBg
@@ -157,6 +161,18 @@ fun MusicPremiumScreen(
     var showFullPlayerSheet by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
+    var showBmwRgbShow by rememberSaveable { mutableStateOf(false) }
+    var bmwAutoAmbientEnabled by remember {
+        mutableStateOf(prefs.getBoolean("bmw_auto_ambient_enabled", true))
+    }
+    var bmwEdgeStyle by remember {
+        val savedName = prefs.getString("bmw_edge_style", null)
+        mutableStateOf(
+            BmwRgbEditionStyle.entries.firstOrNull { it.name == savedName }
+                ?: BmwRgbEditionStyle.M_MOTORSPORT
+        )
+    }
+    var lastUserInteractionMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     // Spotify Sleep Timer, Shuffle, Repeat Loop, Speed, Recently Played & Group Radio
     val sleepTimerRemainingSec by MusicSleepTimerManager.remainingSeconds.collectAsStateWithLifecycle()
@@ -924,6 +940,28 @@ fun MusicPremiumScreen(
         }
     }
 
+    // Auto-enter OLED BMW M Edition RGB Edge Show after 15s inactivity while music is playing
+    LaunchedEffect(
+        isAudioPlaying,
+        bmwAutoAmbientEnabled,
+        showBmwRgbShow,
+        showFullPlayerSheet,
+        showQueueSheet,
+        showSleepTimerDialog,
+        lastUserInteractionMs
+    ) {
+        if (bmwAutoAmbientEnabled &&
+            isAudioPlaying &&
+            !showBmwRgbShow &&
+            !showFullPlayerSheet &&
+            !showQueueSheet &&
+            !showSleepTimerDialog
+        ) {
+            delay(15_000L)
+            showBmwRgbShow = true
+        }
+    }
+
     // Dynamic Studio Ambient Glow synced to currently playing song's vibe color
     val ambientGlowColor by animateColorAsState(
         targetValue = activePlayerTrack?.let { Color(it.accentHex) } ?: ElectricCyan,
@@ -934,6 +972,14 @@ fun MusicPremiumScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                        lastUserInteractionMs = System.currentTimeMillis()
+                    }
+                }
+            }
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
@@ -986,6 +1032,28 @@ fun MusicPremiumScreen(
                     color = TextPrimary,
                     modifier = Modifier.weight(1f)
                 )
+
+                Surface(
+                    onClick = { showBmwRgbShow = true },
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xFF0A0E18),
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF00A8E8), Color(0xFF1D3C96), Color(0xFFE6192E))
+                        )
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("music_header_bmw_rgb_btn")
+                ) {
+                    Text(
+                        text = "///M RGB",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = TextPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
 
                 IconButton(
                     onClick = { showQueueSheet = true },
@@ -1839,7 +1907,8 @@ fun MusicPremiumScreen(
                     onToggleShuffle = toggleShuffle,
                     onCycleRepeatMode = cycleRepeatMode,
                     onOpenSleepTimer = { showSleepTimerDialog = true },
-                    onOpenQueue = { showQueueSheet = true }
+                    onOpenQueue = { showQueueSheet = true },
+                    onOpenBmwRgbShow = { showBmwRgbShow = true }
                 )
             }
         }
@@ -1877,6 +1946,37 @@ fun MusicPremiumScreen(
             onOpenQueue = {
                 showFullPlayerSheet = false
                 showQueueSheet = true
+            },
+            onOpenBmwRgbShow = {
+                showFullPlayerSheet = false
+                showBmwRgbShow = true
+            }
+        )
+    }
+
+    if (showBmwRgbShow) {
+        BmwRgbAmbientOverlay(
+            track = activePlayerTrack,
+            isPlaying = isAudioPlaying,
+            style = bmwEdgeStyle,
+            autoIdleEnabled = bmwAutoAmbientEnabled,
+            onSelectStyle = { nextStyle ->
+                bmwEdgeStyle = nextStyle
+                prefs.edit().putString("bmw_edge_style", nextStyle.name).apply()
+            },
+            onToggleAutoIdle = {
+                val next = !bmwAutoAmbientEnabled
+                bmwAutoAmbientEnabled = next
+                prefs.edit().putBoolean("bmw_auto_ambient_enabled", next).apply()
+            },
+            onTogglePlayPause = {
+                activePlayerTrack?.let { playTrack(it) }
+            },
+            onPreviousTrack = playPreviousTrack,
+            onNextTrack = playNextTrack,
+            onClose = {
+                showBmwRgbShow = false
+                lastUserInteractionMs = System.currentTimeMillis()
             }
         )
     }

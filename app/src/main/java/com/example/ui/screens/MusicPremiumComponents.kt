@@ -518,6 +518,7 @@ fun MusicMiniPlayerDock(
     onCycleRepeatMode: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
+    onOpenBmwRgbShow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accentColor = Color(track.accentHex)
@@ -807,6 +808,30 @@ fun MusicMiniPlayerDock(
                                     color = TextSecondary
                                 )
                             }
+                        }
+                    }
+
+                    item {
+                        Surface(
+                            onClick = onOpenBmwRgbShow,
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFF0A0E18),
+                            border = BorderStroke(
+                                1.dp,
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFF00A8E8), Color(0xFF1D3C96), Color(0xFFE6192E))
+                                )
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("mini_player_bmw_rgb_btn")
+                        ) {
+                            Text(
+                                text = "///M RGB",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
                         }
                     }
                 }

@@ -113,7 +113,8 @@ fun MusicFullPlayerSheet(
     onOpenSleepTimer: () -> Unit = {},
     onToggleAutoGroupRadio: () -> Unit = {},
     onCyclePlaybackSpeed: () -> Unit = {},
-    onOpenQueue: () -> Unit = {}
+    onOpenQueue: () -> Unit = {},
+    onOpenBmwRgbShow: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accentColor by animateColorAsState(
@@ -573,6 +574,28 @@ fun MusicFullPlayerSheet(
                             color = TextPrimary
                         )
                     }
+                }
+
+                Surface(
+                    onClick = onOpenBmwRgbShow,
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xFF0A0E18),
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF00A8E8), Color(0xFF1D3C96), Color(0xFFE6192E))
+                        )
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("full_player_bmw_rgb_btn")
+                ) {
+                    Text(
+                        text = "///M BMW RGB Show",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
                 }
             }
 
