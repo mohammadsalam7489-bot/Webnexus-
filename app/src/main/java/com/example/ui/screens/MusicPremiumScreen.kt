@@ -102,9 +102,11 @@ import com.example.data.local.MusicCatalogRepository
 import com.example.data.network.MusicOnlineSearchService
 import com.example.data.network.MusicOnlineSearchState
 import com.example.model.MusicMood
+import com.example.analytics.AnalyticsTracker
 import com.example.model.MusicTrack
 import com.example.service.MusicMediaMapper
 import com.example.service.MusicPlaybackService
+import com.example.service.MusicRgbStateHolder
 import com.example.service.MusicSleepTimerManager
 import com.example.ui.components.BmwRgbAmbientOverlay
 import com.example.ui.components.BmwRgbEditionStyle
@@ -146,7 +148,8 @@ fun MusicPremiumScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler(onBack = onBack)
+    val isRgbShowActive by MusicRgbStateHolder.isRgbShowActive.collectAsStateWithLifecycle()
+    BackHandler(enabled = !isRgbShowActive, onBack = onBack)
 
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -163,7 +166,14 @@ fun MusicPremiumScreen(
     var showFullPlayerSheet by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
-    var showBmwRgbShow by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isRgbShowActive) {
+        if (isRgbShowActive) {
+            showFullPlayerSheet = false
+            showQueueSheet = false
+            showSleepTimerDialog = false
+        }
+    }
+
     var bmwAutoAmbientEnabled by remember {
         mutableStateOf(prefs.getBoolean("bmw_auto_ambient_enabled", true))
     }
@@ -175,19 +185,13 @@ fun MusicPremiumScreen(
         )
     }
 
-    LaunchedEffect(initialOpenRgbShowNonce) {
-        if (initialOpenRgbShowNonce > 0) {
-            showBmwRgbShow = true
-        }
-    }
-
     // Spotify Sleep Timer, Shuffle, Repeat Loop, Speed, Recently Played & Group Radio
     val sleepTimerRemainingSec by MusicSleepTimerManager.remainingSeconds.collectAsStateWithLifecycle()
     val stopAfterCurrentTrack by MusicSleepTimerManager.stopAfterCurrentTrack.collectAsStateWithLifecycle()
     val sleepTimerConfiguredMinutes by MusicSleepTimerManager.configuredMinutes.collectAsStateWithLifecycle()
 
     var isShuffleEnabled by remember { mutableStateOf(false) }
-    var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_ALL) }
+    var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var autoGroupRadioEnabled by remember {
         mutableStateOf(prefs.getBoolean("auto_group_radio_enabled", true))
@@ -336,7 +340,7 @@ fun MusicPremiumScreen(
                 else -> null
             }
             if (!cleaned.equals(currentLoadedQuery, ignoreCase = true)) {
-                delay(500L)
+                delay(260L)
                 triggerOnlineSearch(cleaned)
             }
         }
@@ -615,7 +619,7 @@ fun MusicPremiumScreen(
         }
     }
 
-    // Continuous Group-Wise Auto-Play Radio (keeps playing Bhojpuri, Shaadi, Romantic, etc. near queue end)
+    // Continuous Spotify-style Smart Radio Auto-Play (never repeats identical song versions)
     LaunchedEffect(activePlayerTrack?.id, isAudioPlaying, autoGroupRadioEnabled, repeatMode) {
         val track = activePlayerTrack ?: return@LaunchedEffect
         val controller = mediaController ?: return@LaunchedEffect
@@ -630,23 +634,39 @@ fun MusicPremiumScreen(
             queryHint = searchQuery
         )
         val remaining = (controller.mediaItemCount - 1) - controller.currentMediaItemIndex
-        if (remaining <= 2 && !isAutoAppendingGroup) {
+        if (remaining <= 3 && !isAutoAppendingGroup) {
             isAutoAppendingGroup = true
             try {
                 val nextPage = (groupAutoPageMap[groupMood] ?: moodPageCache[groupMood] ?: 0) + 1
-                val fetched = MusicOnlineSearchService.fetchLiveMoodFeed(groupMood, nextPage)
+                val existingIds = mutableSetOf<String>()
+                val existingKeys = mutableSetOf<String>()
+                for (i in 0 until controller.mediaItemCount) {
+                    val item = controller.getMediaItemAt(i)
+                    existingIds += item.mediaId
+                    MusicMediaMapper.fromMediaItem(item)?.let { mapped ->
+                        existingKeys += MusicOnlineSearchService.canonicalTrackKey(mapped)
+                    }
+                }
+                val fetched = MusicOnlineSearchService.fetchSmartUpNextTracks(
+                    seedTrack = track,
+                    detectedMood = groupMood,
+                    excludeCanonicalKeys = existingKeys,
+                    page = nextPage
+                )
                 if (fetched.isNotEmpty()) {
                     groupAutoPageMap[groupMood] = nextPage
                     val merged = (moodTracksCache[groupMood].orEmpty() + fetched).distinctBy { it.id }
                     moodTracksCache[groupMood] = merged
-                    val existingIds = (0 until controller.mediaItemCount)
-                        .mapNotNull { controller.getMediaItemAt(it).mediaId }
-                        .toSet()
-                    val extras = fetched
-                        .filter { it.id !in existingIds && !it.previewAudioUrl.isNullOrBlank() && !it.isLiveRadio }
-                        .mapNotNull { MusicMediaMapper.toMediaItem(it) }
+                    val freshTracks = fetched.filter {
+                        it.id !in existingIds &&
+                            MusicOnlineSearchService.canonicalTrackKey(it) !in existingKeys &&
+                            !it.previewAudioUrl.isNullOrBlank() &&
+                            !it.isLiveRadio
+                    }
+                    val extras = freshTracks.mapNotNull { MusicMediaMapper.toMediaItem(it) }
                     if (extras.isNotEmpty()) {
                         controller.addMediaItems(extras)
+                        scope.launch { MusicOnlineSearchService.prewarmTrackStreams(freshTracks) }
                     }
                 }
             } catch (_: Exception) {
@@ -658,6 +678,7 @@ fun MusicPremiumScreen(
 
     val startStreamUrl: (MusicTrack, String, String?) -> Unit = { track, rawStreamUrl, note ->
         ensureNotificationPermissionRequested()
+        AnalyticsTracker.logMusicPlay(context, track.title, track.isLiveRadio)
         activePlayerTrack = track
         recordRecentTrack(track)
         isAudioBuffering = true
@@ -667,6 +688,7 @@ fun MusicPremiumScreen(
         totalDurationMs = if (track.isLiveRadio) 0L else track.durationMillis
         val targetId = track.id
         val isLocalContent = rawStreamUrl.startsWith("content://") || rawStreamUrl.startsWith("file://")
+        val startedFromSearch = activeTab == MusicSubTab.ONLINE_SEARCH
         val poolSnapshot = activePlaybackPool()
         val detectedGroup = if (!isLocalContent && !track.isLiveRadio) {
             MusicCatalogRepository.detectGroupFromTrackOrQuery(
@@ -674,104 +696,150 @@ fun MusicPremiumScreen(
                 trackArtist = track.artist,
                 trackLanguage = track.language,
                 trackMood = track.mood,
-                queryHint = searchQuery
+                queryHint = if (startedFromSearch) searchQuery else null
             ).also { activeGroupMood = it }
         } else {
             null
         }
 
-        scope.launch {
-            val resolvedUrl = if (isLocalContent) {
-                rawStreamUrl
-            } else {
+        val launchWithUrl: (String) -> Unit = { resolvedUrl ->
+            if (activePlayerTrack?.id == targetId) {
+                if (resolvedUrl.isBlank()) {
+                    isAudioBuffering = false
+                    isAudioPlaying = false
+                    playerStatusNote = "Stream busy right now. Try Next or another song."
+                } else {
+                    val updatedTrack = track.copy(previewAudioUrl = resolvedUrl)
+                    val seedKey = MusicOnlineSearchService.canonicalTrackKey(updatedTrack)
+                    val cachedGroupPool = if (autoGroupRadioEnabled && detectedGroup != null) {
+                        moodTracksCache[detectedGroup].orEmpty().filter { !it.isLiveRadio }
+                    } else {
+                        emptyList()
+                    }
+                    val relatedMoodPool = if (autoGroupRadioEnabled && detectedGroup != null) {
+                        MusicCatalogRepository.relatedMoodsFor(detectedGroup)
+                            .flatMap { m -> moodTracksCache[m].orEmpty() }
+                            .filter { !it.isLiveRadio }
+                    } else {
+                        emptyList()
+                    }
+
+                    val seenKeys = mutableSetOf(seedKey)
+                    val combinedQueue = buildList {
+                        add(updatedTrack)
+                        if (autoGroupRadioEnabled && detectedGroup != null && !isLocalContent && !track.isLiveRadio) {
+                            // 1) Mood-matched songs first (from mood cache, avoiding duplicate search hits of same song!)
+                            val moodMatched = (cachedGroupPool + relatedMoodPool).filter { cand ->
+                                val key = MusicOnlineSearchService.canonicalTrackKey(cand)
+                                cand.id != updatedTrack.id &&
+                                    !cand.previewAudioUrl.isNullOrBlank() &&
+                                    !cand.isLiveRadio &&
+                                    seenKeys.add(key)
+                            }
+                            addAll(moodMatched.take(10))
+
+                            // 2) If NOT from search (e.g., Discover/Liked/Local), also include distinct songs from current list
+                            if (!startedFromSearch) {
+                                poolSnapshot.forEach { cand ->
+                                    val key = MusicOnlineSearchService.canonicalTrackKey(cand)
+                                    if (cand.id != updatedTrack.id &&
+                                        !cand.previewAudioUrl.isNullOrBlank() &&
+                                        !cand.isLiveRadio &&
+                                        seenKeys.add(key)
+                                    ) {
+                                        add(cand)
+                                    }
+                                }
+                            }
+                        } else {
+                            poolSnapshot.forEach { cand ->
+                                val key = MusicOnlineSearchService.canonicalTrackKey(cand)
+                                if (cand.id != updatedTrack.id && !cand.previewAudioUrl.isNullOrBlank() && seenKeys.add(key)) {
+                                    add(cand)
+                                }
+                            }
+                        }
+                    }.distinctBy { it.id }
+
+                    val mediaItems = combinedQueue.mapNotNull { item ->
+                        MusicMediaMapper.toMediaItem(
+                            track = item,
+                            resolvedStreamUrl = if (item.id == updatedTrack.id) resolvedUrl else null
+                        )
+                    }
+                    val startIndex = mediaItems.indexOfFirst { it.mediaId == updatedTrack.id }.coerceAtLeast(0)
+
+                    val dispatchToController: (MediaController) -> Unit = { controller ->
+                        if (mediaItems.isNotEmpty()) {
+                            controller.shuffleModeEnabled = isShuffleEnabled
+                            controller.repeatMode = repeatMode
+                            controller.setMediaItems(mediaItems, startIndex, 0L)
+                            controller.prepare()
+                            controller.play()
+
+                            val upcomingTracks = combinedQueue.drop(1)
+                            if (upcomingTracks.isNotEmpty()) {
+                                scope.launch { MusicOnlineSearchService.prewarmTrackStreams(upcomingTracks) }
+                            }
+
+                            // Immediately enrich Smart Spotify Up-Next Radio when queue has < 10 fresh tracks
+                            if (autoGroupRadioEnabled && detectedGroup != null && !isLocalContent && !track.isLiveRadio && mediaItems.size < 10) {
+                                scope.launch {
+                                    val smartNext = MusicOnlineSearchService.fetchSmartUpNextTracks(
+                                        seedTrack = updatedTrack,
+                                        detectedMood = detectedGroup,
+                                        excludeCanonicalKeys = seenKeys,
+                                        page = 0
+                                    )
+                                    if (activePlayerTrack?.id != targetId) return@launch
+                                    if (smartNext.isNotEmpty()) {
+                                        val existingMerged = (moodTracksCache[detectedGroup].orEmpty() + smartNext).distinctBy { it.id }
+                                        moodTracksCache[detectedGroup] = existingMerged
+                                        val queuedIds = mediaItems.map { it.mediaId }.toSet()
+                                        val freshAdditions = smartNext.filter { cand ->
+                                            cand.id !in queuedIds &&
+                                                !cand.previewAudioUrl.isNullOrBlank() &&
+                                                !cand.isLiveRadio &&
+                                                seenKeys.add(MusicOnlineSearchService.canonicalTrackKey(cand))
+                                        }
+                                        val extraItems = freshAdditions.mapNotNull { MusicMediaMapper.toMediaItem(it) }
+                                        if (extraItems.isNotEmpty()) {
+                                            controller.addMediaItems(extraItems)
+                                            MusicOnlineSearchService.prewarmTrackStreams(freshAdditions)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            isAudioBuffering = false
+                            isAudioPlaying = false
+                        }
+                    }
+
+                    val controller = mediaController
+                    if (controller != null) {
+                        dispatchToController(controller)
+                    } else {
+                        pendingPlayAction = {
+                            mediaController?.let(dispatchToController)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fast-path: Direct HTTPS/content URLs start in 0ms without blocking network preflight!
+        if (isLocalContent || track.isLiveRadio || !rawStreamUrl.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+            launchWithUrl(rawStreamUrl)
+        } else {
+            scope.launch {
                 val primary = MusicOnlineSearchService.resolveFinalStreamUrl(rawStreamUrl, track.isLiveRadio)
-                if (primary.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                val finalUrl = if (primary.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
                     MusicOnlineSearchService.findFirstPlayableFullStream(track.title, track.artist).orEmpty()
                 } else {
                     primary
                 }
-            }
-            if (activePlayerTrack?.id != targetId) return@launch
-            if (resolvedUrl.isBlank()) {
-                isAudioBuffering = false
-                isAudioPlaying = false
-                playerStatusNote = "Stream busy right now. Try Next or another song."
-                return@launch
-            }
-
-            val updatedTrack = track.copy(previewAudioUrl = resolvedUrl)
-            val cachedGroupPool = if (autoGroupRadioEnabled && detectedGroup != null) {
-                moodTracksCache[detectedGroup].orEmpty().filter { !it.isLiveRadio }
-            } else {
-                emptyList()
-            }
-
-            val combinedQueue = buildList {
-                add(updatedTrack)
-                if (autoGroupRadioEnabled && detectedGroup != null && !isLocalContent && !track.isLiveRadio) {
-                    val matchedFromPool = poolSnapshot.filter {
-                        it.id != updatedTrack.id && !it.previewAudioUrl.isNullOrBlank() &&
-                            !it.isLiveRadio &&
-                            (it.mood == detectedGroup ||
-                                MusicCatalogRepository.detectGroupFromTrackOrQuery(
-                                    it.title, it.artist, it.language, it.mood
-                                ) == detectedGroup)
-                    }
-                    addAll(matchedFromPool)
-                    addAll(cachedGroupPool.filter { it.id != updatedTrack.id && !it.previewAudioUrl.isNullOrBlank() })
-                    addAll(poolSnapshot.filter { it.id != updatedTrack.id && !it.previewAudioUrl.isNullOrBlank() })
-                } else {
-                    addAll(poolSnapshot.filter { it.id != updatedTrack.id && !it.previewAudioUrl.isNullOrBlank() })
-                }
-            }.distinctBy { it.id }
-
-            val mediaItems = combinedQueue.mapNotNull { item ->
-                MusicMediaMapper.toMediaItem(
-                    track = item,
-                    resolvedStreamUrl = if (item.id == updatedTrack.id) resolvedUrl else null
-                )
-            }
-            val startIndex = mediaItems.indexOfFirst { it.mediaId == updatedTrack.id }.coerceAtLeast(0)
-
-            val dispatchToController: (MediaController) -> Unit = { controller ->
-                if (mediaItems.isNotEmpty()) {
-                    controller.shuffleModeEnabled = isShuffleEnabled
-                    controller.repeatMode = repeatMode
-                    controller.setMediaItems(mediaItems, startIndex, 0L)
-                    controller.prepare()
-                    controller.play()
-
-                    // Enrich group queue automatically if user picked a single track (e.g., Bhojpuri or Shaadi)
-                    if (autoGroupRadioEnabled && detectedGroup != null && !isLocalContent && !track.isLiveRadio && mediaItems.size < 8) {
-                        scope.launch {
-                            val groupSongs = MusicOnlineSearchService.fetchLiveMoodFeed(detectedGroup, 0)
-                            if (activePlayerTrack?.id != targetId) return@launch
-                            if (groupSongs.isNotEmpty()) {
-                                val existingMerged = (moodTracksCache[detectedGroup].orEmpty() + groupSongs).distinctBy { it.id }
-                                moodTracksCache[detectedGroup] = existingMerged
-                                val queuedIds = mediaItems.map { it.mediaId }.toSet()
-                                val extraItems = groupSongs
-                                    .filter { it.id !in queuedIds && !it.previewAudioUrl.isNullOrBlank() && !it.isLiveRadio }
-                                    .mapNotNull { MusicMediaMapper.toMediaItem(it) }
-                                if (extraItems.isNotEmpty()) {
-                                    controller.addMediaItems(extraItems)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    isAudioBuffering = false
-                    isAudioPlaying = false
-                }
-            }
-
-            val controller = mediaController
-            if (controller != null) {
-                dispatchToController(controller)
-            } else {
-                pendingPlayAction = {
-                    mediaController?.let(dispatchToController)
-                }
+                launchWithUrl(finalUrl)
             }
         }
     }
@@ -1904,12 +1972,13 @@ fun MusicPremiumScreen(
         )
     }
 
-    if (showBmwRgbShow) {
+    if (isRgbShowActive) {
         BmwRgbAmbientOverlay(
             track = activePlayerTrack,
             isPlaying = isAudioPlaying,
             style = bmwEdgeStyle,
             autoIdleEnabled = bmwAutoAmbientEnabled,
+            activeMood = activePlayerTrack?.mood?.takeIf { it != MusicMood.ALL } ?: activeGroupMood,
             onSelectStyle = { nextStyle ->
                 bmwEdgeStyle = nextStyle
                 prefs.edit()
@@ -1928,7 +1997,8 @@ fun MusicPremiumScreen(
             onPreviousTrack = playPreviousTrack,
             onNextTrack = playNextTrack,
             onClose = {
-                showBmwRgbShow = false
+                MusicRgbStateHolder.setActive(false)
+                AnalyticsTracker.logRgbShowToggle(context, false, bmwEdgeStyle.id)
             }
         )
     }

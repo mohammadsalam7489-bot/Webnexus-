@@ -1357,8 +1357,113 @@ class WebNexusUnitTest {
             assertTrue("${car.title} must have non-blank subtitle", car.subtitle.isNotBlank())
         }
 
-        // Verify service intent constant
+        // Verify service intent constants & RGB toggle state synchronization
         assertEquals("extra_open_rgb_show", com.example.service.MusicPlaybackService.EXTRA_OPEN_RGB_SHOW)
+        assertEquals("extra_toggle_rgb_show", com.example.service.MusicPlaybackService.EXTRA_TOGGLE_RGB_SHOW)
+        assertEquals("extra_set_rgb_show", com.example.service.MusicPlaybackService.EXTRA_SET_RGB_SHOW)
+        assertEquals("com.example.action.TURN_OFF_RGB", com.example.service.MusicPlaybackService.ACTION_TURN_OFF_RGB)
+
+        com.example.service.MusicRgbStateHolder.setActive(false)
+        assertFalse(com.example.service.MusicRgbStateHolder.isRgbShowActive.value)
+        assertTrue(com.example.service.MusicRgbStateHolder.toggle())
+        assertTrue(com.example.service.MusicRgbStateHolder.isRgbShowActive.value)
+        com.example.service.MusicRgbStateHolder.setActive(true)
+        assertTrue(com.example.service.MusicRgbStateHolder.isRgbShowActive.value)
+        assertFalse(com.example.service.MusicRgbStateHolder.toggle())
+        assertFalse(com.example.service.MusicRgbStateHolder.isRgbShowActive.value)
+    }
+
+    @Test
+    fun `music deduplication collapses duplicate variants preferring full streams and respects explicit lofi modifiers`() {
+        val preview = MusicTrack(
+            id = "itunes_1",
+            title = "Kesariya (From Brahmastra) [Official Audio]",
+            artist = "Arijit Singh, Pritam",
+            album = "Brahmastra",
+            mood = MusicMood.ROMANTIC_LOVE,
+            language = "Hindi",
+            durationLabel = "4:28",
+            durationMillis = 268_000L,
+            bpm = 92,
+            previewAudioUrl = "https://audio-ssl.itunes.apple.com/preview.m4a",
+            externalListenUrl = "https://music.youtube.com/search?q=Kesariya",
+            accentHex = 0xFF00E5FF,
+            isOnlineLive = true,
+            isFullStream = false,
+            sourceBadge = "30s Preview"
+        )
+        val saavnFull = preview.copy(
+            id = "saavn_99",
+            title = "Kesariya (Full Song Lyrics)",
+            artist = "Arijit Singh & Pritam",
+            previewAudioUrl = "https://aac.saavncdn.com/kesariya_320.mp4",
+            isFullStream = true,
+            sourceBadge = "Full • 320kbps"
+        )
+        val lofiVariant = preview.copy(
+            id = "webyt_abc",
+            title = "Kesariya Lofi Slowed Reverb",
+            artist = "Arijit Singh",
+            previewAudioUrl = "webyt://abc",
+            isFullStream = true,
+            sourceBadge = "YT Audio • Full"
+        )
+
+        val collapsedDefault = MusicOnlineSearchService.deduplicateTracks(
+            listOf(preview, saavnFull, lofiVariant),
+            preserveVariantTags = false
+        )
+        assertEquals(1, collapsedDefault.size)
+        assertEquals("saavn_99", collapsedDefault.first().id)
+
+        val preservedVariants = MusicOnlineSearchService.deduplicateTracks(
+            listOf(saavnFull, lofiVariant),
+            preserveVariantTags = true
+        )
+        assertEquals(2, preservedVariants.size)
+    }
+
+    @Test
+    fun `mood bpm estimation and related radio progression differentiate energy profiles`() {
+        val phonkBpm = MusicCatalogRepository.estimateBpmForMood(MusicMood.WORKOUT_PHONK, "Metamorphosis")
+        val partyBpm = MusicCatalogRepository.estimateBpmForMood(MusicMood.PARTY_DJ, "DJ Night")
+        val romanticBpm = MusicCatalogRepository.estimateBpmForMood(MusicMood.ROMANTIC_LOVE, "Tum Hi Ho")
+        val lofiBpm = MusicCatalogRepository.estimateBpmForMood(MusicMood.LOFI_CHILL, "Midnight Rain")
+
+        assertTrue(phonkBpm > partyBpm)
+        assertTrue(partyBpm > romanticBpm)
+        assertTrue(romanticBpm > lofiBpm)
+
+        MusicMood.entries.forEach { mood ->
+            val related = MusicCatalogRepository.relatedMoodsFor(mood)
+            assertTrue("relatedMoodsFor($mood) must not be empty", related.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun `car cockpit skins and mood rgb profiles provide distinct lighting and valid lookups`() {
+        val skins = com.example.ui.components.CarSkinTheme.entries
+        assertEquals(5, skins.size)
+        assertEquals(5, skins.map { it.id }.toSet().size)
+        assertEquals(com.example.ui.components.CarSkinTheme.HYPER_TACH, com.example.ui.components.CarSkinTheme.fromId("hyper_tach"))
+        assertEquals(com.example.ui.components.CarSkinTheme.GT_CARBON, com.example.ui.components.CarSkinTheme.fromId("gt_carbon"))
+        assertEquals(com.example.ui.components.CarSkinTheme.STEALTH_HEX, com.example.ui.components.CarSkinTheme.fromId("stealth_hex"))
+        assertEquals(com.example.ui.components.CarSkinTheme.CYBER_GRID, com.example.ui.components.CarSkinTheme.fromId("cyber_grid"))
+        assertEquals(com.example.ui.components.CarSkinTheme.PURE_OLED, com.example.ui.components.CarSkinTheme.fromId("pure_oled"))
+        assertEquals(com.example.ui.components.CarSkinTheme.HYPER_TACH, com.example.ui.components.CarSkinTheme.fromId("invalid_skin"))
+
+        val partyRgb = com.example.ui.components.resolveMoodRgbProfile(MusicMood.PARTY_DJ)
+        val sadRgb = com.example.ui.components.resolveMoodRgbProfile(MusicMood.SAD_HEARTBREAK)
+        val romanticRgb = com.example.ui.components.resolveMoodRgbProfile(MusicMood.ROMANTIC_LOVE)
+        assertTrue(partyRgb.shimmerDurationMs < sadRgb.shimmerDurationMs)
+        assertTrue(partyRgb.intensityBoost > sadRgb.intensityBoost)
+        assertFalse(romanticRgb.primaryGlow == sadRgb.primaryGlow)
+
+        MusicMood.entries.forEach { mood ->
+            val profile = com.example.ui.components.resolveMoodRgbProfile(mood)
+            assertTrue(profile.tagLabel.isNotBlank())
+            assertTrue(profile.shimmerDurationMs > 0)
+        }
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {

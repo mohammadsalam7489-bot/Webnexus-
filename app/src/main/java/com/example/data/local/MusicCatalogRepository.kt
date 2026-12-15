@@ -386,4 +386,56 @@ object MusicCatalogRepository {
             else -> "pop"
         }
     }
+
+    /**
+     * Returns adjacent Spotify-style moods so Smart Auto-Radio stays fresh and never loops
+     * stale results even after dozens of tracks.
+     */
+    fun relatedMoodsFor(mood: MusicMood): List<MusicMood> = when (mood) {
+        MusicMood.ROMANTIC_LOVE -> listOf(MusicMood.BOLLYWOOD, MusicMood.LOFI_CHILL, MusicMood.RETRO_90S)
+        MusicMood.SAD_HEARTBREAK -> listOf(MusicMood.LOFI_CHILL, MusicMood.ROMANTIC_LOVE, MusicMood.SUFI_BHAKTI)
+        MusicMood.PARTY_DJ -> listOf(MusicMood.PUNJABI, MusicMood.META_REELS, MusicMood.WORKOUT_PHONK)
+        MusicMood.WEDDING_SHAADI -> listOf(MusicMood.PARTY_DJ, MusicMood.BOLLYWOOD, MusicMood.PUNJABI)
+        MusicMood.BHOJPURI -> listOf(MusicMood.WEDDING_SHAADI, MusicMood.PARTY_DJ, MusicMood.META_REELS)
+        MusicMood.PUNJABI -> listOf(MusicMood.PARTY_DJ, MusicMood.META_REELS, MusicMood.WORKOUT_PHONK)
+        MusicMood.SOUTH -> listOf(MusicMood.META_REELS, MusicMood.PARTY_DJ, MusicMood.BOLLYWOOD)
+        MusicMood.LOFI_CHILL -> listOf(MusicMood.ROMANTIC_LOVE, MusicMood.SAD_HEARTBREAK, MusicMood.SUFI_BHAKTI)
+        MusicMood.WORKOUT_PHONK -> listOf(MusicMood.PARTY_DJ, MusicMood.PUNJABI, MusicMood.ENGLISH_POP)
+        MusicMood.RETRO_90S -> listOf(MusicMood.ROMANTIC_LOVE, MusicMood.BOLLYWOOD, MusicMood.SUFI_BHAKTI)
+        MusicMood.SUFI_BHAKTI -> listOf(MusicMood.LOFI_CHILL, MusicMood.RETRO_90S, MusicMood.ROMANTIC_LOVE)
+        MusicMood.META_REELS -> listOf(MusicMood.BOLLYWOOD, MusicMood.PUNJABI, MusicMood.PARTY_DJ)
+        MusicMood.ENGLISH_POP -> listOf(MusicMood.PARTY_DJ, MusicMood.LOFI_CHILL, MusicMood.WORKOUT_PHONK)
+        MusicMood.BOLLYWOOD -> listOf(MusicMood.ROMANTIC_LOVE, MusicMood.META_REELS, MusicMood.PARTY_DJ)
+        MusicMood.ALL -> listOf(MusicMood.META_REELS, MusicMood.BOLLYWOOD, MusicMood.PUNJABI)
+    }
+
+    /**
+     * Estimates realistic BPM per mood and track keywords so beat-reactive RGB lights & car gauges
+     * naturally speed up for Party/Phonk/Bhojpuri and mellow out for Lofi/Romantic/Sad.
+     */
+    fun estimateBpmForMood(mood: MusicMood, title: String = ""): Int {
+        val lower = title.lowercase()
+        return when {
+            "lofi" in lower || "slowed" in lower || "reverb" in lower || "acoustic" in lower -> 78
+            "remix" in lower || "dj" in lower || "club" in lower -> 128
+            "phonk" in lower -> 142
+            else -> when (mood) {
+                MusicMood.WORKOUT_PHONK -> 140
+                MusicMood.PARTY_DJ -> 128
+                MusicMood.BHOJPURI -> 124
+                MusicMood.WEDDING_SHAADI -> 122
+                MusicMood.PUNJABI -> 118
+                MusicMood.SOUTH -> 116
+                MusicMood.META_REELS -> 114
+                MusicMood.ENGLISH_POP -> 112
+                MusicMood.BOLLYWOOD -> 104
+                MusicMood.RETRO_90S -> 98
+                MusicMood.ROMANTIC_LOVE -> 92
+                MusicMood.SAD_HEARTBREAK -> 82
+                MusicMood.SUFI_BHAKTI -> 80
+                MusicMood.LOFI_CHILL -> 76
+                MusicMood.ALL -> 106
+            }
+        }
+    }
 }

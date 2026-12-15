@@ -113,7 +113,9 @@ import java.util.Locale
 
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import com.example.analytics.AnalyticsTracker
 import com.example.service.MusicPlaybackService
+import com.example.service.MusicRgbStateHolder
 
 class MainActivity : ComponentActivity() {
     private var openMusicStudioNonce by mutableIntStateOf(0)
@@ -126,14 +128,7 @@ class MainActivity : ComponentActivity() {
         // Configure App Check with launch intent before any UI or Firebase operations
         configureAppCheck(this, intent)
 
-        if (intent?.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO, false) == true) {
-            openMusicStudioNonce++
-        }
-        if (intent?.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_RGB_SHOW, false) == true) {
-            openRgbShowNonce++
-            openMusicStudioNonce++
-        }
-        extractSharedText(intent)?.let { pendingSharedText = it }
+        handleLaunchIntentExtras(intent)
 
         enableEdgeToEdge()
         setContent {
@@ -151,14 +146,49 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleLaunchIntentExtras(intent)
+    }
+
+    private fun handleLaunchIntentExtras(intent: Intent?) {
+        if (intent == null) return
         if (intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO, false)) {
             openMusicStudioNonce++
+            intent.removeExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO)
         }
-        if (intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_RGB_SHOW, false)) {
-            openRgbShowNonce++
-            openMusicStudioNonce++
+        when {
+            intent.hasExtra(MusicPlaybackService.EXTRA_SET_RGB_SHOW) -> {
+                val active = intent.getBooleanExtra(MusicPlaybackService.EXTRA_SET_RGB_SHOW, false)
+                intent.removeExtra(MusicPlaybackService.EXTRA_SET_RGB_SHOW)
+                intent.removeExtra(MusicPlaybackService.EXTRA_OPEN_RGB_SHOW)
+                intent.removeExtra(MusicPlaybackService.EXTRA_TOGGLE_RGB_SHOW)
+                MusicRgbStateHolder.setActive(active)
+                AnalyticsTracker.logRgbShowToggle(this, active)
+                if (active) {
+                    openRgbShowNonce++
+                    openMusicStudioNonce++
+                }
+            }
+            intent.getBooleanExtra(MusicPlaybackService.EXTRA_TOGGLE_RGB_SHOW, false) -> {
+                intent.removeExtra(MusicPlaybackService.EXTRA_TOGGLE_RGB_SHOW)
+                val active = MusicRgbStateHolder.toggle()
+                AnalyticsTracker.logRgbShowToggle(this, active)
+                if (active) {
+                    openRgbShowNonce++
+                    openMusicStudioNonce++
+                }
+            }
+            intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_RGB_SHOW, false) -> {
+                intent.removeExtra(MusicPlaybackService.EXTRA_OPEN_RGB_SHOW)
+                MusicRgbStateHolder.setActive(true)
+                AnalyticsTracker.logRgbShowToggle(this, true)
+                openRgbShowNonce++
+                openMusicStudioNonce++
+            }
         }
-        extractSharedText(intent)?.let { pendingSharedText = it }
+        extractSharedText(intent)?.let {
+            pendingSharedText = it
+            intent.removeExtra(Intent.EXTRA_TEXT)
+        }
     }
 
     private fun extractSharedText(intent: Intent?): String? {
@@ -269,19 +299,43 @@ fun WebNexusAppRoot(
     val websitePreviewUrls by viewModel.websitePreviewUrls.collectAsStateWithLifecycle()
     val isFetchingPosters by viewModel.isFetchingPosters.collectAsStateWithLifecycle()
 
+    val isRgbShowActive by MusicRgbStateHolder.isRgbShowActive.collectAsStateWithLifecycle()
+
     var activeTab by rememberSaveable { mutableStateOf(AppTab.DISCOVER) }
     var activeCinemaPlayerData by remember { mutableStateOf<CinemaPlayerLaunchData?>(null) }
     var splashFinished by rememberSaveable { mutableStateOf(false) }
     var revealProgress by remember { mutableFloatStateOf(if (splashFinished) 1f else 0f) }
 
+    LaunchedEffect(activeTab) {
+        AnalyticsTracker.logScreenView(context, activeTab.name)
+    }
+
     LaunchedEffect(openMusicStudioNonce) {
         if (openMusicStudioNonce > 0) {
+            splashFinished = true
+            revealProgress = 1f
+            activeCinemaPlayerData = null
+            viewModel.returnToHomeSearch()
+            viewModel.closeDirectoryOverlay()
+            viewModel.closeToolsOverlay()
+            viewModel.closeWebsiteDetails()
+            viewModel.dismissGovRedirectDialog()
+            viewModel.dismissUpdateDialog()
             activeTab = AppTab.MUSIC_PREMIUM
         }
     }
 
-    LaunchedEffect(openRgbShowNonce) {
-        if (openRgbShowNonce > 0) {
+    LaunchedEffect(openRgbShowNonce, isRgbShowActive) {
+        if (openRgbShowNonce > 0 || isRgbShowActive) {
+            splashFinished = true
+            revealProgress = 1f
+            activeCinemaPlayerData = null
+            viewModel.returnToHomeSearch()
+            viewModel.closeDirectoryOverlay()
+            viewModel.closeToolsOverlay()
+            viewModel.closeWebsiteDetails()
+            viewModel.dismissGovRedirectDialog()
+            viewModel.dismissUpdateDialog()
             activeTab = AppTab.MUSIC_PREMIUM
         }
     }
@@ -376,7 +430,7 @@ fun WebNexusAppRoot(
         }
     }
 
-    if (activeTab != AppTab.DISCOVER && !isShowingResults && !isShowingDirectory && !isShowingTools) {
+    if (activeTab != AppTab.DISCOVER && !isRgbShowActive && !isShowingResults && !isShowingDirectory && !isShowingTools) {
         BackHandler {
             activeTab = when (activeTab) {
                 AppTab.MUSIC_PREMIUM -> AppTab.ENTERTAINMENT
@@ -386,7 +440,8 @@ fun WebNexusAppRoot(
         }
     }
 
-    val showNavigationChrome = !isShowingResults && !isShowingDirectory && !isShowingTools &&
+    val showNavigationChrome = !isRgbShowActive &&
+        !isShowingResults && !isShowingDirectory && !isShowingTools &&
         activeCinemaPlayerData == null &&
         activeTab != AppTab.MUSIC_PREMIUM &&
         activeTab != AppTab.SPORTS_PREMIUM
@@ -407,7 +462,7 @@ fun WebNexusAppRoot(
 
             Scaffold(
                 containerColor = Color.Transparent,
-                contentWindowInsets = WindowInsets.safeDrawing,
+                contentWindowInsets = if (isRgbShowActive) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 bottomBar = {
                     if (!isWideScreen && showNavigationChrome) {

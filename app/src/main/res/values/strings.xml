@@ -50,4 +50,5 @@
     <string name="premium_lock_show_cd">Show password</string>
     <string name="premium_lock_hide_cd">Hide password</string>
     <string name="music_notification_channel_name">WebNexus Music Player</string>
+    <string name="music_rgb_channel_name">Car RGB Light Show Controls</string>
 </resources>
