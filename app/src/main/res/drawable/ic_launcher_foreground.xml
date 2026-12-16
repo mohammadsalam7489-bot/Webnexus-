@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/webnexus_icon_art_1796744469529"
+        android:drawable="@drawable/noxora_icon_art"
         android:gravity="center" />
 </layer-list>

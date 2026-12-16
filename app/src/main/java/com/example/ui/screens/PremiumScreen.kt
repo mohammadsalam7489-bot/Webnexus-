@@ -80,6 +80,7 @@ import com.example.ui.components.NetflixMovieDetailSheet
 import com.example.ui.components.NetflixShelfSection
 import com.example.ui.components.NetflixUnifiedCatalogRowCard
 import com.example.ui.components.OnlineMovieSearchPanel
+import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.CinemaCardSurface
 import com.example.ui.theme.CinemaSurface
 import com.example.ui.theme.NetflixRed
@@ -284,7 +285,7 @@ fun PremiumScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(CinemaSurface),
+            .background(Color.Transparent),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -311,24 +312,15 @@ fun PremiumScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = NetflixRed,
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = "W",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.Black,
-                                            letterSpacing = (-0.5).sp
-                                        ),
-                                        color = Color.White
-                                    )
-                                }
-                            }
+                            com.example.ui.components.LiveNaxoraLogo(
+                                size = 36.dp,
+                                cornerRadius = 10.dp,
+                                primaryAccent = ChampagneGold,
+                                secondaryAccent = NetflixRed,
+                                contentDescription = "Naxora Movies"
+                            )
                             Text(
-                                text = "Cinema",
+                                text = "Naxora Movies",
                                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                                 color = TextPrimary
                             )

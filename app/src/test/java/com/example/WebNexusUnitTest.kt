@@ -246,7 +246,7 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `premium catalog contains 43 released titles and 7 locked upcoming December 2026 movies`() {
+    fun `premium catalog contains 44 released titles and 6 locked upcoming December 2026 movies`() {
         val allItems = PremiumCatalogData.newReleases
         assertEquals(50, allItems.size)
         assertEquals(allItems.size, allItems.map { it.id }.toSet().size)
@@ -254,10 +254,15 @@ class WebNexusUnitTest {
 
         val released = allItems.filter { !it.isUpcoming }
         val upcoming = allItems.filter { it.isUpcoming }
-        assertEquals(43, released.size)
-        assertEquals(7, upcoming.size)
+        assertEquals(44, released.size)
+        assertEquals(6, upcoming.size)
         assertTrue(released.all { it.directRedirectUrl.startsWith("https://") })
         assertTrue(released.any { it.isTrending })
+
+        // Ghar No. 666 is now released and available via user's BollyDrive link
+        val gharNo666 = released.first { it.id == "upcoming_ghar_no_666" }
+        assertEquals("https://bollydrive.bond/file/77221814", gharNo666.directRedirectUrl)
+        assertFalse(gharNo666.isUpcoming)
 
         // Upcoming December movies MUST have release dates and MUST have download locked (no URL)
         assertTrue(upcoming.all { it.directRedirectUrl.isBlank() })
@@ -1326,28 +1331,29 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `car edition catalog supports all 6 luxury car editions with authentic edge palettes and fromId lookup`() {
+    fun `car edition catalog keeps only bmw mercedes audi brands plus 21 transparent logos and customization defaults`() {
+        val brandEditions = com.example.ui.components.CarEdition.brandEditions
+        assertEquals(3, brandEditions.size)
+        assertTrue(brandEditions.contains(com.example.ui.components.CarEdition.BMW_M))
+        assertTrue(brandEditions.contains(com.example.ui.components.CarEdition.MERCEDES_AMG))
+        assertTrue(brandEditions.contains(com.example.ui.components.CarEdition.AUDI_RS))
+
+        val customLogos = com.example.ui.components.CarEdition.customLogoEditions
+        assertEquals(21, customLogos.size)
+        assertTrue(customLogos.all { it.customDrawableRes != null })
+
         val editions = com.example.ui.components.CarEdition.entries
-        assertEquals(6, editions.size)
+        assertEquals(24, editions.size)
+        assertEquals(24, editions.map { it.id }.toSet().size)
 
-        val ids = editions.map { it.id }.toSet()
-        assertEquals(6, ids.size)
-
-        // Verify all 6 requested car editions exist
-        assertTrue(editions.any { it == com.example.ui.components.CarEdition.BMW_M })
-        assertTrue(editions.any { it == com.example.ui.components.CarEdition.MERCEDES_AMG })
-        assertTrue(editions.any { it == com.example.ui.components.CarEdition.PORSCHE_GT })
-        assertTrue(editions.any { it == com.example.ui.components.CarEdition.FERRARI_SCUDERIA })
-        assertTrue(editions.any { it == com.example.ui.components.CarEdition.LAMBORGHINI_SQUADRA })
-        assertTrue(editions.any { it == com.example.ui.components.CarEdition.AUDI_RS })
-
-        // Check fallback and id resolution
+        // Check kept brands, custom logo lookup, and removed brand fallback to BMW_M
         assertEquals(com.example.ui.components.CarEdition.BMW_M, com.example.ui.components.CarEdition.fromId("bmw_m"))
         assertEquals(com.example.ui.components.CarEdition.MERCEDES_AMG, com.example.ui.components.CarEdition.fromId("mercedes_amg"))
-        assertEquals(com.example.ui.components.CarEdition.PORSCHE_GT, com.example.ui.components.CarEdition.fromId("porsche_gt"))
-        assertEquals(com.example.ui.components.CarEdition.FERRARI_SCUDERIA, com.example.ui.components.CarEdition.fromId("ferrari_scuderia"))
-        assertEquals(com.example.ui.components.CarEdition.LAMBORGHINI_SQUADRA, com.example.ui.components.CarEdition.fromId("lamborghini_squadra"))
         assertEquals(com.example.ui.components.CarEdition.AUDI_RS, com.example.ui.components.CarEdition.fromId("audi_rs"))
+        assertEquals(com.example.ui.components.CarEdition.CUSTOM_RETRO_GOLD, com.example.ui.components.CarEdition.fromId("custom_retro_gold"))
+        assertEquals(com.example.ui.components.CarEdition.BMW_M, com.example.ui.components.CarEdition.fromId("porsche_gt"))
+        assertEquals(com.example.ui.components.CarEdition.BMW_M, com.example.ui.components.CarEdition.fromId("ferrari_scuderia"))
+        assertEquals(com.example.ui.components.CarEdition.BMW_M, com.example.ui.components.CarEdition.fromId("lamborghini_squadra"))
         assertEquals(com.example.ui.components.CarEdition.BMW_M, com.example.ui.components.CarEdition.fromId("unknown_fallback"))
 
         // Check each has rich edge palette and non-empty badge labels
@@ -1356,6 +1362,14 @@ class WebNexusUnitTest {
             assertTrue("${car.title} must have non-blank badge label", car.badgeLabel.isNotBlank())
             assertTrue("${car.title} must have non-blank subtitle", car.subtitle.isNotBlank())
         }
+
+        // Verify customization defaults and presets
+        val defaultConfig = com.example.ui.components.CarRgbCustomization()
+        assertEquals(com.example.ui.components.CarEdition.BMW_M, defaultConfig.edition)
+        assertEquals(com.example.ui.components.RgbColorPreset.AUTO_MOOD, defaultConfig.colorPreset)
+        assertEquals(com.example.ui.components.LogoMotionMode.BEAT_PULSE, defaultConfig.motionMode)
+        assertEquals(com.example.ui.components.RgbColorPreset.TOXIC_LIME, com.example.ui.components.RgbColorPreset.fromId("toxic_lime"))
+        assertEquals(com.example.ui.components.LogoMotionMode.SMOOTH_FLOAT, com.example.ui.components.LogoMotionMode.fromId("smooth_float"))
 
         // Verify service intent constants & RGB toggle state synchronization
         assertEquals("extra_open_rgb_show", com.example.service.MusicPlaybackService.EXTRA_OPEN_RGB_SHOW)
@@ -1464,6 +1478,121 @@ class WebNexusUnitTest {
             assertTrue(profile.tagLabel.isNotBlank())
             assertTrue(profile.shimmerDurationMs > 0)
         }
+    }
+
+    @Test
+    fun `offline music manager serializes, deserializes, formats storage bytes, and checks downloaded state accurately`() {
+        val sampleTrack = MusicTrack(
+            id = "saavn_1001",
+            title = "Kesariya (320kbps Offline)",
+            artist = "Arijit Singh",
+            album = "Brahmastra",
+            mood = MusicMood.ROMANTIC_LOVE,
+            language = "Hindi",
+            durationLabel = "4:28",
+            durationMillis = 268_000L,
+            bpm = 92,
+            artworkUrl = "https://c.saavncdn.com/kesariya.jpg",
+            previewAudioUrl = "file:///storage/emulated/0/Android/data/com.example/files/Music/webnexus_offline_music/offline_saavn_1001.m4a",
+            externalListenUrl = "https://music.youtube.com/search?q=Kesariya",
+            accentHex = 0xFF00E5FF,
+            isOnlineLive = false,
+            isFullStream = true,
+            sourceBadge = "Offline • 320kbps",
+            releaseYear = "Offline"
+        )
+
+        val json = com.example.data.local.OfflineMusicManager.serializeTracks(listOf(sampleTrack))
+        val restored = com.example.data.local.OfflineMusicManager.deserializeTracks(json)
+        assertEquals(1, restored.size)
+        val track = restored.first()
+        assertEquals("saavn_1001", track.id)
+        assertEquals("Kesariya (320kbps Offline)", track.title)
+        assertEquals("Arijit Singh", track.artist)
+        assertEquals("Brahmastra", track.album)
+        assertEquals(MusicMood.ROMANTIC_LOVE, track.mood)
+        assertEquals("file:///storage/emulated/0/Android/data/com.example/files/Music/webnexus_offline_music/offline_saavn_1001.m4a", track.previewAudioUrl)
+        assertEquals("Offline • 320kbps", track.sourceBadge)
+        assertFalse(track.isOnlineLive)
+        assertTrue(track.isFullStream)
+
+        // Storage size formatting check
+        assertEquals("0 MB", com.example.data.local.OfflineMusicManager.formatBytes(0L))
+        assertEquals("512.0 KB", com.example.data.local.OfflineMusicManager.formatBytes(524_288L))
+        assertEquals("45.5 MB", com.example.data.local.OfflineMusicManager.formatBytes(47_710_208L))
+        assertEquals("1.25 GB", com.example.data.local.OfflineMusicManager.formatBytes(1_342_177_280L))
+    }
+
+    @Test
+    fun `navigation has exactly 4 main tabs and Discover catalog includes all former tab websites`() {
+        val tabs = com.example.ui.AppTab.entries
+        assertEquals(4, tabs.size)
+        assertEquals(
+            listOf(
+                com.example.ui.AppTab.DISCOVER,
+                com.example.ui.AppTab.PREMIUM,
+                com.example.ui.AppTab.MUSIC_PREMIUM,
+                com.example.ui.AppTab.SPORTS_PREMIUM
+            ),
+            tabs
+        )
+
+        val discoverSites = CatalogSeedData.curatedWebsites
+        assertTrue(discoverSites.any { it.category == WebsiteCategory.ENTERTAINMENT })
+        assertTrue(discoverSites.any { it.category == WebsiteCategory.GOVERNMENT_SERVICES })
+        assertTrue(discoverSites.any { it.category == WebsiteCategory.SHOPPING })
+        assertTrue(discoverSites.any { it.category == WebsiteCategory.EDUCATION })
+        assertTrue(discoverSites.any { it.category == WebsiteCategory.GAMING })
+    }
+
+    @Test
+    fun `original full vocal song filter rejects AI, instrumental, dhun, vibrate, preview, and FM radio tracks`() {
+        fun sampleTrack(
+            id: String = "saavn_999",
+            title: String = "Kesariya",
+            artist: String = "Arijit Singh",
+            album: String = "Brahmastra",
+            durationMillis: Long = 268_000L,
+            isFullStream: Boolean = true,
+            isLiveRadio: Boolean = false,
+            sourceBadge: String = "Full • 320kbps"
+        ) = MusicTrack(
+            id = id,
+            title = title,
+            artist = artist,
+            album = album,
+            mood = MusicMood.BOLLYWOOD,
+            language = "Hindi",
+            durationLabel = "4:28",
+            durationMillis = durationMillis,
+            bpm = 104,
+            artworkUrl = "https://c.saavncdn.com/art.jpg",
+            previewAudioUrl = "https://aac.saavncdn.com/song_320.mp4",
+            externalListenUrl = "https://music.youtube.com/search?q=test",
+            accentHex = 0xFF00E5FF,
+            isOnlineLive = true,
+            isFullStream = isFullStream,
+            sourceBadge = sourceBadge,
+            releaseYear = "2024",
+            isLiveRadio = isLiveRadio
+        )
+
+        // Real full original vocal songs pass
+        assertTrue(MusicOnlineSearchService.isOriginalFullVocalSong(sampleTrack()))
+        assertTrue(MusicOnlineSearchService.isOriginalFullVocalSong(sampleTrack(title = "Suno Na Sangemarmar", artist = "Arijit Singh")))
+        assertTrue(MusicOnlineSearchService.isOriginalFullVocalSong(sampleTrack(title = "Ai Watan", artist = "Arijit Singh")))
+
+        // AI-generated, instrumental/dhun, vibrate, preview, short, Audius, Archive, FM tracks rejected
+        assertFalse(MusicOnlineSearchService.isOriginalFullVocalSong(sampleTrack(title = "Kesariya (AI Cover)")))
+        assertFalse(MusicOnlineSearchService.isOriginalFullVocalSong(sampleTrack(title = "Suno AI Remix Song")))
+        assertFalse(MusicOnlineSearchService.isOriginalFullVocalSong(sampleTrack(title = "Romantic Flute Instrumental")))
+        assertFalse(MusicOnlineSearchService.isOriginalFullVocalSong(sampleTrack(title = "Bhojpuri Dhun (No Vocal)")))
+        assertFalse(MusicOnlineSearchService.isOriginalFullVocalSong(sampleTrack(title = "Bass Vibrate Test 432Hz")))
+        assertFalse(MusicOnlineSearchService.isOriginalFullVocalSong(sampleTrack(title = "Half Clip", durationMillis = 30_000L)))
+        assertFalse(MusicOnlineSearchService.isOriginalFullVocalSong(sampleTrack(id = "live_1", isFullStream = false, sourceBadge = "30s Preview")))
+        assertFalse(MusicOnlineSearchService.isOriginalFullVocalSong(sampleTrack(id = "audius_123")))
+        assertFalse(MusicOnlineSearchService.isOriginalFullVocalSong(sampleTrack(id = "archive_123")))
+        assertFalse(MusicOnlineSearchService.isOriginalFullVocalSong(sampleTrack(id = "radio_123", isLiveRadio = true, sourceBadge = "24/7 Radio")))
     }
 
     private fun findBestLocalMatch(query: String, catalog: List<WebsiteEntry>): List<WebsiteEntry> {

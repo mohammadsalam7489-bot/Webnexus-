@@ -109,8 +109,8 @@ object MusicCatalogRepository {
         MusicMood.META_REELS to listOf(
             "instagram reels viral hindi",
             "trending reels song 2025",
-            "viral phonk remix hindi",
-            "sahiba jo tum mere ho viral"
+            "sahiba jo tum mere ho viral",
+            "tauba tauba karan aujla"
         ),
         MusicMood.BHOJPURI to listOf(
             "pawan singh",
@@ -133,8 +133,8 @@ object MusicCatalogRepository {
         MusicMood.PARTY_DJ to listOf(
             "bollywood party dj dance hits",
             "yo yo honey singh badshah party",
-            "dj remix bollywood nonstop",
-            "bhojpuri dj dance party"
+            "bollywood dance songs hits",
+            "bhojpuri dance party songs"
         ),
         MusicMood.SAD_HEARTBREAK to listOf(
             "arijit singh sad songs hindi",
@@ -161,10 +161,10 @@ object MusicCatalogRepository {
             "shubh ap dhillon"
         ),
         MusicMood.LOFI_CHILL to listOf(
-            "hindi lofi",
-            "arijit singh lofi",
-            "anuv jain acoustic",
-            "bollywood slowed reverb"
+            "anuv jain husn jo tum mere ho",
+            "arijit singh acoustic unplugged",
+            "prateek kuhad chill hindi",
+            "zaeden mitraz hindi chill"
         ),
         MusicMood.ENGLISH_POP to listOf(
             "bruno mars lady gaga",
@@ -173,10 +173,10 @@ object MusicCatalogRepository {
             "sabrina carpenter"
         ),
         MusicMood.WORKOUT_PHONK to listOf(
-            "brazilian phonk",
-            "gym workout hindi punjabi",
-            "karan aujla bass",
-            "sigma phonk workout"
+            "sidhu moose wala gym workout",
+            "diljit dosanjh high energy punjabi",
+            "karan aujla workout hits",
+            "raftaar divine rap hindi"
         ),
         MusicMood.RETRO_90S to listOf(
             "kumar sanu 90s hits",

@@ -1,18 +1,13 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,7 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -41,10 +38,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,19 +61,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -85,23 +88,30 @@ import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.ui.components.InAppOtaPatchBanner
 import com.example.ui.components.InAppUpdateBanner
+import com.example.ui.components.LiveNaxoraLogo
 import com.example.ui.components.LiveWebsiteHeroCarousel
+import com.example.ui.components.WebsiteResultCard
 import com.example.ui.components.categoryAccentColor
 import com.example.ui.components.categoryIcon
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.ChampagneGoldBg
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.LuxuryGoldHairline
+import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.LuxuryHairline
 import com.example.ui.theme.MidnightSurface
 import com.example.ui.theme.MidnightSurfaceElevated
 import com.example.ui.theme.MidnightSurfaceHigh
+import com.example.ui.theme.OfficialGold
+import com.example.ui.theme.OfficialGoldBg
 import com.example.ui.theme.SoftViolet
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextOnAccent
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VerifiedGreen
+import kotlinx.coroutines.launch
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun HomeScreen(
     searchQuery: String,
@@ -129,149 +139,365 @@ fun HomeScreen(
     onOpenPremium: () -> Unit = {},
     onOpenTools: (DeviceToolTab) -> Unit = {},
     onOpenWebsite: (WebsiteEntry) -> Unit = {},
+    onShowDetails: (WebsiteEntry) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    var selectedSiteCategory by rememberSaveable { mutableStateOf<WebsiteCategory?>(null) }
+    var inlineSiteFilter by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
-    val glowTransition = rememberInfiniteTransition(label = "search_glow")
-    val glowAlpha by glowTransition.animateFloat(
-        initialValue = 0.28f,
-        targetValue = 0.62f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "glow_pulse"
-    )
+    val allDiscoverSites = remember(catalogSites) {
+        catalogSites.ifEmpty { CatalogSeedData.curatedWebsites }
+    }
 
-    val countsByCategory = remember(catalogSites) {
-        catalogSites.groupingBy { it.category }.eachCount()
+    val countsByCategory = remember(allDiscoverSites) {
+        allDiscoverSites.groupingBy { it.category }.eachCount()
+    }
+
+    val orderedChipCategories = remember {
+        val primary = listOf(
+            WebsiteCategory.ENTERTAINMENT,
+            WebsiteCategory.GOVERNMENT_SERVICES,
+            WebsiteCategory.SHOPPING,
+            WebsiteCategory.EDUCATION,
+            WebsiteCategory.GAMING
+        )
+        primary + WebsiteCategory.entries.filterNot { it in primary }
+    }
+
+    val displayedDiscoverSites = remember(allDiscoverSites, selectedSiteCategory, inlineSiteFilter) {
+        val q = inlineSiteFilter.trim().lowercase()
+        allDiscoverSites.filter { site ->
+            val catOk = selectedSiteCategory == null || site.category == selectedSiteCategory
+            val qOk = q.isBlank() ||
+                site.name.lowercase().contains(q) ||
+                site.subcategory.lowercase().contains(q) ||
+                site.category.displayName.lowercase().contains(q) ||
+                site.description.lowercase().contains(q) ||
+                site.keywords.any { it.lowercase().contains(q) }
+            catOk && qOk
+        }
     }
 
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Transparent),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
-                .widthIn(max = 860.dp)
+                .widthIn(max = 900.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Compact Luxury Brand Header + Compact Live Showcase Carousel
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .border(0.8.dp, LuxuryGoldHairline.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+            // 1. Sleek Luxury Masthead with Live Animated Naxora Logo
+            item(key = "discover_masthead") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_nexus_header),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha(0.24f)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color(0xC8050914),
-                                        Color(0xF0080E1E)
-                                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        LiveNaxoraLogo(
+                            size = 40.dp,
+                            cornerRadius = 12.dp,
+                            contentDescription = stringResource(R.string.app_name),
+                            modifier = Modifier.testTag("naxora_live_logo")
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.app_name),
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 20.sp,
+                                        letterSpacing = (-0.3).sp
+                                    ),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = ElectricCyan.copy(alpha = 0.14f),
+                                    border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.45f))
+                                ) {
+                                    Text(
+                                        text = "${allDiscoverSites.size} PORTALS",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 8.5.sp,
+                                            letterSpacing = 0.7.sp
+                                        ),
+                                        color = ElectricCyan,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Media, Govt, Shopping & Verified Web Hub",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                        }
+                    }
+
+                    Surface(
+                        onClick = { onOpenTools(DeviceToolTab.SCAM_CHECKER) },
+                        shape = RoundedCornerShape(99.dp),
+                        color = ChampagneGoldBg,
+                        border = BorderStroke(0.8.dp, ChampagneGold.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("home_header_tools_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Security,
+                                contentDescription = stringResource(R.string.nav_tools),
+                                tint = ChampagneGold,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.nav_tools),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp
+                                ),
+                                color = ChampagneGold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Unified Frosted Search Capsule + Voice + AI CTA
+            item(key = "discover_search_dock") {
+                val borderBrush = if (isFocused) {
+                    Brush.linearGradient(listOf(ElectricCyan, SoftViolet, ChampagneGold))
+                } else {
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.14f),
+                            ElectricCyan.copy(alpha = 0.25f)
+                        )
                     )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0xE010131C),
+                    border = BorderStroke(if (isFocused) 1.25.dp else 0.8.dp, borderBrush),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.webnexus_icon_art_1796744469529),
-                                contentDescription = stringResource(R.string.app_name),
-                                contentScale = ContentScale.Crop,
+                            Box(
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .border(
-                                        0.8.dp,
-                                        ChampagneGold.copy(alpha = 0.55f),
-                                        RoundedCornerShape(11.dp)
-                                    )
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.app_name),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
-                                    ),
-                                    color = TextPrimary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                Text(
-                                    text = stringResource(R.string.app_tagline),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                    color = ChampagneGold.copy(alpha = 0.9f),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(ElectricCyan.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = ElectricCyan,
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
-                            Surface(
-                                onClick = onOpenPremium,
-                                shape = RoundedCornerShape(11.dp),
-                                color = ChampagneGoldBg,
-                                border = BorderStroke(0.8.dp, ChampagneGold.copy(alpha = 0.6f)),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("home_header_premium_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.search_placeholder),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                                        color = TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = onQueryChange,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = TextPrimary,
+                                        fontSize = 13.5.sp
+                                    ),
+                                    cursorBrush = SolidColor(ElectricCyan),
+                                    maxLines = 2,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(
+                                        onSearch = { onSubmitSearch(null) }
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .onFocusChanged { isFocused = it.isFocused }
+                                        .testTag("ai_search_input")
+                                )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { onQueryChange("") },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("clear_search_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.WorkspacePremium,
-                                        contentDescription = stringResource(R.string.nav_premium),
-                                        tint = ChampagneGold,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.nav_premium),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp
-                                        ),
-                                        color = ChampagneGold
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.clear_search_cd),
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(17.dp)
                                     )
                                 }
                             }
                         }
 
-                        LiveWebsiteHeroCarousel(
-                            sites = catalogSites.ifEmpty { CatalogSeedData.curatedWebsites },
-                            previewUrls = websitePreviewUrls,
-                            onOpenWebsite = onOpenWebsite
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                onClick = onVoiceSearchClick,
+                                shape = RoundedCornerShape(99.dp),
+                                color = Color(0xFF171B28),
+                                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.09f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("voice_search_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Mic,
+                                        contentDescription = stringResource(R.string.voice_search_cd),
+                                        tint = SoftViolet,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "Voice",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                                        color = TextPrimary
+                                    )
+                                }
+                            }
+
+                            Button(
+                                onClick = { onSubmitSearch(null) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ElectricCyan,
+                                    contentColor = TextOnAccent
+                                ),
+                                shape = RoundedCornerShape(99.dp),
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("find_websites_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.search_button),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.sp
+                                    )
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // 1b. In-App Live Resource Patch Banner
-            item {
+            // 3. Spotlight Website Showcase Carousel
+            item(key = "discover_spotlight") {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Public,
+                                contentDescription = null,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Featured Portals",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 14.sp
+                                ),
+                                color = TextPrimary
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = VerifiedGreen.copy(alpha = 0.14f),
+                            border = BorderStroke(0.6.dp, VerifiedGreen.copy(alpha = 0.4f))
+                        ) {
+                            Text(
+                                text = "LIVE PREVIEW",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 9.sp,
+                                    letterSpacing = 0.6.sp
+                                ),
+                                color = VerifiedGreen,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    LiveWebsiteHeroCarousel(
+                        sites = allDiscoverSites,
+                        previewUrls = websitePreviewUrls,
+                        onOpenWebsite = onOpenWebsite
+                    )
+                }
+            }
+
+            // 3b. OTA Patch Banner
+            item(key = "discover_ota_banner") {
                 val showOtaBanner = !isOtaBannerDismissed && (
                     otaPatchState is OtaPatchState.PatchAvailable ||
                         otaPatchState is OtaPatchState.Downloading ||
@@ -291,19 +517,19 @@ fun HomeScreen(
                 }
             }
 
-            // 1c. Live Announcement Notice
+            // 3c. Announcement Notice
             if (!otaAnnouncementBanner.isNullOrBlank()) {
-                item {
+                item(key = "discover_announcement") {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MidnightSurfaceElevated,
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF101522),
                         border = BorderStroke(0.8.dp, ElectricCyan.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("ota_announcement_banner")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -323,8 +549,8 @@ fun HomeScreen(
                 }
             }
 
-            // 1d. In-App Update Notification Banner
-            item {
+            // 3d. App Update Notification Banner
+            item(key = "discover_update_banner") {
                 val updateAvailable = appUpdateState as? AppUpdateState.UpdateAvailable
                 AnimatedVisibility(
                     visible = updateAvailable != null && !isUpdateBannerDismissed,
@@ -343,172 +569,8 @@ fun HomeScreen(
                 }
             }
 
-            // 2. Compact Luxury AI Search Bar + Voice & CTA
-            item {
-                val borderBrush = if (isFocused) {
-                    Brush.linearGradient(listOf(ElectricCyan, ChampagneGold))
-                } else {
-                    Brush.linearGradient(
-                        listOf(
-                            ElectricCyan.copy(alpha = 0.28f),
-                            ChampagneGold.copy(alpha = 0.24f)
-                        )
-                    )
-                }
-
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(
-                            width = if (isFocused) 1.2.dp else 0.8.dp,
-                            brush = borderBrush,
-                            shape = RoundedCornerShape(16.dp)
-                        ),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MidnightSurfaceElevated
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = ElectricCyan,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(9.dp))
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (searchQuery.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.search_placeholder),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
-                                        color = TextMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                BasicTextField(
-                                    value = searchQuery,
-                                    onValueChange = onQueryChange,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                        color = TextPrimary,
-                                        fontSize = 13.5.sp
-                                    ),
-                                    cursorBrush = SolidColor(ElectricCyan),
-                                    maxLines = 3,
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                    keyboardActions = KeyboardActions(
-                                        onSearch = { onSubmitSearch(null) }
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .onFocusChanged { isFocused = it.isFocused }
-                                        .testTag("ai_search_input")
-                                )
-                            }
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { onQueryChange("") },
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("clear_search_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.clear_search_cd),
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                onClick = onVoiceSearchClick,
-                                shape = RoundedCornerShape(10.dp),
-                                color = MidnightSurfaceHigh,
-                                border = BorderStroke(0.75.dp, LuxuryHairline),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("voice_search_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Mic,
-                                        contentDescription = stringResource(R.string.voice_search_cd),
-                                        tint = SoftViolet,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = "Voice",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                                        color = TextSecondary
-                                    )
-                                }
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .shadow(
-                                        elevation = (10 * glowAlpha).dp,
-                                        shape = RoundedCornerShape(11.dp),
-                                        ambientColor = ElectricCyan.copy(alpha = glowAlpha),
-                                        spotColor = ElectricCyan.copy(alpha = glowAlpha)
-                                    )
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            colors = listOf(ElectricCyan, SoftViolet)
-                                        )
-                                    )
-                                    .clickable { onSubmitSearch(null) }
-                                    .minimumInteractiveComponentSize()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                                    .testTag("find_websites_button"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = TextOnAccent,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.search_button),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp
-                                        ),
-                                        color = TextOnAccent
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. Popular Tasks — Sleek Single Horizontal Scroll Strip
-            item {
+            // 4. Trending Tasks Strip
+            item(key = "discover_trending_tasks") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -522,7 +584,10 @@ fun HomeScreen(
                         )
                         Text(
                             text = stringResource(R.string.popular_tasks_title),
-                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            ),
                             color = TextPrimary
                         )
                     }
@@ -539,23 +604,23 @@ fun HomeScreen(
                                         onSubmitSearch(task)
                                     }
                                 },
-                                shape = RoundedCornerShape(10.dp),
-                                color = MidnightSurfaceElevated,
-                                border = BorderStroke(0.75.dp, LuxuryHairline),
+                                shape = RoundedCornerShape(99.dp),
+                                color = Color(0xFF10131C),
+                                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.09f)),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .testTag("popular_task_$index")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
                                         text = task,
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = FontWeight.Medium,
-                                            fontSize = 11.5.sp
+                                            fontSize = 12.sp
                                         ),
                                         color = TextPrimary,
                                         maxLines = 1
@@ -564,7 +629,7 @@ fun HomeScreen(
                                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                         contentDescription = null,
                                         tint = ElectricCyan,
-                                        modifier = Modifier.size(12.dp)
+                                        modifier = Modifier.size(13.dp)
                                     )
                                 }
                             }
@@ -573,28 +638,42 @@ fun HomeScreen(
                 }
             }
 
-            // 4. Compact Luxury Category Grid
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 5. Redesigned Explore Hubs Bento Grid
+            item(key = "discover_categories_bento") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = stringResource(R.string.categories_title),
-                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
-                            color = TextPrimary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.GridView,
+                                contentDescription = null,
+                                tint = SoftViolet,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.categories_title),
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 14.5.sp
+                                ),
+                                color = TextPrimary
+                            )
+                        }
                         TextButton(
                             onClick = onOpenAllDirectory,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                             modifier = Modifier.testTag("view_all_directory_button")
                         ) {
                             Text(
-                                text = "All Directory",
+                                text = "Full Directory",
                                 style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
                                 ),
                                 color = ChampagneGold
@@ -604,17 +683,26 @@ fun HomeScreen(
 
                     val columns = if (isWideScreen) 3 else 2
                     val rows = WebsiteCategory.entries.chunked(columns)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         rows.forEach { rowItems ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
                                 rowItems.forEach { category ->
+                                    val isSelected = selectedSiteCategory == category
                                     CategoryGridCard(
                                         category = category,
                                         count = countsByCategory[category] ?: 0,
-                                        onClick = { onCategoryClick(category) },
+                                        isSelected = isSelected,
+                                        onClick = {
+                                            selectedSiteCategory = if (isSelected) null else category
+                                            coroutineScope.launch {
+                                                val targetIdx = if (!otaAnnouncementBanner.isNullOrBlank()) 6 else 5
+                                                listState.animateScrollToItem(targetIdx)
+                                            }
+                                            onCategoryClick(category)
+                                        },
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -627,7 +715,223 @@ fun HomeScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(10.dp)) }
+            // 6. Consolidated Media & All Websites Directory directly in Discover
+            item(key = "discover_websites_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Explore,
+                                    contentDescription = null,
+                                    tint = ElectricCyan,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = "Media & All Websites",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 15.5.sp
+                                    ),
+                                    color = TextPrimary
+                                )
+                            }
+                            Text(
+                                text = if (selectedSiteCategory == null) {
+                                    "All ${displayedDiscoverSites.size} verified websites in one place"
+                                } else {
+                                    "${selectedSiteCategory?.displayName} • ${displayedDiscoverSites.size} verified links"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                color = TextSecondary
+                            )
+                        }
+                        if (selectedSiteCategory != null || inlineSiteFilter.isNotBlank()) {
+                            TextButton(
+                                onClick = {
+                                    selectedSiteCategory = null
+                                    inlineSiteFilter = ""
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("discover_reset_site_filter")
+                            ) {
+                                Text(
+                                    text = "Show All",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = ElectricCyan
+                                )
+                            }
+                        }
+                    }
+
+                    // Sleek Pill Website Filter
+                    Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = Color(0xFF10131C),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.09f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (inlineSiteFilter.isEmpty()) {
+                                    Text(
+                                        text = "Filter Media, Govt, Shopping, Gaming, Edu sites…",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                                        color = TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = inlineSiteFilter,
+                                    onValueChange = { inlineSiteFilter = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                                        color = TextPrimary,
+                                        fontSize = 12.5.sp
+                                    ),
+                                    cursorBrush = SolidColor(ElectricCyan),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("discover_inline_site_filter")
+                                )
+                            }
+                            if (inlineSiteFilter.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { inlineSiteFilter = "" },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("discover_clear_site_filter")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear website filter",
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Category Filter Chips (All, Media, Govt, Shopping, Education, Gaming, etc.)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            val isAllSelected = selectedSiteCategory == null
+                            FilterChip(
+                                selected = isAllSelected,
+                                onClick = { selectedSiteCategory = null },
+                                label = {
+                                    Text(
+                                        text = "All (${allDiscoverSites.size})",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = ElectricCyanContainer,
+                                    selectedLabelColor = ElectricCyan,
+                                    containerColor = Color(0xFF10131C),
+                                    labelColor = TextSecondary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isAllSelected,
+                                    borderColor = Color.White.copy(alpha = 0.09f),
+                                    selectedBorderColor = ElectricCyan.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier.testTag("discover_chip_all")
+                            )
+                        }
+                        items(orderedChipCategories) { category ->
+                            val isSelected = selectedSiteCategory == category
+                            val chipAccent = categoryAccentColor(category)
+                            val count = countsByCategory[category] ?: 0
+                            val labelTitle = if (category == WebsiteCategory.ENTERTAINMENT) {
+                                "Media ($count)"
+                            } else {
+                                "${category.displayName} ($count)"
+                            }
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    selectedSiteCategory = if (isSelected) null else category
+                                },
+                                label = {
+                                    Text(
+                                        text = labelTitle,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = chipAccent.copy(alpha = 0.18f),
+                                    selectedLabelColor = chipAccent,
+                                    containerColor = Color(0xFF10131C),
+                                    labelColor = TextSecondary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = Color.White.copy(alpha = 0.09f),
+                                    selectedBorderColor = chipAccent.copy(alpha = 0.58f)
+                                ),
+                                modifier = Modifier.testTag("discover_chip_${category.id}")
+                            )
+                        }
+                    }
+
+                    if (selectedSiteCategory == WebsiteCategory.GOVERNMENT_SERVICES) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(OfficialGoldBg)
+                                .border(0.7.dp, OfficialGold.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VerifiedUser,
+                                contentDescription = null,
+                                tint = OfficialGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Verify the official .gov.in domain before entering personal details.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OfficialGold
+                            )
+                        }
+                    }
+                }
+            }
+
+            items(displayedDiscoverSites, key = { "discover_site_${it.id}" }) { site ->
+                WebsiteResultCard(
+                    website = site,
+                    onOpenWebsite = onOpenWebsite,
+                    onShowDetails = onShowDetails
+                )
+            }
+
+            item(key = "discover_bottom_spacer") { Spacer(modifier = Modifier.height(14.dp)) }
         }
     }
 }
@@ -636,95 +940,89 @@ fun HomeScreen(
 private fun CategoryGridCard(
     category: WebsiteCategory,
     count: Int,
+    isSelected: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = categoryAccentColor(category)
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.09f),
+        animationSpec = tween(240),
+        label = "cat_border"
+    )
+    val title = if (category == WebsiteCategory.ENTERTAINMENT) "Media" else category.displayName
+
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .testTag("category_card_${category.id}"),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
-        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.28f))
+        border = BorderStroke(if (isSelected) 1.15.dp else 0.75.dp, borderColor)
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            MidnightSurfaceElevated,
-                            MidnightSurface
+                            accent.copy(alpha = if (isSelected) 0.22f else 0.10f),
+                            Color(0xFF0E111A)
                         )
                     )
                 )
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                .padding(horizontal = 11.dp, vertical = 11.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(accent.copy(alpha = 0.14f))
-                    .border(0.6.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = categoryIcon(category),
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.14f))
+                            )
+                        )
+                        .border(0.7.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(11.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = categoryIcon(category),
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = category.displayName,
+                        text = title,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.5.sp
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
                         ),
                         color = TextPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (count > 0) {
-                        Box(
-                            modifier = Modifier
-                                .padding(start = 4.dp)
-                                .clip(CircleShape)
-                                .background(MidnightSurfaceHigh)
-                                .padding(horizontal = 6.dp, vertical = 1.5.dp)
-                        ) {
-                            Text(
-                                text = "$count",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                color = TextSecondary
-                            )
-                        }
-                    }
+                    Text(
+                        text = if (count > 0) "$count verified sites" else category.shortDesc,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp
+                        ),
+                        color = if (isSelected) accent else TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Text(
-                    text = category.shortDesc,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 10.5.sp,
-                        lineHeight = 14.sp
-                    ),
-                    color = TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }

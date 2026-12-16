@@ -89,6 +89,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SportsPremiumScreen(
+    initialCategory: SportsCategory = SportsCategory.UFC,
+    showBackButton: Boolean = true,
     onOpenUrl: (String) -> Unit,
     onLaunchMxPlayer: (CinemaPlayerLaunchData) -> Unit = {},
     onBack: () -> Unit,
@@ -107,7 +109,7 @@ fun SportsPremiumScreen(
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     val allChannels = remember { LiveSportsNetworkService.getVerifiedLiveChannels() }
-    var selectedCategory by rememberSaveable { mutableStateOf(SportsCategory.CRICKET) }
+    var selectedCategory by rememberSaveable(initialCategory) { mutableStateOf(initialCategory) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedMatchId by rememberSaveable { mutableStateOf<String?>(null) }
     var openMatchInLandscape by rememberSaveable { mutableStateOf(false) }
@@ -317,12 +319,10 @@ fun SportsPremiumScreen(
     } else {
         Color(0xFFFF2E4C).copy(alpha = 0.11f)
     }
-    val pitchBlackBg = Color(0xFF06070A)
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(pitchBlackBg),
+            .background(Color.Transparent),
         contentAlignment = Alignment.TopCenter
     ) {
         Box(
@@ -355,69 +355,92 @@ fun SportsPremiumScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     ) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("sports_back_button")
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Gaming", tint = TextPrimary)
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        if (showBackButton) {
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("sports_back_button")
                             ) {
-                                Text(
-                                    text = "Sports Hub",
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 19.sp),
-                                    color = TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Color(0x33FFB300),
-                                    border = BorderStroke(0.8.dp, Color(0xFFFFB300))
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            com.example.ui.components.LiveNaxoraLogo(
+                                size = 34.dp,
+                                cornerRadius = 9.dp,
+                                primaryAccent = Color(0xFFFF2E4C),
+                                secondaryAccent = ChampagneGold,
+                                contentDescription = "Naxora"
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(0xFFFFB300))
+                                    Text(
+                                        text = if (selectedCategory == SportsCategory.UFC) "UFC Fight Night" else "Sports Hub",
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 18.sp,
+                                            letterSpacing = (-0.3).sp
+                                        ),
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (selectedCategory == SportsCategory.UFC) {
+                                            Color(0x28FF2E4C)
+                                        } else {
+                                            ChampagneGold.copy(alpha = 0.14f)
+                                        },
+                                        border = BorderStroke(
+                                            0.75.dp,
+                                            if (selectedCategory == SportsCategory.UFC) {
+                                                Color(0x88FF2E4C)
+                                            } else {
+                                                ChampagneGold.copy(alpha = 0.55f)
+                                            }
                                         )
+                                    ) {
                                         Text(
-                                            text = "BETA TESTING",
+                                            text = if (selectedCategory == SportsCategory.UFC) "OCTAGON HD" else "CRICKET HD",
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Black,
+                                                fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 8.5.sp,
                                                 letterSpacing = 0.8.sp
                                             ),
-                                            color = Color(0xFFFFC107)
+                                            color = if (selectedCategory == SportsCategory.UFC) {
+                                                Color(0xFFFF6B81)
+                                            } else {
+                                                ChampagneGold
+                                            },
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
                                         )
                                     }
+                                    LivePulseBadge(
+                                        label = if (liveList.isNotEmpty()) "${liveList.size} LIVE" else "${upcomingList.size} NEXT",
+                                        isLive = liveList.isNotEmpty()
+                                    )
                                 }
-                                LivePulseBadge(
-                                    label = if (liveList.isNotEmpty()) "${liveList.size} LIVE" else "${upcomingList.size} NEXT",
-                                    isLive = liveList.isNotEmpty()
+                                Text(
+                                    text = when {
+                                        isSyncingLive -> "Syncing live fight card & HD streams…"
+                                        syncFailed -> "Offline • Check connection and tap Sync"
+                                        else -> "Live Fight Card & HD Channels • ${sportMatches.size} events"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                    color = if (isSyncedFromWeb && !syncFailed) VerifiedGreen else TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                text = when {
-                                    isSyncingLive -> "Beta Testing • Syncing real live schedule & channels…"
-                                    syncFailed -> "Beta Testing • Offline • Check connection and retry"
-                                    else -> "Beta Testing • In Active Development • ${sportMatches.size} events"
-                                },
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                color = if (isSyncedFromWeb && !syncFailed) VerifiedGreen else TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
 

@@ -802,32 +802,33 @@ object PremiumCatalogData {
                 "HD Playback Support"
             ),
             directRedirectUrl = "https://linkmake.in/view/2Mp3zaoak6"
-        )
-    )
-
-    // === UPCOMING DECEMBER 2026 RELEASES (DOWNLOAD LOCKED UNTIL THEATRE/OTT RELEASE) ===
-    val upcomingDecemberReleases: List<PremiumMovieEntry> = listOf(
+        ),
         PremiumMovieEntry(
             id = "upcoming_ghar_no_666",
             title = "Ghar No. 666",
             category = PremiumMediaCategory.BOLLYWOOD,
             releaseYear = "2026",
-            releaseBadge = "UPCOMING • DEC 11",
+            releaseBadge = "NOW AVAILABLE • 2026",
             genre = "Horror • Mystery Thriller",
             languages = listOf("Hindi"),
-            durationOrSeasons = "Releasing Dec 11, 2026",
-            qualityOptions = listOf("Theatrical Soon", "HD Pending"),
+            durationOrSeasons = "Full Movie • Free",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "BollyDrive Cloud"),
             posterResId = R.drawable.cinema_mystery_bg_1796833253652,
             features = listOf(
-                "Release Date: December 11, 2026 (Theatrical)",
-                "Supernatural Haunted House Horror Thriller",
-                "Download locked until official release"
+                "Supernatural Haunted House Horror Thriller (2026)",
+                "Direct Fast BollyDrive Cloud Server",
+                "1080p / 720p Full HD Instant Watch & Download"
             ),
-            directRedirectUrl = "",
-            isNewRelease = false,
-            isUpcoming = true,
-            upcomingReleaseDate = "Dec 11, 2026"
-        ),
+            directRedirectUrl = "https://bollydrive.bond/file/77221814",
+            isNewRelease = true,
+            isTrending = true,
+            isUpcoming = false,
+            upcomingReleaseDate = ""
+        )
+    )
+
+    // === UPCOMING DECEMBER 2026 RELEASES (DOWNLOAD LOCKED UNTIL THEATRE/OTT RELEASE) ===
+    val upcomingDecemberReleases: List<PremiumMovieEntry> = listOf(
         PremiumMovieEntry(
             id = "upcoming_avengers_doomsday",
             title = "Avengers: Doomsday",

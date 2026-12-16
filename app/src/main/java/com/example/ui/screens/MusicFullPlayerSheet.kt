@@ -23,10 +23,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -91,6 +94,8 @@ fun MusicFullPlayerSheet(
     isPlaying: Boolean,
     isBuffering: Boolean,
     isFavorite: Boolean,
+    isDownloaded: Boolean = false,
+    isDownloading: Boolean = false,
     statusNote: String?,
     progressFraction: Float,
     currentPositionMs: Long,
@@ -101,6 +106,7 @@ fun MusicFullPlayerSheet(
     onPreviousTrack: () -> Unit,
     onNextTrack: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onToggleOfflineDownload: (() -> Unit)? = null,
     isShuffleEnabled: Boolean = false,
     repeatMode: Int = Player.REPEAT_MODE_ALL,
     sleepTimerRemainingSec: Long? = null,
@@ -113,7 +119,8 @@ fun MusicFullPlayerSheet(
     onOpenSleepTimer: () -> Unit = {},
     onToggleAutoGroupRadio: () -> Unit = {},
     onCyclePlaybackSpeed: () -> Unit = {},
-    onOpenQueue: () -> Unit = {}
+    onOpenQueue: () -> Unit = {},
+    onOpenCarRgbStudio: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accentColor by animateColorAsState(
@@ -240,6 +247,28 @@ fun MusicFullPlayerSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                if (onToggleOfflineDownload != null && !track.isLiveRadio) {
+                    IconButton(
+                        onClick = onToggleOfflineDownload,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        if (isDownloading) {
+                            CircularProgressIndicator(
+                                color = VerifiedGreen,
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                                contentDescription = if (isDownloaded) "Downloaded Offline" else "Save to Offline Vault",
+                                tint = if (isDownloaded) VerifiedGreen else TextSecondary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
                 }
 
                 IconButton(
@@ -572,6 +601,36 @@ fun MusicFullPlayerSheet(
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary
                         )
+                    }
+                }
+
+                if (onOpenCarRgbStudio != null) {
+                    Surface(
+                        onClick = onOpenCarRgbStudio,
+                        shape = RoundedCornerShape(999.dp),
+                        color = ElectricCyanContainer,
+                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("full_player_car_rgb_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Palette,
+                                contentDescription = "Car RGB Studio",
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Car RGB",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = ElectricCyan
+                            )
+                        }
                     }
                 }
             }

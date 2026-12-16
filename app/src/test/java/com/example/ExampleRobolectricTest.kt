@@ -15,10 +15,10 @@ import org.robolectric.annotation.Config
 class ExampleRobolectricTest {
 
     @Test
-    fun `app_name string is WebNexus`() {
+    fun `app_name string is Naxora`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("WebNexus", appName)
+        assertEquals("Naxora", appName)
     }
 
     @Test

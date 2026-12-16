@@ -1,6 +1,6 @@
 {
-  "name": "WebNexus",
-  "description": "AI-powered website discovery app that understands natural language tasks and directs you to verified online tools and official services.",
+  "name": "Naxora",
+  "description": "All-in-one smart discovery, movies, original music with car RGB light show, and live UFC sports hub.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

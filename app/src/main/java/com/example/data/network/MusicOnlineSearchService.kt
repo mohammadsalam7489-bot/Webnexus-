@@ -96,88 +96,94 @@ object MusicOnlineSearchService {
             .build()
     }
 
+    private val aiTrackPattern = Regex(
+        "\\b(ai\\s+(cover|version|generated|song|music|voice|remix|mashup|duet|track)|made\\s+with\\s+ai|generated\\s+by\\s+ai|created\\s+by\\s+ai|suno\\s*ai|suno\\.ai|udio|voice\\s+clone|deepfake)\\b|\\((ai|ai\\s+cover|ai\\s+version)\\)|\\[(ai|ai\\s+cover|ai\\s+version)\\]",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val nonVocalOrInstrumentalPattern = Regex(
+        "\\b(instrumental|no\\s+vocals?|no\\s+voice|without\\s+vocals?|without\\s+voice|vocal\\s*less|karaoke|minus\\s+one|bgm|background\\s+music|background\\s+score|theme\\s+music|type\\s+beat|beat\\s+only|only\\s+beat|beats\\s+only|only\\s+music|music\\s+only|tune\\s+only|only\\s+tune|dhun|ringtone|caller\\s*tune|hello\\s*tune|flute\\s+version|piano\\s+version|guitar\\s+version|violin\\s+version|saxophone\\s+version|orchestral\\s+version|lullaby|sleep\\s+music|meditation\\s+music|study\\s+music|focus\\s+music|brazilian\\s+phonk|sigma\\s+phonk|phonk\\s+beat|vibrate|vibration|bass\\s+test|subwoofer\\s+test|binaural|white\\s+noise|brown\\s+noise|pink\\s+noise|rain\\s+sound|thunder\\s+sound|asmr|432\\s*hz|528\\s*hz|8d\\s+audio|30s\\s+preview|30\\s+sec|teaser|fm\\s+radio|live\\s+radio|mirchi\\s+fm|radio\\s+city|red\\s+fm)\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    internal fun isOriginalFullVocalSong(track: MusicTrack): Boolean {
+        if (track.isLiveRadio || !track.isFullStream) return false
+        if (track.previewAudioUrl.isNullOrBlank()) return false
+        if (track.id.startsWith("audius_") ||
+            track.id.startsWith("archive_") ||
+            track.id.startsWith("live_") ||
+            track.id.startsWith("radio_")
+        ) {
+            return false
+        }
+        // Require full-length duration (>= 90s) when duration is known; never allow 30s previews or short clips
+        if (track.durationMillis in 1L..89_999L) return false
+        if ("preview" in track.sourceBadge.lowercase() || "radio" in track.sourceBadge.lowercase()) {
+            return false
+        }
+        val combinedMeta = "${track.title} ${track.artist} ${track.album} ${track.language}"
+        if (aiTrackPattern.containsMatchIn(combinedMeta)) return false
+        if (nonVocalOrInstrumentalPattern.containsMatchIn(combinedMeta)) return false
+        return true
+    }
+
     suspend fun fetchTrendingAdFreeTracks(): List<MusicTrack> = withContext(Dispatchers.IO) {
         coroutineScope {
-            val saavnHindiDeferred = async { searchSaavnSongsConcurrently("hindi viral trending 2025", limit = 8) }
-            val saavnRegionalDeferred = async { searchSaavnSongsConcurrently("pawan singh bhojpuri pushpa 2", limit = 6) }
+            val saavnHindiDeferred = async { searchSaavnSongsConcurrently("hindi viral trending 2025", limit = 12) }
+            val saavnRegionalDeferred = async { searchSaavnSongsConcurrently("pawan singh bhojpuri pushpa 2", limit = 8) }
+            val saavnPunjabiDeferred = async { searchSaavnSongsConcurrently("karan aujla diljit dosanjh hits", limit = 8) }
             val ytReelsDeferred = async {
                 withTimeoutOrNull(2200L) {
-                    searchYoutubeAudioTracksConcurrently("instagram trending reels song india 2025", limit = 6)
-                }.orEmpty()
-            }
-            val audiusDeferred = async {
-                withTimeoutOrNull(2200L) {
-                    val host = resolveAudiusHost()
-                    fetchAudiusEndpoint(
-                        url = "$host/v1/tracks/trending?app_name=WebNexus&limit=8",
-                        host = host
-                    )
+                    searchYoutubeAudioTracksConcurrently("hindi trending full song 2025", limit = 6)
                 }.orEmpty()
             }
 
-            val fullList = deduplicateTracks(
+            val saavnAll = (saavnHindiDeferred.await() + saavnRegionalDeferred.await() + saavnPunjabiDeferred.await())
+                .distinctBy { it.id }
+                .filter(::isOriginalFullVocalSong)
+            val ytAll = ytReelsDeferred.await().filter(::isOriginalFullVocalSong)
+
+            deduplicateTracks(
                 interleaveAllSources(
-                    saavnSongs = (saavnHindiDeferred.await() + saavnRegionalDeferred.await()).distinctBy { it.id },
-                    ytSongs = ytReelsDeferred.await(),
-                    audiusSongs = audiusDeferred.await(),
+                    saavnSongs = saavnAll,
+                    ytSongs = ytAll,
+                    audiusSongs = emptyList(),
                     archiveSongs = emptyList()
                 )
-            )
-            if (fullList.size >= 8) {
-                fullList.take(24)
-            } else {
-                val itunesBackup = searchItunesSongs("hindi bollywood bhojpuri hits", country = "IN", limit = 12)
-                deduplicateTracks(fullList + itunesBackup).take(24)
-            }
+            ).take(24)
         }
     }
 
     /**
-     * Fetches 100% FULL-LENGTH trending & viral showcase tracks across Meta Reels, Bhojpuri,
-     * South Indian, Bollywood, Punjabi + Live 24/7 Radio with HD cover art.
+     * Fetches 100% FULL-LENGTH original vocal trending & viral showcase tracks
+     * across Meta Reels, Bhojpuri, South Indian, Bollywood, and Punjabi with HD cover art.
      */
     suspend fun fetchViralReelShowcase(): List<MusicTrack> = withContext(Dispatchers.IO) {
         coroutineScope {
-            val host = resolveAudiusHost()
             val viralFullDeferred = MusicCatalogRepository.fullViralShowcaseQueries.map { (query, badge) ->
                 async {
-                    val saavnHit = searchSaavnSongsConcurrently(query, limit = 3)
-                        .firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
+                    val saavnHit = searchSaavnSongsConcurrently(query, limit = 5)
+                        .filter(::isOriginalFullVocalSong)
+                        .firstOrNull { !it.artworkUrl.isNullOrBlank() }
                     val hit = saavnHit
-                        ?: searchYoutubeAudioTracksConcurrently(query, limit = 3)
-                            .firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
-                        ?: run {
-                            val encoded = URLEncoder.encode(query, "UTF-8")
-                            fetchAudiusEndpoint(
-                                url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=4",
-                                host = host
-                            ).firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
-                        }
-                        ?: searchItunesSongs(query, country = "IN", limit = 3)
-                            .firstOrNull { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
+                        ?: searchYoutubeAudioTracksConcurrently(query, limit = 4)
+                            .filter(::isOriginalFullVocalSong)
+                            .firstOrNull { !it.artworkUrl.isNullOrBlank() }
                     hit?.copy(viralBadge = badge)
                 }
             }
 
             val trendingSaavnDeferred = async {
-                searchSaavnSongsConcurrently("trending reels hindi 2025", limit = 6)
-                    .filter { !it.artworkUrl.isNullOrBlank() && !it.previewAudioUrl.isNullOrBlank() }
-                    .take(3)
+                searchSaavnSongsConcurrently("trending bollywood hindi 2025", limit = 10)
+                    .filter { !it.artworkUrl.isNullOrBlank() && isOriginalFullVocalSong(it) }
+                    .take(4)
                     .mapIndexed { idx, track ->
                         track.copy(viralBadge = if (idx == 0) "TRENDING #1" else "TRENDING")
                     }
             }
 
-            val radioDeferred = async {
-                fetchLiveRadioStations(queryOrTag = "bollywood", byTag = true, limit = 4)
-                    .filter { !it.previewAudioUrl.isNullOrBlank() }
-                    .take(2)
-                    .map { it.copy(viralBadge = "LIVE RADIO") }
-            }
-
             val viralFull = viralFullDeferred.awaitAll().filterNotNull()
             val trendingFull = trendingSaavnDeferred.await()
-            val liveRadio = radioDeferred.await()
 
             val combined = mutableListOf<MusicTrack>()
             val maxLen = maxOf(viralFull.size, trendingFull.size)
@@ -185,75 +191,48 @@ object MusicOnlineSearchService {
                 if (i < viralFull.size) combined += viralFull[i]
                 if (i < trendingFull.size) combined += trendingFull[i]
             }
-            combined += liveRadio
             combined.distinctBy { it.id }
         }
     }
 
     /**
-     * Fetches songs across JioSaavn Mirrors, Piped/Invidious YT Audio,
-     * Audius, Internet Archive, iTunes India, and 24/7 Live Radio for any MusicMood and page.
+     * Fetches 100% full-length original vocal songs from JioSaavn Mirrors and YouTube Music Audio
+     * for any MusicMood and page — excluding AI, instrumental/dhun, vibrate, preview, and FM feeds.
      */
     suspend fun fetchLiveMoodFeed(mood: MusicMood, page: Int = 0): List<MusicTrack> = withContext(Dispatchers.IO) {
         val saavnQuery = MusicCatalogRepository.getSaavnMoodQuery(mood, page)
         val ytQuery = MusicCatalogRepository.getYtMusicMoodQuery(mood, page)
-        val (_, audiusQuery) = MusicCatalogRepository.getMoodQueryPair(mood, page)
-        val archiveQuery = MusicCatalogRepository.getArchiveMoodQuery(mood, page)
-        val radioTag = MusicCatalogRepository.getRadioTagForMood(mood)
+        val fallbackQuery = MusicCatalogRepository.getSaavnMoodQuery(mood, page + 1)
 
         coroutineScope {
             val saavnDeferred = async {
-                searchSaavnSongsConcurrently(saavnQuery, limit = 18)
+                searchSaavnSongsConcurrently(saavnQuery, limit = 22)
+                    .filter(::isOriginalFullVocalSong)
             }
-            val ytDeferred = async {
-                withTimeoutOrNull(2500L) {
-                    searchYoutubeAudioTracksConcurrently(ytQuery, limit = 8)
-                }.orEmpty()
-            }
-            val audiusDeferred = async {
-                withTimeoutOrNull(2500L) {
-                    val host = resolveAudiusHost()
-                    val url = if (audiusQuery.isBlank()) {
-                        val offset = page * 8
-                        "$host/v1/tracks/trending?app_name=WebNexus&limit=8&offset=$offset"
-                    } else {
-                        val encoded = URLEncoder.encode(audiusQuery, "UTF-8")
-                        "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=8"
-                    }
-                    fetchAudiusEndpoint(url = url, host = host)
-                }.orEmpty()
-            }
-            val archiveDeferred = async {
-                withTimeoutOrNull(2400L) {
-                    fetchArchiveAudioTracks(archiveQuery, maxDocs = 3)
-                }.orEmpty()
-            }
-            val radioDeferred = async {
-                if (page == 0) {
-                    withTimeoutOrNull(2200L) {
-                        fetchLiveRadioStations(queryOrTag = radioTag, byTag = true, limit = 4).take(2)
-                    }.orEmpty()
+            val saavnMoreDeferred = async {
+                if (!fallbackQuery.equals(saavnQuery, ignoreCase = true)) {
+                    searchSaavnSongsConcurrently(fallbackQuery, limit = 10)
+                        .filter(::isOriginalFullVocalSong)
                 } else {
                     emptyList()
                 }
             }
+            val ytDeferred = async {
+                withTimeoutOrNull(2500L) {
+                    searchYoutubeAudioTracksConcurrently(ytQuery, limit = 8)
+                        .filter(::isOriginalFullVocalSong)
+                }.orEmpty()
+            }
 
-            val fullTracks = deduplicateTracks(
+            val saavnCombined = (saavnDeferred.await() + saavnMoreDeferred.await()).distinctBy { it.id }
+            deduplicateTracks(
                 interleaveAllSources(
-                    saavnSongs = saavnDeferred.await(),
+                    saavnSongs = saavnCombined,
                     ytSongs = ytDeferred.await(),
-                    audiusSongs = audiusDeferred.await(),
-                    archiveSongs = archiveDeferred.await()
+                    audiusSongs = emptyList(),
+                    archiveSongs = emptyList()
                 )
             )
-            val tracksWithBackup = if (fullTracks.size >= 4) {
-                fullTracks
-            } else {
-                val itunesBackup = searchItunesSongs(saavnQuery, country = "IN", limit = 14)
-                deduplicateTracks(fullTracks + itunesBackup)
-            }
-            val stations = radioDeferred.await()
-            if (stations.isEmpty()) tracksWithBackup else deduplicateTracks(tracksWithBackup + stations)
         }
     }
 
@@ -279,7 +258,7 @@ object MusicOnlineSearchService {
             ?.takeIf { it.length >= 3 && !it.equals("Featured Artist", ignoreCase = true) }
 
         coroutineScope {
-            val moodDeferred = async { searchSaavnSongsConcurrently(moodQuery, limit = 16) }
+            val moodDeferred = async { searchSaavnSongsConcurrently(moodQuery, limit = 18) }
             val artistMixDeferred = async {
                 if (!artistQuery.isNullOrBlank()) {
                     searchSaavnSongsConcurrently("$artistQuery top songs", limit = 10)
@@ -289,12 +268,12 @@ object MusicOnlineSearchService {
             }
             val relatedDeferred = async {
                 val altMood = relatedMoods.firstOrNull() ?: MusicMood.BOLLYWOOD
-                searchSaavnSongsConcurrently(MusicCatalogRepository.getSaavnMoodQuery(altMood, page), limit = 8)
+                searchSaavnSongsConcurrently(MusicCatalogRepository.getSaavnMoodQuery(altMood, page), limit = 10)
             }
 
             val combined = deduplicateTracks(
                 (artistMixDeferred.await().take(4) + moodDeferred.await() + relatedDeferred.await())
-                    .filter { !it.isLiveRadio && !it.previewAudioUrl.isNullOrBlank() }
+                    .filter(::isOriginalFullVocalSong)
             )
             combined.filter { candidate ->
                 canonicalTrackKey(candidate) !in blockedKeys
@@ -304,7 +283,7 @@ object MusicOnlineSearchService {
 
     /**
      * Fast Spotify-scale in-app search (~0.5s–1.8s) using fastest-mirror racing,
-     * 5-minute TTL caching, and strict canonical song deduplication.
+     * 5-minute TTL caching, strict canonical song deduplication, and original vocal-only filtering.
      */
     suspend fun searchOnlineSongs(query: String): MusicOnlineSearchState = withContext(Dispatchers.IO) {
         val cleaned = cleanMusicQuery(query)
@@ -315,8 +294,9 @@ object MusicOnlineSearchService {
         val cacheKey = cleaned.lowercase()
         val now = System.currentTimeMillis()
         searchResultCache[cacheKey]?.let { (cached, ts) ->
-            if (now - ts < SEARCH_CACHE_TTL_MS && cached.isNotEmpty()) {
-                return@withContext MusicOnlineSearchState.Results(query = query.trim(), tracks = cached)
+            val filteredCached = cached.filter(::isOriginalFullVocalSong)
+            if (now - ts < SEARCH_CACHE_TTL_MS && filteredCached.isNotEmpty()) {
+                return@withContext MusicOnlineSearchState.Results(query = query.trim(), tracks = filteredCached)
             }
         }
 
@@ -325,11 +305,11 @@ object MusicOnlineSearchService {
 
         val combined = coroutineScope {
             val saavnPrimaryDeferred = async {
-                searchSaavnSongsConcurrently(cleaned, limit = 20)
+                searchSaavnSongsConcurrently(cleaned, limit = 24)
             }
             val saavnSimplifiedDeferred = async {
                 if (simplified.isNotBlank() && !simplified.equals(cleaned, ignoreCase = true)) {
-                    searchSaavnSongsConcurrently(simplified, limit = 12)
+                    searchSaavnSongsConcurrently(simplified, limit = 14)
                 } else {
                     emptyList()
                 }
@@ -339,82 +319,29 @@ object MusicOnlineSearchService {
                     searchYoutubeAudioTracksConcurrently(cleaned, limit = 10)
                 }.orEmpty()
             }
-            val itunesIndiaDeferred = async {
-                withTimeoutOrNull(2200L) {
-                    searchItunesSongs(cleaned, country = "IN", limit = 14)
-                }.orEmpty()
-            }
-            val audiusPrimaryDeferred = async {
-                withTimeoutOrNull(2200L) {
-                    val host = resolveAudiusHost()
-                    val encoded = URLEncoder.encode(cleaned, "UTF-8")
-                    fetchAudiusEndpoint(
-                        url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=8",
-                        host = host
-                    )
-                }.orEmpty()
-            }
-            val smartRadioTag = MusicCatalogRepository.inferSmartRadioTag(cleaned)
-            val radioBySmartTagDeferred = async {
-                withTimeoutOrNull(1800L) {
-                    fetchLiveRadioStations(queryOrTag = smartRadioTag, byTag = true, limit = 3)
-                }.orEmpty()
-            }
 
-            val saavnHits = (saavnPrimaryDeferred.await() + saavnSimplifiedDeferred.await()).distinctBy { it.id }
-            var ytHits = ytPrimaryDeferred.await()
+            val saavnHits = (saavnPrimaryDeferred.await() + saavnSimplifiedDeferred.await())
+                .distinctBy { it.id }
+                .filter(::isOriginalFullVocalSong)
+            var ytHits = ytPrimaryDeferred.await().filter(::isOriginalFullVocalSong)
             if (ytHits.isEmpty() && saavnHits.size < 6 && simplified.isNotBlank() && !simplified.equals(cleaned, ignoreCase = true)) {
                 ytHits = withTimeoutOrNull(1800L) {
                     searchYoutubeAudioTracksConcurrently(simplified, limit = 8)
-                }.orEmpty()
-            }
-            val primaryAudius = audiusPrimaryDeferred.await()
-            val allAudius = if (saavnHits.size + ytHits.size + primaryAudius.size < 6) {
-                val host = resolveAudiusHost()
-                val tokens = cleaned.split(" ").filter { it.length >= 3 }
-                val extra = withTimeoutOrNull(1800L) {
-                    buildAudiusExpansionTerms(cleaned, tokens).map { term ->
-                        async {
-                            val encoded = URLEncoder.encode(term, "UTF-8")
-                            fetchAudiusEndpoint(
-                                url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=5",
-                                host = host
-                            )
-                        }
-                    }.awaitAll().flatten()
-                }.orEmpty()
-                (primaryAudius + extra).distinctBy { it.id }
-            } else {
-                primaryAudius
-            }
-
-            val archiveHits = if (saavnHits.size + ytHits.size + allAudius.size < 5) {
-                withTimeoutOrNull(2000L) {
-                    fetchArchiveAudioTracks(cleaned, maxDocs = 4)
-                }.orEmpty()
-            } else {
-                emptyList()
-            }
-
-            val itunesHits = itunesIndiaDeferred.await().let { hits ->
-                if (hits.isNotEmpty() || simplified.isBlank() || saavnHits.size >= 6) hits
-                else searchItunesSongs(simplified, country = "IN", limit = 12)
+                }.orEmpty().filter(::isOriginalFullVocalSong)
             }
 
             val fullSongs = interleaveSearchResults(
                 query = cleaned,
                 saavnSongs = saavnHits,
                 ytSongs = ytHits,
-                audiusSongs = allAudius,
-                archiveSongs = archiveHits
+                audiusSongs = emptyList(),
+                archiveSongs = emptyList()
             )
 
-            val dedupedSongs = deduplicateTracks(
-                tracks = fullSongs + itunesHits,
+            deduplicateTracks(
+                tracks = fullSongs,
                 preserveVariantTags = preserveMixVariants
             )
-            val radios = radioBySmartTagDeferred.await().distinctBy { it.id }.take(2)
-            (dedupedSongs + radios).distinctBy { it.id }
         }
 
         if (combined.isNotEmpty()) {
@@ -426,7 +353,7 @@ object MusicOnlineSearchService {
         } else {
             MusicOnlineSearchState.Empty(
                 query = query.trim(),
-                message = "No exact match for \"${query.trim()}\". Try song or singer name."
+                message = "No full original song found for \"${query.trim()}\". Try song or singer name."
             )
         }
     }
@@ -1264,11 +1191,13 @@ object MusicOnlineSearchService {
         val cleaned = cleanMusicQuery("$title $artist")
         if (cleaned.length < 2) return@withContext null
 
-        val saavnHit = searchSaavnSongsConcurrently(cleaned, limit = 4)
+        val saavnHit = searchSaavnSongsConcurrently(cleaned, limit = 6)
+            .filter(::isOriginalFullVocalSong)
             .firstOrNull { !it.previewAudioUrl.isNullOrBlank() }?.previewAudioUrl
         if (!saavnHit.isNullOrBlank()) return@withContext saavnHit
 
-        val ytHit = searchYoutubeAudioTracksConcurrently(cleaned, limit = 3)
+        val ytHit = searchYoutubeAudioTracksConcurrently(cleaned, limit = 4)
+            .filter(::isOriginalFullVocalSong)
             .firstOrNull { !it.previewAudioUrl.isNullOrBlank() }?.previewAudioUrl
         if (!ytHit.isNullOrBlank()) {
             val resolvedYt = resolveFinalStreamUrl(ytHit, false)
@@ -1276,18 +1205,7 @@ object MusicOnlineSearchService {
                 return@withContext resolvedYt
             }
         }
-
-        val host = resolveAudiusHost()
-        val encoded = URLEncoder.encode(cleaned, "UTF-8")
-        val audiusHit = fetchAudiusEndpoint(
-            url = "$host/v1/tracks/search?query=$encoded&app_name=WebNexus&limit=5",
-            host = host
-        ).firstOrNull { !it.previewAudioUrl.isNullOrBlank() }?.previewAudioUrl
-        if (!audiusHit.isNullOrBlank()) return@withContext audiusHit
-
-        fetchArchiveAudioTracks(cleaned, maxDocs = 3)
-            .firstOrNull { !it.previewAudioUrl.isNullOrBlank() }
-            ?.previewAudioUrl
+        null
     }
 
     /**

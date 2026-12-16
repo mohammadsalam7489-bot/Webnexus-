@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.SoftViolet
@@ -78,10 +79,10 @@ private data class IconShardSpec(
 
 private val IconShards = listOf(
     IconShardSpec(0.0f, 0.0f, 0.5f, 0.0f, -0.58f, -0.92f, -34f, ElectricCyan),
-    IconShardSpec(0.5f, 0.0f, 1.0f, 0.0f, 0.56f, -0.94f, 38f, SoftViolet),
+    IconShardSpec(0.5f, 0.0f, 1.0f, 0.0f, 0.56f, -0.94f, 38f, ChampagneGold),
     IconShardSpec(1.0f, 0.0f, 1.0f, 0.5f, 0.96f, -0.45f, 44f, ElectricCyan),
     IconShardSpec(1.0f, 0.5f, 1.0f, 1.0f, 0.92f, 0.54f, -36f, SoftViolet),
-    IconShardSpec(1.0f, 1.0f, 0.5f, 1.0f, 0.52f, 0.95f, 40f, ElectricCyan),
+    IconShardSpec(1.0f, 1.0f, 0.5f, 1.0f, 0.52f, 0.95f, 40f, ChampagneGold),
     IconShardSpec(0.5f, 1.0f, 0.0f, 1.0f, -0.54f, 0.94f, -42f, SoftViolet),
     IconShardSpec(0.0f, 1.0f, 0.0f, 0.5f, -0.95f, 0.48f, 35f, ElectricCyan),
     IconShardSpec(0.0f, 0.5f, 0.0f, 0.0f, -0.92f, -0.50f, -38f, SoftViolet)
@@ -93,7 +94,7 @@ fun WebNexusSplashOverlay(
     onFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val iconBitmap = ImageBitmap.imageResource(id = R.drawable.webnexus_icon_art_1796744469529)
+    val iconBitmap = ImageBitmap.imageResource(id = R.drawable.noxora_icon_art)
 
     // Animation timelines
     val introScale = remember { Animatable(0.76f) }
@@ -379,7 +380,7 @@ fun WebNexusSplashOverlay(
                 )
         ) {
             Image(
-                painter = painterResource(id = R.drawable.webnexus_icon_art_1796744469529),
+                painter = painterResource(id = R.drawable.noxora_icon_art),
                 contentDescription = stringResource(R.string.app_name),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -405,7 +406,7 @@ fun WebNexusSplashOverlay(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "SMART WEB DISCOVERY",
+                text = "MEDIA • CINEMA • MUSIC • UFC",
                 style = MaterialTheme.typography.labelMedium.copy(
                     letterSpacing = 2.4.sp,
                     fontWeight = FontWeight.SemiBold

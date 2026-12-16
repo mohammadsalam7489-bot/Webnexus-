@@ -47,11 +47,12 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
@@ -95,10 +96,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.LocalPhoneAudioHelper
 import com.example.data.local.MusicCatalogRepository
+import com.example.data.local.OfflineMusicManager
 import com.example.data.network.MusicOnlineSearchService
 import com.example.data.network.MusicOnlineSearchState
 import com.example.model.MusicMood
@@ -109,8 +112,9 @@ import com.example.service.MusicPlaybackService
 import com.example.service.MusicRgbStateHolder
 import com.example.service.MusicSleepTimerManager
 import com.example.ui.components.BmwRgbAmbientOverlay
-import com.example.ui.components.BmwRgbEditionStyle
 import com.example.ui.components.CarEdition
+import com.example.ui.components.CarRgbCustomSheet
+import com.example.ui.components.CarRgbPrefsStore
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBg
@@ -135,8 +139,7 @@ import org.json.JSONObject
 enum class MusicSubTab(val label: String) {
     DISCOVER("Home"),
     ONLINE_SEARCH("Search"),
-    LIVE_RADIO("Radio"),
-    MY_PHONE_SONGS("Local MP3"),
+    MY_PHONE_SONGS("Offline"),
     FAVORITES("Liked")
 }
 
@@ -144,6 +147,7 @@ enum class MusicSubTab(val label: String) {
 @Composable
 fun MusicPremiumScreen(
     initialOpenRgbShowNonce: Int = 0,
+    showBackButton: Boolean = true,
     onOpenUrl: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -166,23 +170,24 @@ fun MusicPremiumScreen(
     var showFullPlayerSheet by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
+    var showCarRgbCustomSheet by remember { mutableStateOf(false) }
     LaunchedEffect(isRgbShowActive) {
         if (isRgbShowActive) {
             showFullPlayerSheet = false
             showQueueSheet = false
             showSleepTimerDialog = false
+            showCarRgbCustomSheet = false
         }
     }
 
     var bmwAutoAmbientEnabled by remember {
         mutableStateOf(prefs.getBoolean("bmw_auto_ambient_enabled", true))
     }
+    var rgbCustomization by remember {
+        mutableStateOf(CarRgbPrefsStore.load(context))
+    }
     var bmwEdgeStyle by remember {
-        val savedName = prefs.getString("car_edge_edition", prefs.getString("bmw_edge_style", null))
-        mutableStateOf(
-            CarEdition.entries.firstOrNull { it.name == savedName || it.id == savedName }
-                ?: CarEdition.BMW_M
-        )
+        mutableStateOf(rgbCustomization.edition)
     }
 
     // Spotify Sleep Timer, Shuffle, Repeat Loop, Speed, Recently Played & Group Radio
@@ -213,6 +218,21 @@ fun MusicPremiumScreen(
         mutableStateListOf<MusicTrack>().apply {
             addAll(LocalPhoneAudioHelper.loadSavedPhoneTracks(context))
         }
+    }
+
+    LaunchedEffect(Unit) {
+        OfflineMusicManager.init(context)
+    }
+
+    val downloadedTracks by OfflineMusicManager.downloadedTracks.collectAsStateWithLifecycle()
+    val downloadingIds by OfflineMusicManager.downloadingIds.collectAsStateWithLifecycle()
+    var offlineFilterMode by rememberSaveable { mutableStateOf("ALL") }
+
+    val isDownloaded: (String) -> Boolean = { trackId ->
+        OfflineMusicManager.isDownloaded(trackId)
+    }
+    val isDownloading: (String) -> Boolean = { trackId ->
+        OfflineMusicManager.isDownloading(trackId)
     }
 
     // Favorites persistence
@@ -275,35 +295,6 @@ fun MusicPremiumScreen(
         }
     }
 
-    // Live 24/7 Radio Stations Cache
-    var selectedRadioPresetId by rememberSaveable {
-        mutableStateOf(MusicCatalogRepository.radioPresets.first().id)
-    }
-    val radioStationsCache = remember { mutableStateMapOf<String, List<MusicTrack>>() }
-    var isLoadingRadio by remember { mutableStateOf(false) }
-
-    val loadRadioPreset: (String, String, Boolean) -> Unit = { cacheKey, queryOrTag, byTag ->
-        scope.launch {
-            isLoadingRadio = true
-            val fetched = MusicOnlineSearchService.fetchLiveRadioStations(
-                queryOrTag = queryOrTag,
-                byTag = byTag,
-                limit = 24
-            )
-            fetched.forEach { if (it.id in favoriteIds) favoriteTracksMap[it.id] = it }
-            radioStationsCache[cacheKey] = fetched
-            isLoadingRadio = false
-        }
-    }
-
-    LaunchedEffect(activeTab, selectedRadioPresetId) {
-        if (activeTab == MusicSubTab.LIVE_RADIO && radioStationsCache[selectedRadioPresetId].isNullOrEmpty()) {
-            val preset = MusicCatalogRepository.radioPresets.firstOrNull { it.id == selectedRadioPresetId }
-                ?: MusicCatalogRepository.radioPresets.first()
-            loadRadioPreset(preset.id, preset.searchTag, true)
-        }
-    }
-
     // Live Online Search + Trending Full Ad-Free Songs
     var onlineSearchState by remember { mutableStateOf<MusicOnlineSearchState>(MusicOnlineSearchState.Idle) }
     var trendingAdFreeTracks by remember { mutableStateOf<List<MusicTrack>>(emptyList()) }
@@ -363,13 +354,18 @@ fun MusicPremiumScreen(
         }
     }
 
-    val visiblePhoneTracks by remember(searchQuery, savedPhoneTracks.size) {
+    val visibleOfflineTracks by remember(searchQuery, savedPhoneTracks.size, downloadedTracks, offlineFilterMode) {
         derivedStateOf {
+            val base = when (offlineFilterMode) {
+                "DOWNLOADED" -> downloadedTracks
+                "DEVICE" -> savedPhoneTracks.toList()
+                else -> (downloadedTracks + savedPhoneTracks).distinctBy { it.id }
+            }
             val q = searchQuery.trim().lowercase()
             if (q.isBlank()) {
-                savedPhoneTracks.toList()
+                base
             } else {
-                savedPhoneTracks.filter { t ->
+                base.filter { t ->
                     t.title.lowercase().contains(q) ||
                         t.artist.lowercase().contains(q) ||
                         t.album.lowercase().contains(q)
@@ -378,16 +374,18 @@ fun MusicPremiumScreen(
         }
     }
 
-    val activeRadioTracks = radioStationsCache[selectedRadioPresetId].orEmpty()
+    val visiblePhoneTracks by remember(visibleOfflineTracks) {
+        derivedStateOf { visibleOfflineTracks }
+    }
 
-    val visibleFavorites by remember(favoriteIds, activeMoodTracks, activeRadioTracks, viralReelTracks, trendingAdFreeTracks) {
+    val visibleFavorites by remember(favoriteIds, activeMoodTracks, viralReelTracks, trendingAdFreeTracks, downloadedTracks) {
         derivedStateOf {
             val allKnown = (
                 viralReelTracks +
                     activeMoodTracks +
-                    activeRadioTracks +
                     trendingAdFreeTracks +
                     savedPhoneTracks +
+                    downloadedTracks +
                     favoriteTracksMap.values
                 ).associateBy { it.id }
             favoriteIds.mapNotNull { allKnown[it] }
@@ -425,6 +423,31 @@ fun MusicPremiumScreen(
     var currentPositionMs by remember { mutableLongStateOf(0L) }
     var totalDurationMs by remember { mutableLongStateOf(0L) }
     var pendingPlayAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val toggleOfflineDownload: (MusicTrack) -> Unit = { track ->
+        if (track.isLiveRadio) {
+            playerStatusNote = "Live radio cannot be saved offline"
+        } else if (OfflineMusicManager.isDownloaded(track.id)) {
+            val removed = OfflineMusicManager.removeDownloadedTrack(context, track.id)
+            if (removed) {
+                playerStatusNote = "Removed \"${track.title}\" from Offline Vault"
+            }
+        } else if (OfflineMusicManager.isDownloading(track.id)) {
+            playerStatusNote = "Download already in progress..."
+        } else {
+            playerStatusNote = "Downloading \"${track.title}\" (320kbps)..."
+            scope.launch {
+                val result = OfflineMusicManager.downloadTrack(context, track) { status ->
+                    playerStatusNote = status
+                }
+                result.onSuccess {
+                    playerStatusNote = "Saved \"${track.title}\" to Offline Vault!"
+                }.onFailure { err ->
+                    playerStatusNote = "Download failed: ${err.message ?: "Network error"}"
+                }
+            }
+        }
+    }
 
     val syncFromController: (MediaController) -> Unit = { controller ->
         isShuffleEnabled = controller.shuffleModeEnabled
@@ -528,7 +551,7 @@ fun MusicPremiumScreen(
                             playerStatusNote = if (isLocal) {
                                 "File unavailable. Re-add from Local MP3."
                             } else {
-                                "Stream busy. Tap Next or try Radio."
+                                "Stream busy. Tap Next song."
                             }
                         }
                     }
@@ -581,7 +604,6 @@ fun MusicPremiumScreen(
         when (activeTab) {
             MusicSubTab.ONLINE_SEARCH -> (onlineSearchState as? MusicOnlineSearchState.Results)?.tracks
                 ?: trendingAdFreeTracks
-            MusicSubTab.LIVE_RADIO -> activeRadioTracks
             MusicSubTab.MY_PHONE_SONGS -> visiblePhoneTracks
             MusicSubTab.FAVORITES -> visibleFavorites
             MusicSubTab.DISCOVER -> visibleDiscoverTracks.ifEmpty { viralReelTracks }
@@ -858,9 +880,9 @@ fun MusicPremiumScreen(
             }
         } else {
             val directPreview = track.previewAudioUrl
-            if (!directPreview.isNullOrBlank() && (track.isFullStream || track.isLiveRadio || directPreview.startsWith("content://"))) {
+            if (!directPreview.isNullOrBlank() && (track.isFullStream || track.isLiveRadio || directPreview.startsWith("content://") || directPreview.startsWith("file://"))) {
                 val streamNote = when {
-                    directPreview.startsWith("content://") -> "Offline Audio"
+                    directPreview.startsWith("content://") || directPreview.startsWith("file://") -> "Offline • 320kbps"
                     track.isLiveRadio -> "Live Radio"
                     else -> null
                 }
@@ -1029,8 +1051,8 @@ fun MusicPremiumScreen(
                 Brush.verticalGradient(
                     colors = listOf(
                         ambientGlowColor.copy(alpha = 0.16f),
-                        MidnightBg,
-                        MidnightBg
+                        Color.Transparent,
+                        Color.Transparent
                     )
                 )
             ),
@@ -1047,36 +1069,69 @@ fun MusicPremiumScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MidnightSurfaceElevated)
-                        .testTag("music_premium_back_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = TextPrimary
-                    )
+                if (showBackButton) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(MidnightSurfaceElevated)
+                            .testTag("music_premium_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = TextPrimary
+                        )
+                    }
                 }
 
-                Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
-                    contentDescription = null,
-                    tint = VerifiedGreen,
-                    modifier = Modifier.size(24.dp)
+                com.example.ui.components.LiveNaxoraLogo(
+                    size = 34.dp,
+                    cornerRadius = 10.dp,
+                    primaryAccent = VerifiedGreen,
+                    secondaryAccent = ElectricCyan,
+                    contentDescription = "Naxora Song"
                 )
 
                 Text(
-                    text = "Music",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    text = "Naxora Song",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                     color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+
+                Surface(
+                    onClick = { showCarRgbCustomSheet = true },
+                    shape = RoundedCornerShape(999.dp),
+                    color = ElectricCyanContainer,
+                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("music_header_rgb_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = "Car RGB Studio",
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "RGB",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = ElectricCyan
+                        )
+                    }
+                }
 
                 IconButton(
                     onClick = { showQueueSheet = true },
@@ -1234,8 +1289,7 @@ fun MusicPremiumScreen(
                                         imageVector = when (tab) {
                                             MusicSubTab.DISCOVER -> Icons.Rounded.Home
                                             MusicSubTab.ONLINE_SEARCH -> Icons.Rounded.Search
-                                            MusicSubTab.LIVE_RADIO -> Icons.Rounded.Radio
-                                            MusicSubTab.MY_PHONE_SONGS -> Icons.Rounded.FolderOpen
+                                            MusicSubTab.MY_PHONE_SONGS -> Icons.Rounded.DownloadDone
                                             MusicSubTab.FAVORITES -> Icons.Rounded.Favorite
                                         },
                                         contentDescription = null,
@@ -1245,7 +1299,10 @@ fun MusicPremiumScreen(
                                 label = {
                                     val countSuffix = when (tab) {
                                         MusicSubTab.FAVORITES -> if (favoriteIds.isNotEmpty()) " (${favoriteIds.size})" else ""
-                                        MusicSubTab.MY_PHONE_SONGS -> if (savedPhoneTracks.isNotEmpty()) " (${savedPhoneTracks.size})" else ""
+                                        MusicSubTab.MY_PHONE_SONGS -> {
+                                            val total = (downloadedTracks + savedPhoneTracks).distinctBy { it.id }.size
+                                            if (total > 0) " ($total)" else ""
+                                        }
                                         else -> ""
                                     }
                                     Text("${tab.label}$countSuffix")
@@ -1273,16 +1330,17 @@ fun MusicPremiumScreen(
                     // 3. Spotify 2-Column Quick-Access Tiles
                     item {
                         MusicHeroVinylBanner(
-                            loadedLibraryCount = activeMoodTracks.size + viralReelTracks.size + activeRadioTracks.size,
+                            loadedLibraryCount = activeMoodTracks.size + viralReelTracks.size,
                             favoritesCount = favoriteIds.size,
                             phoneSongsCount = savedPhoneTracks.size,
+                            offlineVaultCount = (downloadedTracks + savedPhoneTracks).distinctBy { it.id }.size,
                             onJumpToOnlineSearch = {
                                 activeTab = MusicSubTab.ONLINE_SEARCH
                                 if (onlineSearchState is MusicOnlineSearchState.Idle && searchQuery.trim().length >= 2) {
                                     triggerOnlineSearch(searchQuery)
                                 }
                             },
-                            onJumpToLiveRadio = { activeTab = MusicSubTab.LIVE_RADIO },
+                            onOpenOfflineVault = { activeTab = MusicSubTab.MY_PHONE_SONGS },
                             onPickPhoneSongs = { pickPhoneAudioLauncher.launch(arrayOf("audio/*")) },
                             onSelectMoodGroup = { mood ->
                                 selectedMood = mood
@@ -1426,8 +1484,11 @@ fun MusicPremiumScreen(
                                     isPlayingNow = isAudioPlaying,
                                     isBufferingThisTrack = activePlayerTrack?.id == track.id && isAudioBuffering,
                                     isFavorite = track.id in favoriteIds,
+                                    isDownloaded = isDownloaded(track.id),
+                                    isDownloading = isDownloading(track.id),
                                     onPlayClick = { playTrack(track) },
                                     onToggleFavorite = { toggleFavorite(track) },
+                                    onToggleOfflineDownload = { toggleOfflineDownload(track) },
                                     onAddToQueue = { addToQueue(track) }
                                 )
                             }
@@ -1457,129 +1518,6 @@ fun MusicPremiumScreen(
                                         )
                                     }
                                 }
-                            }
-                        }
-                    }
-
-                    MusicSubTab.LIVE_RADIO -> {
-                        item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(MusicCatalogRepository.radioPresets) { preset ->
-                                    val isSel = selectedRadioPresetId == preset.id
-                                    FilterChip(
-                                        selected = isSel,
-                                        onClick = {
-                                            selectedRadioPresetId = preset.id
-                                            loadRadioPreset(preset.id, preset.searchTag, true)
-                                        },
-                                        label = { Text(preset.label) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = VerifiedGreenBg,
-                                            selectedLabelColor = VerifiedGreen,
-                                            containerColor = MidnightSurfaceElevated,
-                                            labelColor = TextSecondary
-                                        ),
-                                        border = FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = isSel,
-                                            borderColor = MidnightBorder,
-                                            selectedBorderColor = VerifiedGreen.copy(alpha = 0.6f)
-                                        )
-                                    )
-                                }
-                            }
-                        }
-
-                        if (searchQuery.trim().length >= 2) {
-                            item {
-                                OutlinedButton(
-                                    onClick = {
-                                        focusManager.clearFocus()
-                                        val customKey = "custom_${searchQuery.trim().lowercase()}"
-                                        selectedRadioPresetId = customKey
-                                        loadRadioPreset(customKey, searchQuery.trim(), false)
-                                    },
-                                    border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.6f)),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Rounded.Radio, contentDescription = null, tint = OfficialGold, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Find 24/7 Live Radio for \"${searchQuery.trim()}\"",
-                                        color = OfficialGold,
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                }
-                            }
-                        }
-
-                        if (isLoadingRadio && activeRadioTracks.isEmpty()) {
-                            item {
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = MidnightSurfaceElevated,
-                                    border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.35f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(18.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        CircularProgressIndicator(color = VerifiedGreen, modifier = Modifier.size(22.dp))
-                                        Text(
-                                            text = "Tuning 24/7 nonstop music radio stations...",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = TextPrimary
-                                        )
-                                    }
-                                }
-                            }
-                        } else if (activeRadioTracks.isEmpty()) {
-                            item {
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = MidnightSurfaceElevated,
-                                    border = BorderStroke(1.dp, MidnightBorder),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Text(
-                                            text = "Is category ka live radio station abhi load nahi hua. Dusri category try karo ya retry karo.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = OfficialGold
-                                        )
-                                        OutlinedButton(
-                                            onClick = {
-                                                val preset = MusicCatalogRepository.radioPresets.firstOrNull { it.id == selectedRadioPresetId }
-                                                    ?: MusicCatalogRepository.radioPresets.first()
-                                                loadRadioPreset(preset.id, preset.searchTag, true)
-                                            },
-                                            border = BorderStroke(1.dp, VerifiedGreen),
-                                            modifier = Modifier.minimumInteractiveComponentSize()
-                                        ) {
-                                            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = VerifiedGreen, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Retry Live Radio", color = VerifiedGreen)
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            items(activeRadioTracks, key = { "radio_${it.id}" }) { station ->
-                                MusicTrackRowCard(
-                                    track = station,
-                                    isActiveTrack = activePlayerTrack?.id == station.id,
-                                    isPlayingNow = isAudioPlaying,
-                                    isBufferingThisTrack = activePlayerTrack?.id == station.id && isAudioBuffering,
-                                    isFavorite = station.id in favoriteIds,
-                                    onPlayClick = { playTrack(station) },
-                                    onToggleFavorite = { toggleFavorite(station) }
-                                )
                             }
                         }
                     }
@@ -1641,8 +1579,11 @@ fun MusicPremiumScreen(
                                             isPlayingNow = isAudioPlaying,
                                             isBufferingThisTrack = activePlayerTrack?.id == track.id && isAudioBuffering,
                                             isFavorite = track.id in favoriteIds,
+                                            isDownloaded = isDownloaded(track.id),
+                                            isDownloading = isDownloading(track.id),
                                             onPlayClick = { playTrack(track) },
                                             onToggleFavorite = { toggleFavorite(track) },
+                                            onToggleOfflineDownload = { toggleOfflineDownload(track) },
                                             onAddToQueue = { addToQueue(track) }
                                         )
                                     }
@@ -1690,15 +1631,7 @@ fun MusicPremiumScreen(
                                                 color = TextSecondary
                                             )
                                             Button(
-                                                onClick = {
-                                                    val tag = MusicCatalogRepository.inferSmartRadioTag(st.query)
-                                                    val matchingPreset = MusicCatalogRepository.radioPresets.firstOrNull {
-                                                        it.searchTag == tag
-                                                    } ?: MusicCatalogRepository.radioPresets.first()
-                                                    selectedRadioPresetId = matchingPreset.id
-                                                    activeTab = MusicSubTab.LIVE_RADIO
-                                                    loadRadioPreset(matchingPreset.id, matchingPreset.searchTag, true)
-                                                },
+                                                onClick = { activeTab = MusicSubTab.DISCOVER },
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = VerifiedGreen,
                                                     contentColor = TextOnAccent
@@ -1707,11 +1640,11 @@ fun MusicPremiumScreen(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .minimumInteractiveComponentSize()
-                                                    .testTag("music_empty_switch_radio_btn")
+                                                    .testTag("music_empty_back_home_btn")
                                             ) {
-                                                Icon(Icons.Rounded.Radio, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Icon(Icons.Rounded.Home, contentDescription = null, modifier = Modifier.size(18.dp))
                                                 Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Play 24/7 Radio", fontWeight = FontWeight.Bold)
+                                                Text("Browse Top Full Songs", fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -1733,8 +1666,11 @@ fun MusicPremiumScreen(
                                         isPlayingNow = isAudioPlaying,
                                         isBufferingThisTrack = activePlayerTrack?.id == track.id && isAudioBuffering,
                                         isFavorite = track.id in favoriteIds,
+                                        isDownloaded = isDownloaded(track.id),
+                                        isDownloading = isDownloading(track.id),
                                         onPlayClick = { playTrack(track) },
                                         onToggleFavorite = { toggleFavorite(track) },
+                                        onToggleOfflineDownload = { toggleOfflineDownload(track) },
                                         onAddToQueue = { addToQueue(track) }
                                     )
                                 }
@@ -1744,59 +1680,127 @@ fun MusicPremiumScreen(
 
                     MusicSubTab.MY_PHONE_SONGS -> {
                         item {
+                            val totalBytes = remember(downloadedTracks.size) {
+                                OfflineMusicManager.getOfflineTotalSizeBytes(context)
+                            }
+                            val allOfflineCount = (downloadedTracks + savedPhoneTracks).distinctBy { it.id }.size
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = MidnightSurfaceElevated,
                                 border = BorderStroke(1.dp, MidnightBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Text(
-                                        text = "Local Audio (${savedPhoneTracks.size})",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = TextPrimary,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Button(
-                                        onClick = { pickPhoneAudioLauncher.launch(arrayOf("audio/*")) },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = VerifiedGreen,
-                                            contentColor = TextOnAccent
-                                        ),
-                                        shape = RoundedCornerShape(999.dp),
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("music_add_phone_mp3_btn")
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Add MP3", fontWeight = FontWeight.Bold)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DownloadDone,
+                                                    contentDescription = null,
+                                                    tint = VerifiedGreen,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Text(
+                                                    text = "Offline Music Vault",
+                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = TextPrimary
+                                                )
+                                            }
+                                            Text(
+                                                text = "$allOfflineCount Songs • ${OfflineMusicManager.formatBytes(totalBytes)} • 100% Free Forever",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = TextSecondary
+                                            )
+                                        }
+
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Button(
+                                                onClick = { pickPhoneAudioLauncher.launch(arrayOf("audio/*")) },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = VerifiedGreen,
+                                                    contentColor = TextOnAccent
+                                                ),
+                                                shape = RoundedCornerShape(999.dp),
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("music_add_phone_mp3_btn")
+                                            ) {
+                                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Import MP3", fontWeight = FontWeight.Bold)
+                                            }
+
+                                            if (downloadedTracks.isNotEmpty() || savedPhoneTracks.isNotEmpty()) {
+                                                IconButton(
+                                                    onClick = {
+                                                        savedPhoneTracks.clear()
+                                                        LocalPhoneAudioHelper.savePhoneTracks(context, emptyList())
+                                                        OfflineMusicManager.clearAllDownloads(context)
+                                                        playerStatusNote = "Cleared offline vault"
+                                                    },
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("music_clear_phone_mp3_btn")
+                                                ) {
+                                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear Vault", tint = TextSecondary)
+                                                }
+                                            }
+                                        }
                                     }
 
-                                    if (savedPhoneTracks.isNotEmpty()) {
-                                        IconButton(
-                                            onClick = {
-                                                savedPhoneTracks.clear()
-                                                LocalPhoneAudioHelper.savePhoneTracks(context, emptyList())
-                                            },
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .testTag("music_clear_phone_mp3_btn")
-                                        ) {
-                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear All", tint = TextSecondary)
-                                        }
+                                    // Filter Chips: All, Downloaded, Phone MP3s
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FilterChip(
+                                            selected = offlineFilterMode == "ALL",
+                                            onClick = { offlineFilterMode = "ALL" },
+                                            label = { Text("All ($allOfflineCount)") },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = VerifiedGreenBg,
+                                                selectedLabelColor = VerifiedGreen
+                                            )
+                                        )
+                                        FilterChip(
+                                            selected = offlineFilterMode == "DOWNLOADED",
+                                            onClick = { offlineFilterMode = "DOWNLOADED" },
+                                            label = { Text("Downloaded (${downloadedTracks.size})") },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = VerifiedGreenBg,
+                                                selectedLabelColor = VerifiedGreen
+                                            )
+                                        )
+                                        FilterChip(
+                                            selected = offlineFilterMode == "DEVICE",
+                                            onClick = { offlineFilterMode = "DEVICE" },
+                                            label = { Text("Phone MP3s (${savedPhoneTracks.size})") },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = VerifiedGreenBg,
+                                                selectedLabelColor = VerifiedGreen
+                                            )
+                                        )
                                     }
                                 }
                             }
                         }
 
-                        if (visiblePhoneTracks.isEmpty()) {
+                        if (visibleOfflineTracks.isEmpty()) {
                             item {
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
@@ -1810,16 +1814,18 @@ fun MusicPremiumScreen(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.FolderOpen,
+                                            imageVector = Icons.Rounded.DownloadDone,
                                             contentDescription = null,
                                             tint = VerifiedGreen,
                                             modifier = Modifier.size(26.dp)
                                         )
                                         Text(
-                                            text = if (savedPhoneTracks.isEmpty()) {
-                                                "No local audio added yet."
-                                            } else {
-                                                "No local songs match \"$searchQuery\"."
+                                            text = if (searchQuery.isNotBlank()) {
+                                                "No offline songs match \"$searchQuery\"."
+                                            } else when (offlineFilterMode) {
+                                                "DOWNLOADED" -> "No downloaded songs yet. Tap the Download icon on any song to save it offline!"
+                                                "DEVICE" -> "No device MP3s added yet. Tap 'Import MP3' to add phone audio."
+                                                else -> "Offline Vault is empty. Download any song from Search or import your phone's MP3s to play offline with 0 internet!"
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextSecondary
@@ -1828,17 +1834,25 @@ fun MusicPremiumScreen(
                                 }
                             }
                         } else {
-                            items(visiblePhoneTracks, key = { "phone_${it.id}" }) { track ->
+                            items(visibleOfflineTracks, key = { "offline_${it.id}" }) { track ->
+                                val trackIsDownloaded = isDownloaded(track.id)
+                                val trackIsDownloading = isDownloading(track.id)
                                 MusicTrackRowCard(
                                     track = track,
                                     isActiveTrack = activePlayerTrack?.id == track.id,
                                     isPlayingNow = isAudioPlaying,
                                     isBufferingThisTrack = activePlayerTrack?.id == track.id && isAudioBuffering,
                                     isFavorite = track.id in favoriteIds,
+                                    isDownloaded = trackIsDownloaded,
+                                    isDownloading = trackIsDownloading,
                                     onPlayClick = { playTrack(track) },
                                     onToggleFavorite = { toggleFavorite(track) },
+                                    onToggleOfflineDownload = { toggleOfflineDownload(track) },
                                     onAddToQueue = { addToQueue(track) },
                                     onRemoveTrack = {
+                                        if (trackIsDownloaded) {
+                                            OfflineMusicManager.removeDownloadedTrack(context, track.id)
+                                        }
                                         savedPhoneTracks.removeAll { it.id == track.id }
                                         LocalPhoneAudioHelper.savePhoneTracks(context, savedPhoneTracks.toList())
                                     }
@@ -1881,8 +1895,11 @@ fun MusicPremiumScreen(
                                     isPlayingNow = isAudioPlaying,
                                     isBufferingThisTrack = activePlayerTrack?.id == track.id && isAudioBuffering,
                                     isFavorite = true,
+                                    isDownloaded = isDownloaded(track.id),
+                                    isDownloading = isDownloading(track.id),
                                     onPlayClick = { playTrack(track) },
                                     onToggleFavorite = { toggleFavorite(track) },
+                                    onToggleOfflineDownload = { toggleOfflineDownload(track) },
                                     onAddToQueue = { addToQueue(track) }
                                 )
                             }
@@ -1943,6 +1960,8 @@ fun MusicPremiumScreen(
             isPlaying = isAudioPlaying,
             isBuffering = isAudioBuffering,
             isFavorite = current.id in favoriteIds,
+            isDownloaded = isDownloaded(current.id),
+            isDownloading = isDownloading(current.id),
             statusNote = playerStatusNote,
             progressFraction = playbackProgress,
             currentPositionMs = currentPositionMs,
@@ -1953,6 +1972,7 @@ fun MusicPremiumScreen(
             onPreviousTrack = playPreviousTrack,
             onNextTrack = playNextTrack,
             onToggleFavorite = { toggleFavorite(current) },
+            onToggleOfflineDownload = { toggleOfflineDownload(current) },
             isShuffleEnabled = isShuffleEnabled,
             repeatMode = repeatMode,
             sleepTimerRemainingSec = sleepTimerRemainingSec,
@@ -1968,7 +1988,29 @@ fun MusicPremiumScreen(
             onOpenQueue = {
                 showFullPlayerSheet = false
                 showQueueSheet = true
+            },
+            onOpenCarRgbStudio = {
+                showFullPlayerSheet = false
+                showCarRgbCustomSheet = true
             }
+        )
+    }
+
+    if (showCarRgbCustomSheet) {
+        CarRgbCustomSheet(
+            config = rgbCustomization,
+            openedFromActiveShow = false,
+            onUpdateConfig = { next ->
+                rgbCustomization = next
+                bmwEdgeStyle = next.edition
+                CarRgbPrefsStore.save(context, next)
+            },
+            onLaunchRgbShow = {
+                showCarRgbCustomSheet = false
+                MusicRgbStateHolder.setActive(true)
+                AnalyticsTracker.logRgbShowToggle(context, true, rgbCustomization.edition.id)
+            },
+            onDismiss = { showCarRgbCustomSheet = false }
         )
     }
 
@@ -1979,12 +2021,18 @@ fun MusicPremiumScreen(
             style = bmwEdgeStyle,
             autoIdleEnabled = bmwAutoAmbientEnabled,
             activeMood = activePlayerTrack?.mood?.takeIf { it != MusicMood.ALL } ?: activeGroupMood,
+            customization = rgbCustomization,
+            onCustomizationChanged = { next ->
+                rgbCustomization = next
+                bmwEdgeStyle = next.edition
+            },
             onSelectStyle = { nextStyle ->
                 bmwEdgeStyle = nextStyle
-                prefs.edit()
-                    .putString("car_edge_edition", nextStyle.id)
-                    .putString("bmw_edge_style", nextStyle.name)
-                    .apply()
+                rgbCustomization = rgbCustomization.copy(
+                    edition = nextStyle,
+                    useGalleryLogo = false
+                )
+                CarRgbPrefsStore.save(context, rgbCustomization)
             },
             onToggleAutoIdle = {
                 val next = !bmwAutoAmbientEnabled

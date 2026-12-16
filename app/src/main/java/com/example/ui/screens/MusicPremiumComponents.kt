@@ -37,9 +37,12 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -118,8 +121,9 @@ fun MusicHeroVinylBanner(
     loadedLibraryCount: Int,
     favoritesCount: Int,
     phoneSongsCount: Int = 0,
+    offlineVaultCount: Int = 0,
     onJumpToOnlineSearch: () -> Unit,
-    onJumpToLiveRadio: (() -> Unit)? = null,
+    onOpenOfflineVault: (() -> Unit)? = null,
     onPickPhoneSongs: (() -> Unit)? = null,
     onSelectMoodGroup: ((MusicMood) -> Unit)? = null,
     onOpenFavorites: (() -> Unit)? = null,
@@ -164,11 +168,11 @@ fun MusicHeroVinylBanner(
                 modifier = Modifier.weight(1f)
             )
             SpotifyQuickTile(
-                title = "24/7 Radio",
-                icon = Icons.Rounded.Radio,
+                title = if (offlineVaultCount > 0) "Offline ($offlineVaultCount)" else "Offline Vault",
+                icon = Icons.Rounded.DownloadDone,
                 gradientColors = listOf(Color(0xFF006450), Color(0xFF1DB954)),
-                onClick = { onJumpToLiveRadio?.invoke() ?: onJumpToOnlineSearch() },
-                testTag = "music_banner_live_radio_btn",
+                onClick = { onOpenOfflineVault?.invoke() ?: onJumpToOnlineSearch() },
+                testTag = "music_banner_offline_vault_btn",
                 modifier = Modifier.weight(1f)
             )
         }
@@ -327,8 +331,11 @@ fun MusicTrackRowCard(
     isPlayingNow: Boolean,
     isBufferingThisTrack: Boolean,
     isFavorite: Boolean,
+    isDownloaded: Boolean = false,
+    isDownloading: Boolean = false,
     onPlayClick: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onToggleOfflineDownload: (() -> Unit)? = null,
     onRemoveTrack: (() -> Unit)? = null,
     onAddToQueue: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -413,6 +420,21 @@ fun MusicTrackRowCard(
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                             )
                         }
+                    } else if (isDownloaded) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = VerifiedGreenBg
+                        ) {
+                            Text(
+                                text = "OFFLINE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 9.sp
+                                ),
+                                color = VerifiedGreen,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
                     }
                     Text(
                         text = if (track.isLiveRadio) track.artist else "${track.artist} • ${track.durationLabel}",
@@ -440,6 +462,28 @@ fun MusicTrackRowCard(
                     }
                 }
 
+                if (onToggleOfflineDownload != null && !track.isLiveRadio) {
+                    IconButton(
+                        onClick = onToggleOfflineDownload,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        if (isDownloading) {
+                            CircularProgressIndicator(
+                                color = VerifiedGreen,
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                                contentDescription = if (isDownloaded) "Downloaded Offline" else "Save Offline",
+                                tint = if (isDownloaded) VerifiedGreen else TextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
                 IconButton(
                     onClick = onToggleFavorite,
                     modifier = Modifier.minimumInteractiveComponentSize()
@@ -459,7 +503,7 @@ fun MusicTrackRowCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Remove from Local Files",
+                            contentDescription = "Remove from Offline Vault",
                             tint = TextMuted,
                             modifier = Modifier.size(19.dp)
                         )

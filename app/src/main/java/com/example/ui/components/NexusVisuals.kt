@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -9,6 +11,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -73,16 +76,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -95,6 +105,7 @@ import com.example.model.WebsiteCategory
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.MidnightBorder
@@ -122,16 +133,18 @@ private data class WindRibbonSpec(
 )
 
 private val WindRibbons = listOf(
-    WindRibbonSpec(0.14f, 0.032f, 0.0f, 1.0f, 1.4f, ElectricCyan),
-    WindRibbonSpec(0.28f, 0.042f, 0.35f, 1.3f, 1.1f, SoftViolet),
-    WindRibbonSpec(0.49f, 0.036f, 0.68f, 0.9f, 1.6f, ElectricCyan),
-    WindRibbonSpec(0.69f, 0.045f, 0.22f, 1.2f, 1.2f, SoftViolet),
-    WindRibbonSpec(0.86f, 0.030f, 0.55f, 1.1f, 1.3f, ElectricCyan)
+    WindRibbonSpec(0.16f, 0.030f, 0.0f, 1.0f, 1.3f, ElectricCyan),
+    WindRibbonSpec(0.36f, 0.038f, 0.35f, 1.25f, 1.1f, SoftViolet),
+    WindRibbonSpec(0.60f, 0.034f, 0.68f, 0.92f, 1.4f, ElectricCyan),
+    WindRibbonSpec(0.84f, 0.032f, 0.25f, 1.15f, 1.1f, SoftViolet)
 )
 
 @Composable
 fun MidnightAtmosphereBackground(
     modifier: Modifier = Modifier,
+    primaryAccent: Color = ElectricCyan,
+    secondaryAccent: Color = SoftViolet,
+    surfaceBase: Color = Color(0xFF06070B),
     content: @Composable BoxScope.() -> Unit
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "ambient_breeze")
@@ -139,7 +152,7 @@ fun MidnightAtmosphereBackground(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 12_000, easing = LinearEasing),
+            animation = tween(durationMillis = 14_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "wind_phase"
@@ -148,16 +161,17 @@ fun MidnightAtmosphereBackground(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6_500, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 7_000, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "glow_pulse"
     )
+    val ribbonPath = remember { Path() }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MidnightBg)
+            .background(surfaceBase)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -166,62 +180,43 @@ fun MidnightAtmosphereBackground(
             val pulse = glowPulse.value
             val twoPi = (2.0 * PI).toFloat()
 
-            // 1. Breathing luminous theme aurora glows
-            val cyanCenter = Offset(
-                x = w * (0.82f + 0.05f * sin(phase * twoPi)),
-                y = h * (0.09f + 0.03f * cos(phase * twoPi))
+            // 1. Dark midnight ambient aurora glows (lightweight GPU radial gradients)
+            val primaryCenter = Offset(
+                x = w * (0.82f + 0.04f * sin(phase * twoPi)),
+                y = h * (0.09f + 0.025f * cos(phase * twoPi))
             )
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        ElectricCyan.copy(alpha = 0.14f + 0.07f * pulse),
+                        primaryAccent.copy(alpha = 0.14f + 0.05f * pulse),
                         Color.Transparent
                     ),
-                    center = cyanCenter,
-                    radius = w * (0.74f + 0.06f * pulse)
+                    center = primaryCenter,
+                    radius = w * 0.72f
                 ),
-                radius = w * (0.74f + 0.06f * pulse),
-                center = cyanCenter
+                radius = w * 0.72f,
+                center = primaryCenter
             )
 
-            val violetCenter = Offset(
-                x = w * (0.14f + 0.05f * cos(phase * twoPi)),
-                y = h * (0.38f + 0.04f * sin(phase * twoPi))
+            val secondaryCenter = Offset(
+                x = w * (0.14f + 0.04f * cos(phase * twoPi)),
+                y = h * (0.44f + 0.03f * sin(phase * twoPi))
             )
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        SoftViolet.copy(alpha = 0.13f + 0.07f * (1f - pulse)),
+                        secondaryAccent.copy(alpha = 0.12f + 0.04f * (1f - pulse)),
                         Color.Transparent
                     ),
-                    center = violetCenter,
-                    radius = w * (0.68f + 0.05f * (1f - pulse))
+                    center = secondaryCenter,
+                    radius = w * 0.66f
                 ),
-                radius = w * (0.68f + 0.05f * (1f - pulse)),
-                center = violetCenter
+                radius = w * 0.66f,
+                center = secondaryCenter
             )
 
-            val lowerGlowCenter = Offset(
-                x = w * (0.76f - 0.04f * sin(phase * twoPi)),
-                y = h * (0.82f + 0.03f * cos(phase * twoPi))
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        ElectricCyan.copy(alpha = 0.09f + 0.05f * pulse),
-                        SoftViolet.copy(alpha = 0.06f + 0.04f * pulse),
-                        Color.Transparent
-                    ),
-                    center = lowerGlowCenter,
-                    radius = w * 0.62f
-                ),
-                radius = w * 0.62f,
-                center = lowerGlowCenter
-            )
-
-            // 2. Gentle flowing air / breeze ribbons drifting smoothly left-to-right
-            val ribbonPath = Path()
-            WindRibbons.forEachIndexed { idx, spec ->
+            // 2. Smooth single-pass ambient wind ribbons
+            WindRibbons.forEach { spec ->
                 val baseY = h * spec.baseYRatio
                 val amp = h * spec.waveAmpRatio
                 val angleShift = (phase * spec.speedMultiplier + spec.phaseOffset) * twoPi
@@ -231,24 +226,24 @@ fun MidnightAtmosphereBackground(
                 val y3 = baseY - amp * cos(angleShift + 3.4f)
 
                 ribbonPath.reset()
-                ribbonPath.moveTo(-w * 0.08f, y0)
+                ribbonPath.moveTo(-w * 0.06f, y0)
                 ribbonPath.cubicTo(
                     w * 0.28f, y1,
                     w * 0.66f, y2,
-                    w * 1.08f, y3
+                    w * 1.06f, y3
                 )
 
                 val sweepX = (((phase * spec.speedMultiplier + spec.phaseOffset) % 1f) * 1.5f - 0.25f) * w
                 val ribbonBrush = Brush.horizontalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        spec.color.copy(alpha = 0.07f),
+                        spec.color.copy(alpha = 0.08f),
                         spec.color.copy(alpha = 0.22f + 0.06f * pulse),
-                        spec.color.copy(alpha = 0.07f),
+                        spec.color.copy(alpha = 0.08f),
                         Color.Transparent
                     ),
-                    startX = (sweepX - w * 0.45f),
-                    endX = (sweepX + w * 0.45f)
+                    startX = (sweepX - w * 0.42f),
+                    endX = (sweepX + w * 0.42f)
                 )
 
                 drawPath(
@@ -256,55 +251,140 @@ fun MidnightAtmosphereBackground(
                     brush = ribbonBrush,
                     style = Stroke(width = spec.strokeDp.dp.toPx(), cap = StrokeCap.Round)
                 )
-
-                // Soft glowing air aura underneath ribbon
-                drawPath(
-                    path = ribbonPath,
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            spec.color.copy(alpha = 0.045f + 0.02f * pulse),
-                            Color.Transparent
-                        ),
-                        startX = (sweepX - w * 0.45f),
-                        endX = (sweepX + w * 0.45f)
-                    ),
-                    style = Stroke(width = (spec.strokeDp * 6.5f).dp.toPx(), cap = StrokeCap.Round)
-                )
             }
 
-            // 3. Soft luminous breeze motes floating along the air currents
-            for (i in 0 until 14) {
-                val speed = 0.7f + (i % 4) * 0.22f
-                val seedX = (i * 0.137f) % 1f
+            // 3. Soft luminous motes (zero gradient allocations per mote for 60/120fps smoothness)
+            for (i in 0 until 10) {
+                val speed = 0.68f + (i % 4) * 0.22f
+                val seedX = (i * 0.149f) % 1f
                 val normX = (seedX + phase * speed) % 1f
                 val edgeFade = sin(normX * PI).toFloat().coerceIn(0f, 1f)
-                val baseY = h * (0.08f + ((i * 0.173f) % 0.84f))
-                val driftY = h * 0.024f * sin(phase * twoPi + i * 0.9f)
+                val baseY = h * (0.09f + ((i * 0.181f) % 0.82f))
+                val driftY = h * 0.022f * sin(phase * twoPi + i * 0.9f)
                 val motePos = Offset(normX * w, baseY + driftY)
-                val moteColor = if (i % 2 == 0) ElectricCyan else SoftViolet
-                val moteRadius = (1.6f + (i % 3) * 0.9f).dp.toPx()
+                val moteColor = if (i % 2 == 0) primaryAccent else secondaryAccent
+                val moteRadius = (1.6f + (i % 3) * 0.8f).dp.toPx()
 
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            moteColor.copy(alpha = 0.45f * edgeFade),
-                            Color.Transparent
-                        ),
-                        center = motePos,
-                        radius = moteRadius * 4.2f
-                    ),
-                    radius = moteRadius * 4.2f,
+                    color = moteColor.copy(alpha = 0.16f * edgeFade),
+                    radius = moteRadius * 2.6f,
                     center = motePos
                 )
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.36f * edgeFade),
+                    color = Color.White.copy(alpha = 0.42f * edgeFade),
                     radius = moteRadius * 0.65f,
                     center = motePos
                 )
             }
         }
         content()
+    }
+}
+
+/**
+ * Live continuously animated Naxora brand logo:
+ * orbiting neon border rim, gentle crystal breathing pulse, and diagonal glass shimmer.
+ * Reads animation values strictly inside graphicsLayer/drawWithContent to avoid recomposition lag.
+ */
+@Composable
+fun LiveNaxoraLogo(
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    cornerRadius: Dp = 12.dp,
+    primaryAccent: Color = ElectricCyan,
+    secondaryAccent: Color = SoftViolet,
+    contentDescription: String = "Naxora"
+) {
+    val infinite = rememberInfiniteTransition(label = "live_naxora_logo")
+    val orbitAngle = infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "logo_orbit"
+    )
+    val breath = infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "logo_breath"
+    )
+    val sheen = infinite.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.8f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "logo_sheen"
+    )
+
+    val rimBrush = remember(primaryAccent, secondaryAccent) {
+        Brush.sweepGradient(
+            colors = listOf(
+                primaryAccent,
+                ChampagneGold,
+                secondaryAccent,
+                primaryAccent.copy(alpha = 0.45f),
+                primaryAccent
+            )
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                val s = 1f + 0.04f * breath.value
+                scaleX = s
+                scaleY = s
+            }
+            .drawWithContent {
+                val cornerPx = cornerRadius.toPx()
+                // Subtle live ambient aura behind logo
+                drawRoundRect(
+                    color = primaryAccent.copy(alpha = 0.18f + 0.12f * breath.value),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                    style = Stroke(width = 4.dp.toPx())
+                )
+                drawContent()
+                // Diagonal glass light sweep gliding over the crystal prism
+                val sweep = sheen.value * this.size.width
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.28f),
+                            Color.Transparent
+                        ),
+                        start = Offset(sweep - this.size.width * 0.45f, 0f),
+                        end = Offset(sweep + this.size.width * 0.25f, this.size.height)
+                    ),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx)
+                )
+                // Continuously orbiting neon rim highlight
+                rotate(degrees = orbitAngle.value, pivot = center) {
+                    drawRoundRect(
+                        brush = rimBrush,
+                        cornerRadius = CornerRadius(cornerPx, cornerPx),
+                        style = Stroke(width = 1.6.dp.toPx())
+                    )
+                }
+            }
+            .clip(RoundedCornerShape(cornerRadius)),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.noxora_icon_art),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 

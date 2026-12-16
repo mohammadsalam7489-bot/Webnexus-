@@ -71,12 +71,6 @@ sealed interface GovtSearchUiState {
 
 enum class AppTab(val route: String) {
     DISCOVER("discover"),
-    ENTERTAINMENT("entertainment"),
-    GOVERNMENT("government"),
-    GAMING("gaming"),
-    EDUCATION("education"),
-    TOOLS("tools"),
-    SHOPPING("shopping"),
     PREMIUM("premium"),
     MUSIC_PREMIUM("music_premium"),
     SPORTS_PREMIUM("sports_premium")
