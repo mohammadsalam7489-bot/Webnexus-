@@ -338,6 +338,8 @@ fun MusicTrackRowCard(
     onToggleOfflineDownload: (() -> Unit)? = null,
     onRemoveTrack: (() -> Unit)? = null,
     onAddToQueue: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
+    onArtistClick: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val accent = Color(track.accentHex)
@@ -439,16 +441,36 @@ fun MusicTrackRowCard(
                     Text(
                         text = if (track.isLiveRadio) track.artist else "${track.artist} • ${track.durationLabel}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = if (onArtistClick != null && !track.isLiveRadio) ElectricCyan else TextSecondary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (onArtistClick != null && !track.isLiveRadio) {
+                            Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable { onArtistClick(track.artist) }
+                                .padding(vertical = 2.dp)
+                        } else {
+                            Modifier
+                        }
                     )
                 }
             }
 
             // Clean Spotify Action Icons
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (onAddToQueue != null && !track.isLiveRadio) {
+                if (onAddToPlaylist != null && !track.isLiveRadio) {
+                    IconButton(
+                        onClick = onAddToPlaylist,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                            contentDescription = "Save to Playlist",
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                } else if (onAddToQueue != null && !track.isLiveRadio) {
                     IconButton(
                         onClick = onAddToQueue,
                         modifier = Modifier.minimumInteractiveComponentSize()

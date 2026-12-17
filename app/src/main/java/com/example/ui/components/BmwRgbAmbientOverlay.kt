@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Tune
@@ -69,13 +71,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import android.graphics.Matrix
+import android.graphics.SweepGradient
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -90,9 +98,11 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
+import com.example.service.MusicRgbStateHolder
 import kotlinx.coroutines.delay
 import java.io.File
 import java.text.SimpleDateFormat
@@ -128,6 +138,8 @@ fun BmwRgbAmbientOverlay(
     autoIdleEnabled: Boolean = false,
     activeMood: MusicMood? = null,
     customization: CarRgbCustomization? = null,
+    quickCatalogTracks: List<MusicTrack> = emptyList(),
+    onSelectTrack: (MusicTrack) -> Unit = {},
     onCustomizationChanged: (CarRgbCustomization) -> Unit = {},
     onSelectStyle: (CarEdition) -> Unit = {},
     onToggleAutoIdle: () -> Unit = {},
@@ -157,10 +169,20 @@ fun BmwRgbAmbientOverlay(
         onCustomizationChanged(next)
     }
 
-    var showHudControls by remember { mutableStateOf(true) }
+    var showHudControls by remember { mutableStateOf(false) }
     var showCustomizerSheet by remember { mutableStateOf(false) }
+    var showSearchSheet by remember { mutableStateOf(false) }
     var ultraDimMode by remember { mutableStateOf(false) }
     var clockMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    val openCustomizerFromNotification by MusicRgbStateHolder.openCustomizerRequested.collectAsStateWithLifecycle()
+    LaunchedEffect(openCustomizerFromNotification) {
+        if (openCustomizerFromNotification) {
+            showHudControls = true
+            showCustomizerSheet = true
+            MusicRgbStateHolder.consumeOpenCustomizerRequest()
+        }
+    }
 
     val selectedEdition = config.edition
     val selectedSkin = config.skin
@@ -171,21 +193,8 @@ fun BmwRgbAmbientOverlay(
     }
     val moodProfile = remember(liveMood) { resolveMoodRgbProfile(liveMood) }
 
-    // Determine target base colors from either User Custom Preset/Mix or Edition DNA + Song Mood
-    val basePrimary = when (config.colorPreset) {
-        RgbColorPreset.AUTO_MOOD -> selectedEdition.primaryColor
-        RgbColorPreset.CUSTOM_PICK -> Color(config.customPrimaryHex)
-        else -> config.colorPreset.primary ?: selectedEdition.primaryColor
-    }
-    val baseSecondary = when (config.colorPreset) {
-        RgbColorPreset.AUTO_MOOD -> selectedEdition.secondaryColor
-        RgbColorPreset.CUSTOM_PICK -> lerp(Color(config.customPrimaryHex), Color(config.customAccentHex), 0.5f)
-        else -> config.colorPreset.secondary ?: selectedEdition.secondaryColor
-    }
-    val baseAccent = when (config.colorPreset) {
-        RgbColorPreset.AUTO_MOOD -> selectedEdition.accentColor
-        RgbColorPreset.CUSTOM_PICK -> Color(config.customAccentHex)
-        else -> config.colorPreset.accent ?: selectedEdition.accentColor
+    val (basePrimary, baseSecondary, baseAccent) = remember(config.edition, config.colorPreset, config.customPrimaryHex, config.customAccentHex) {
+        resolveCarRgbBasePalette(config)
     }
 
     val blendWeight = if (config.colorPreset == RgbColorPreset.AUTO_MOOD) {
@@ -210,22 +219,8 @@ fun BmwRgbAmbientOverlay(
         label = "rgb_live_accent"
     )
 
-    val blendedCorners = remember(selectedEdition, config.colorPreset, livePrimary, liveSecondary, liveAccent, blendWeight) {
-        if (config.colorPreset == RgbColorPreset.AUTO_MOOD && blendWeight <= 0.01f) {
-            listOf(
-                selectedEdition.cornerTopLeft,
-                selectedEdition.cornerTopRight,
-                selectedEdition.cornerBottomLeft,
-                selectedEdition.cornerBottomRight
-            )
-        } else {
-            listOf(
-                listOf(livePrimary, liveSecondary, liveAccent),
-                listOf(liveAccent, livePrimary, liveSecondary),
-                listOf(liveSecondary, livePrimary, liveAccent),
-                listOf(liveAccent, liveSecondary, livePrimary)
-            )
-        }
+    val activeEdgeColors = remember(selectedEdition, config.colorPreset, livePrimary, liveSecondary, liveAccent) {
+        resolveCarRgbEdgeColors(config, livePrimary, liveSecondary, liveAccent)
     }
 
     LaunchedEffect(Unit) {
@@ -235,9 +230,9 @@ fun BmwRgbAmbientOverlay(
         }
     }
 
-    // Auto-hide HUD controls after 5s unless Customizer sheet is open
-    LaunchedEffect(showHudControls, showCustomizerSheet, config, ultraDimMode) {
-        if (showHudControls && !showCustomizerSheet) {
+    // Auto-hide HUD controls after 5s unless Customizer or Search sheet is open
+    LaunchedEffect(showHudControls, showCustomizerSheet, showSearchSheet, config, ultraDimMode) {
+        if (showHudControls && !showCustomizerSheet && !showSearchSheet) {
             delay(5_000L)
             showHudControls = false
         }
@@ -303,11 +298,29 @@ fun BmwRgbAmbientOverlay(
         ),
         label = "oled_pixel_drift"
     )
+    val perimeterPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4_500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "perimeter_phase"
+    )
+    val rotationAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7_500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "rotation_angle"
+    )
 
     val effectivePulse = if (isPlaying) {
-        (beatPulse * moodProfile.intensityBoost * config.glowIntensity).coerceIn(0.42f, 1.35f)
+        (beatPulse * moodProfile.intensityBoost * config.glowIntensity).coerceIn(0.75f, 1.40f)
     } else {
-        (0.46f * config.glowIntensity).coerceIn(0.32f, 0.85f)
+        (0.78f * (0.88f + 0.12f * beatPulse) * config.glowIntensity).coerceIn(0.62f, 1.08f)
     }
     val driftX = (cos(driftAngle) * 4f).roundToInt()
     val driftY = (sin(driftAngle) * 4f).roundToInt()
@@ -344,21 +357,22 @@ fun BmwRgbAmbientOverlay(
             modifier = Modifier.fillMaxSize()
         )
 
-        CarFourCornersRgbLaserCanvas(
+        CarFullPerimeterRgbLaserCanvas(
             shimmerPhase = shimmerPhase,
             beatPulse = effectivePulse,
-            cornerTopLeft = blendedCorners[0],
-            cornerTopRight = blendedCorners[1],
-            cornerBottomLeft = blendedCorners[2],
-            cornerBottomRight = blendedCorners[3],
+            perimeterPhase = perimeterPhase,
+            rotationAngle = rotationAngle,
+            edgeColors = activeEdgeColors,
+            glowIntensity = config.glowIntensity,
             modifier = Modifier.fillMaxSize()
         )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .displayCutoutPadding()
                 .safeDrawingPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 20.dp, vertical = 20.dp)
                 .offset { IntOffset(driftX, driftY) },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
@@ -473,8 +487,9 @@ fun BmwRgbAmbientOverlay(
                     skinLabel = if (selectedSkin == CarSkinTheme.PURE_OLED) "PURE OLED" else selectedSkin.title.uppercase()
                 )
 
-                // Active Music Track Card
+                // Active Music Track Card (Tap anywhere on card to search & change songs)
                 Surface(
+                    onClick = { showSearchSheet = true },
                     shape = RoundedCornerShape(16.dp),
                     color = Color(0xB8000000),
                     border = BorderStroke(
@@ -487,7 +502,9 @@ fun BmwRgbAmbientOverlay(
                             )
                         )
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("car_rgb_track_card")
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -560,6 +577,19 @@ fun BmwRgbAmbientOverlay(
                                 )
                             }
                         }
+
+                        IconButton(
+                            onClick = { showSearchSheet = true },
+                            modifier = Modifier
+                                .testTag("car_rgb_card_search_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search & Change Song",
+                                tint = livePrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -595,7 +625,7 @@ fun BmwRgbAmbientOverlay(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // Row 1: Customize CTA + Cockpit Skins
+                        // Row 1: Customize CTA + Search Songs CTA + Cockpit Skins
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -630,6 +660,39 @@ fun BmwRgbAmbientOverlay(
                                             fontSize = 10.5.sp
                                         ),
                                         color = Color.Black,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                onClick = { showSearchSheet = true },
+                                shape = RoundedCornerShape(99.dp),
+                                color = Color(0xFF10141E),
+                                border = BorderStroke(0.8.dp, livePrimary.copy(alpha = 0.65f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("car_rgb_open_search_btn")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = "Search & Change Song",
+                                        tint = livePrimary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Search Song",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.5.sp
+                                        ),
+                                        color = Color.White,
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -810,6 +873,19 @@ fun BmwRgbAmbientOverlay(
                                 }
 
                                 IconButton(
+                                    onClick = { showSearchSheet = true },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("car_rgb_bar_search_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = "Search & Change Song",
+                                        tint = livePrimary
+                                    )
+                                }
+
+                                IconButton(
                                     onClick = onClose,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
@@ -833,6 +909,19 @@ fun BmwRgbAmbientOverlay(
                 onDismiss = { showCustomizerSheet = false }
             )
         }
+
+        if (showSearchSheet) {
+            RgbSongSearchSheet(
+                currentTrack = track,
+                initialTracks = quickCatalogTracks,
+                primaryAccent = livePrimary,
+                secondaryAccent = liveAccent,
+                onSelectTrack = { selectedTrack ->
+                    onSelectTrack(selectedTrack)
+                },
+                onDismiss = { showSearchSheet = false }
+            )
+        }
     }
 }
 
@@ -851,24 +940,42 @@ private fun CarCockpitSkinCanvas(
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        val topWashAlpha = (0.14f * beatPulse).coerceIn(0.05f, 0.25f)
-        val bottomWashAlpha = (0.16f * beatPulse).coerceIn(0.06f, 0.28f)
+        val topWashAlpha = (0.24f * beatPulse).coerceIn(0.08f, 0.42f)
+        val bottomWashAlpha = (0.26f * beatPulse).coerceIn(0.10f, 0.46f)
+        val sideWashAlpha = (0.16f * beatPulse).coerceIn(0.05f, 0.30f)
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(primaryColor.copy(alpha = topWashAlpha), Color.Transparent),
                 startY = 0f,
-                endY = h * 0.26f
+                endY = h * 0.28f
             ),
-            size = Size(w, h * 0.26f)
+            size = Size(w, h * 0.28f)
         )
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(Color.Transparent, accentColor.copy(alpha = bottomWashAlpha)),
-                startY = h * 0.74f,
+                startY = h * 0.72f,
                 endY = h
             ),
-            topLeft = Offset(0f, h * 0.74f),
-            size = Size(w, h * 0.26f)
+            topLeft = Offset(0f, h * 0.72f),
+            size = Size(w, h * 0.28f)
+        )
+        drawRect(
+            brush = Brush.horizontalGradient(
+                colors = listOf(primaryColor.copy(alpha = sideWashAlpha), Color.Transparent),
+                startX = 0f,
+                endX = w * 0.18f
+            ),
+            size = Size(w * 0.18f, h)
+        )
+        drawRect(
+            brush = Brush.horizontalGradient(
+                colors = listOf(Color.Transparent, accentColor.copy(alpha = sideWashAlpha)),
+                startX = w * 0.82f,
+                endX = w
+            ),
+            topLeft = Offset(w * 0.82f, 0f),
+            size = Size(w * 0.18f, h)
         )
 
         when (skin) {
@@ -1079,88 +1186,249 @@ private fun CenterTachometerRingCanvas(
 }
 
 @Composable
-private fun CarFourCornersRgbLaserCanvas(
+fun CarFullPerimeterRgbLaserCanvas(
     shimmerPhase: Float,
     beatPulse: Float,
-    cornerTopLeft: List<Color>,
-    cornerTopRight: List<Color>,
-    cornerBottomLeft: List<Color>,
-    cornerBottomRight: List<Color>,
+    perimeterPhase: Float,
+    rotationAngle: Float,
+    edgeColors: List<Color>,
+    glowIntensity: Float,
     modifier: Modifier = Modifier
 ) {
+    val shaderMatrix = remember { Matrix() }
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        val cornerR = 36.dp.toPx().coerceIn(24f, 48.dp.toPx())
-        val armX = minOf(w * 0.34f, 140.dp.toPx())
-        val armY = minOf(h * 0.23f, 192.dp.toPx())
+        val clampedPulse = beatPulse.coerceIn(0.62f, 1.45f)
+        val centerOffset = Offset(w / 2f, h / 2f)
 
-        val laserCoreW = 1.9.dp.toPx()
-        val shimmerW = 3.8.dp.toPx()
-        val auraW = 7.5.dp.toPx()
+        val palette = if (edgeColors.size >= 2) {
+            if (edgeColors.first() != edgeColors.last()) edgeColors + edgeColors.first() else edgeColors
+        } else {
+            listOf(Color(0xFF00F7FF), Color(0xFF1C69D4), Color(0xFFFF003C), Color(0xFF00F7FF))
+        }
+        val tlColor = palette.first()
+        val trColor = palette.getOrElse(1) { palette.first() }
+        val blColor = palette.getOrElse(palette.size / 2) { palette.last() }
+        val brColor = palette.getOrElse((palette.size - 2).coerceAtLeast(0)) { palette.last() }
 
-        drawRoundRect(
-            color = Color(0x2B475569),
-            topLeft = Offset(1.5f, 1.5f),
-            size = Size(w - 3f, h - 3f),
-            cornerRadius = CornerRadius(cornerR, cornerR),
-            style = Stroke(width = 0.8.dp.toPx())
+        // 0. Rich 4-Corner Radial BMW/Neon Spotlights kept tightly near the corners so the cockpit center stays pure OLED black
+        val cornerSpotlightRadius = (minOf(w, h) * 0.44f).coerceAtLeast(150f)
+        val spotlightAlpha = (0.28f * clampedPulse * glowIntensity).coerceIn(0.16f, 0.46f)
+        val cornersForWash = listOf(
+            Offset(0f, 0f) to tlColor,
+            Offset(w, 0f) to trColor,
+            Offset(0f, h) to blColor,
+            Offset(w, h) to brColor
+        )
+        cornersForWash.forEach { (origin, col) ->
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        col.copy(alpha = spotlightAlpha),
+                        col.copy(alpha = spotlightAlpha * 0.34f),
+                        Color.Transparent
+                    ),
+                    center = origin,
+                    radius = cornerSpotlightRadius
+                ),
+                radius = cornerSpotlightRadius,
+                center = origin
+            )
+        }
+
+        // Safe inset (8.dp) keeps the perimeter glow completely inside rounded bezels & display cutouts
+        val cornerR = 26.dp.toPx()
+        val strokeInset = 8.dp.toPx()
+        val rectPath = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    rect = Rect(strokeInset, strokeInset, w - strokeInset, h - strokeInset),
+                    cornerRadius = CornerRadius(cornerR, cornerR)
+                )
+            )
+        }
+
+        val colorInts = palette.map { it.toArgb() }.toIntArray()
+        val rotatingSweepShader = SweepGradient(centerOffset.x, centerOffset.y, colorInts, null).apply {
+            shaderMatrix.reset()
+            shaderMatrix.setRotate(rotationAngle, centerOffset.x, centerOffset.y)
+            setLocalMatrix(shaderMatrix)
+        }
+        val sweepBrush = ShaderBrush(rotatingSweepShader)
+
+        val auraWidth = (34.dp.toPx() * (0.85f + 0.22f * clampedPulse)).coerceIn(24.dp.toPx(), 46.dp.toPx())
+        val neonAuraWidth = (12.dp.toPx() * (0.85f + 0.20f * clampedPulse)).coerceIn(9.dp.toPx(), 18.dp.toPx())
+        val laserCoreWidth = 3.6.dp.toPx()
+
+        // 1. Deep Atmospheric Ambient Bloom (wide inward glow wash around all 4 screen edges)
+        drawPath(
+            path = rectPath,
+            brush = sweepBrush,
+            alpha = (0.48f * clampedPulse * glowIntensity).coerceIn(0.28f, 0.80f),
+            style = Stroke(width = auraWidth, cap = StrokeCap.Round)
         )
 
-        val pulseMod = 0.84f + 0.16f * sin(shimmerPhase * 2f * PI.toFloat())
-        val clampedPulse = beatPulse.coerceIn(0.4f, 1.35f)
+        // 2. Vivid Mid-Layer Neon Contour Aura
+        drawPath(
+            path = rectPath,
+            brush = sweepBrush,
+            alpha = (0.86f * clampedPulse * glowIntensity).coerceIn(0.55f, 1.0f),
+            style = Stroke(width = neonAuraWidth, cap = StrokeCap.Round)
+        )
 
-        val tlPath = Path().apply {
-            moveTo(armX, laserCoreW / 2f)
-            lineTo(cornerR, laserCoreW / 2f)
-            quadraticTo(laserCoreW / 2f, laserCoreW / 2f, laserCoreW / 2f, cornerR)
-            lineTo(laserCoreW / 2f, armY)
+        // 3. Ultra-Bright Razor Laser Core along entire screen perimeter
+        drawPath(
+            path = rectPath,
+            brush = sweepBrush,
+            alpha = 1.0f,
+            style = Stroke(width = laserCoreWidth, cap = StrokeCap.Round)
+        )
+
+        // 4. Counter-Rotating Secondary Highlight Wave
+        val shimmerMod = 0.84f + 0.16f * sin(shimmerPhase * 2f * PI.toFloat())
+        val counterColors = intArrayOf(
+            palette.first().copy(alpha = 0.95f).toArgb(),
+            Color.White.copy(alpha = 0.85f).toArgb(),
+            palette[palette.size / 2].toArgb(),
+            Color.White.copy(alpha = 0.85f).toArgb(),
+            palette.first().copy(alpha = 0.95f).toArgb()
+        )
+        val counterShader = SweepGradient(centerOffset.x, centerOffset.y, counterColors, null).apply {
+            shaderMatrix.reset()
+            shaderMatrix.setRotate(-rotationAngle * 0.65f, centerOffset.x, centerOffset.y)
+            setLocalMatrix(shaderMatrix)
         }
-        val tlBrush = Brush.linearGradient(colors = cornerTopLeft, start = Offset(armX, 0f), end = Offset(0f, armY))
-        drawPath(tlPath, brush = tlBrush, alpha = (0.22f * clampedPulse).coerceAtMost(0.55f), style = Stroke(width = auraW, cap = StrokeCap.Round))
-        drawPath(tlPath, brush = tlBrush, alpha = (0.48f * clampedPulse * pulseMod).coerceAtMost(0.86f), style = Stroke(width = shimmerW, cap = StrokeCap.Round))
-        drawPath(tlPath, brush = tlBrush, alpha = 0.98f, style = Stroke(width = laserCoreW, cap = StrokeCap.Round))
+        drawPath(
+            path = rectPath,
+            brush = ShaderBrush(counterShader),
+            alpha = (0.46f * clampedPulse * shimmerMod * glowIntensity).coerceAtMost(0.80f),
+            style = Stroke(width = 5.2.dp.toPx(), cap = StrokeCap.Round)
+        )
 
-        val trPath = Path().apply {
-            moveTo(w - armX, laserCoreW / 2f)
-            lineTo(w - cornerR, laserCoreW / 2f)
-            quadraticTo(w - laserCoreW / 2f, laserCoreW / 2f, w - laserCoreW / 2f, cornerR)
-            lineTo(w - laserCoreW / 2f, armY)
+        // 5. Traveling Dual Comets along screen perimeter
+        val straightTopBottom = (w - 2 * cornerR - 2 * strokeInset).coerceAtLeast(10f)
+        val straightLeftRight = (h - 2 * cornerR - 2 * strokeInset).coerceAtLeast(10f)
+        val cornerArcLen = (0.5f * PI.toFloat() * cornerR)
+        val totalPerimeter = 2 * straightTopBottom + 2 * straightLeftRight + 4 * cornerArcLen
+
+        fun getPerimeterPoint(fraction: Float): Offset {
+            var d = (fraction.mod(1.0f) + 1.0f).mod(1.0f) * totalPerimeter
+            val halfTop = straightTopBottom / 2f
+            if (d < halfTop) {
+                return Offset(centerOffset.x + d, strokeInset)
+            }
+            d -= halfTop
+            if (d < cornerArcLen) {
+                val ang = -PI.toFloat() / 2f + (d / cornerArcLen) * (PI.toFloat() / 2f)
+                val arcCx = w - strokeInset - cornerR
+                val arcCy = strokeInset + cornerR
+                return Offset(arcCx + cornerR * cos(ang), arcCy + cornerR * sin(ang))
+            }
+            d -= cornerArcLen
+            if (d < straightLeftRight) {
+                return Offset(w - strokeInset, strokeInset + cornerR + d)
+            }
+            d -= straightLeftRight
+            if (d < cornerArcLen) {
+                val ang = 0f + (d / cornerArcLen) * (PI.toFloat() / 2f)
+                val arcCx = w - strokeInset - cornerR
+                val arcCy = h - strokeInset - cornerR
+                return Offset(arcCx + cornerR * cos(ang), arcCy + cornerR * sin(ang))
+            }
+            d -= cornerArcLen
+            if (d < straightTopBottom) {
+                return Offset(w - strokeInset - cornerR - d, h - strokeInset)
+            }
+            d -= straightTopBottom
+            if (d < cornerArcLen) {
+                val ang = PI.toFloat() / 2f + (d / cornerArcLen) * (PI.toFloat() / 2f)
+                val arcCx = strokeInset + cornerR
+                val arcCy = h - strokeInset - cornerR
+                return Offset(arcCx + cornerR * cos(ang), arcCy + cornerR * sin(ang))
+            }
+            d -= cornerArcLen
+            if (d < straightLeftRight) {
+                return Offset(strokeInset, h - strokeInset - cornerR - d)
+            }
+            d -= straightLeftRight
+            if (d < cornerArcLen) {
+                val ang = PI.toFloat() + (d / cornerArcLen) * (PI.toFloat() / 2f)
+                val arcCx = strokeInset + cornerR
+                val arcCy = strokeInset + cornerR
+                return Offset(arcCx + cornerR * cos(ang), arcCy + cornerR * sin(ang))
+            }
+            d -= cornerArcLen
+            return Offset(strokeInset + cornerR + d, strokeInset)
         }
-        val trBrush = Brush.linearGradient(colors = cornerTopRight, start = Offset(w - armX, 0f), end = Offset(w, armY))
-        drawPath(trPath, brush = trBrush, alpha = (0.22f * clampedPulse).coerceAtMost(0.55f), style = Stroke(width = auraW, cap = StrokeCap.Round))
-        drawPath(trPath, brush = trBrush, alpha = (0.48f * clampedPulse * pulseMod).coerceAtMost(0.86f), style = Stroke(width = shimmerW, cap = StrokeCap.Round))
-        drawPath(trPath, brush = trBrush, alpha = 0.98f, style = Stroke(width = laserCoreW, cap = StrokeCap.Round))
 
-        val blPath = Path().apply {
-            moveTo(armX, h - laserCoreW / 2f)
-            lineTo(cornerR, h - laserCoreW / 2f)
-            quadraticTo(laserCoreW / 2f, h - laserCoreW / 2f, laserCoreW / 2f, h - cornerR)
-            lineTo(laserCoreW / 2f, h - armY)
+        // Clockwise Comet 1
+        val comet1Pt = getPerimeterPoint(perimeterPhase)
+        val cometColor1 = palette.first()
+        drawCircle(
+            color = cometColor1,
+            radius = 18.dp.toPx() * (0.8f + 0.3f * clampedPulse),
+            center = comet1Pt,
+            alpha = (0.62f * clampedPulse * glowIntensity).coerceAtMost(0.90f)
+        )
+        drawCircle(
+            color = Color.White,
+            radius = 4.6.dp.toPx(),
+            center = comet1Pt,
+            alpha = 0.98f
+        )
+        for (step in 1..4) {
+            val trailPt = getPerimeterPoint(perimeterPhase - step * 0.018f)
+            val trailAlpha = ((0.52f - step * 0.10f) * clampedPulse * glowIntensity).coerceAtLeast(0.08f)
+            drawCircle(
+                color = cometColor1,
+                radius = 11.dp.toPx() - step * 1.6.dp.toPx(),
+                center = trailPt,
+                alpha = trailAlpha
+            )
         }
-        val blBrush = Brush.linearGradient(colors = cornerBottomLeft, start = Offset(armX, h), end = Offset(0f, h - armY))
-        drawPath(blPath, brush = blBrush, alpha = (0.22f * clampedPulse).coerceAtMost(0.55f), style = Stroke(width = auraW, cap = StrokeCap.Round))
-        drawPath(blPath, brush = blBrush, alpha = (0.48f * clampedPulse * pulseMod).coerceAtMost(0.86f), style = Stroke(width = shimmerW, cap = StrokeCap.Round))
-        drawPath(blPath, brush = blBrush, alpha = 0.98f, style = Stroke(width = laserCoreW, cap = StrokeCap.Round))
 
-        val brPath = Path().apply {
-            moveTo(w - armX, h - laserCoreW / 2f)
-            lineTo(w - cornerR, h - laserCoreW / 2f)
-            quadraticTo(w - laserCoreW / 2f, h - laserCoreW / 2f, w - laserCoreW / 2f, h - cornerR)
-            lineTo(w - laserCoreW / 2f, h - armY)
+        // Counter-Clockwise Comet 2
+        val comet2Pt = getPerimeterPoint(1f - perimeterPhase)
+        val cometColor2 = palette.getOrElse(palette.size / 2) { palette.last() }
+        drawCircle(
+            color = cometColor2,
+            radius = 18.dp.toPx() * (0.8f + 0.3f * clampedPulse),
+            center = comet2Pt,
+            alpha = (0.62f * clampedPulse * glowIntensity).coerceAtMost(0.90f)
+        )
+        drawCircle(
+            color = Color.White,
+            radius = 4.6.dp.toPx(),
+            center = comet2Pt,
+            alpha = 0.98f
+        )
+        for (step in 1..4) {
+            val trailPt = getPerimeterPoint(1f - perimeterPhase + step * 0.018f)
+            val trailAlpha = ((0.52f - step * 0.10f) * clampedPulse * glowIntensity).coerceAtLeast(0.08f)
+            drawCircle(
+                color = cometColor2,
+                radius = 11.dp.toPx() - step * 1.6.dp.toPx(),
+                center = trailPt,
+                alpha = trailAlpha
+            )
         }
-        val brBrush = Brush.linearGradient(colors = cornerBottomRight, start = Offset(w - armX, h), end = Offset(w, h - armY))
-        drawPath(brPath, brush = brBrush, alpha = (0.22f * clampedPulse).coerceAtMost(0.55f), style = Stroke(width = auraW, cap = StrokeCap.Round))
-        drawPath(brPath, brush = brBrush, alpha = (0.48f * clampedPulse * pulseMod).coerceAtMost(0.86f), style = Stroke(width = shimmerW, cap = StrokeCap.Round))
-        drawPath(brPath, brush = brBrush, alpha = 0.98f, style = Stroke(width = laserCoreW, cap = StrokeCap.Round))
 
-        val sparkR = 2.6.dp.toPx() * (0.8f + 0.3f * clampedPulse.coerceAtMost(1.2f))
-        drawCircle(color = cornerTopLeft.first(), radius = sparkR, center = Offset(cornerR * 0.7f, cornerR * 0.7f), alpha = 0.85f)
-        drawCircle(color = cornerTopRight.first(), radius = sparkR, center = Offset(w - cornerR * 0.7f, cornerR * 0.7f), alpha = 0.85f)
-        drawCircle(color = cornerBottomLeft.first(), radius = sparkR, center = Offset(cornerR * 0.7f, h - cornerR * 0.7f), alpha = 0.85f)
-        drawCircle(color = cornerBottomRight.first(), radius = sparkR, center = Offset(w - cornerR * 0.7f, h - cornerR * 0.7f), alpha = 0.85f)
+        // 6. Corner Spark Flares on all 4 corners
+        val sparkR = 4.5.dp.toPx() * (0.78f + 0.32f * clampedPulse.coerceAtMost(1.3f))
+        val cornerCenters = listOf(
+            Offset(strokeInset + cornerR * 0.72f, strokeInset + cornerR * 0.72f) to tlColor,
+            Offset(w - strokeInset - cornerR * 0.72f, strokeInset + cornerR * 0.72f) to trColor,
+            Offset(strokeInset + cornerR * 0.72f, h - strokeInset - cornerR * 0.72f) to blColor,
+            Offset(w - strokeInset - cornerR * 0.72f, h - strokeInset - cornerR * 0.72f) to brColor
+        )
+        cornerCenters.forEach { (pt, col) ->
+            drawCircle(color = col, radius = sparkR * 2.8f, center = pt, alpha = (0.48f * clampedPulse * glowIntensity).coerceAtMost(0.80f))
+            drawCircle(color = Color.White, radius = sparkR, center = pt, alpha = 0.94f)
+        }
     }
 }
 

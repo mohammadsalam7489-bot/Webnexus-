@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -120,7 +123,9 @@ fun MusicFullPlayerSheet(
     onToggleAutoGroupRadio: () -> Unit = {},
     onCyclePlaybackSpeed: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
-    onOpenCarRgbStudio: (() -> Unit)? = null
+    onAddToPlaylist: (() -> Unit)? = null,
+    onOpenArtist: ((String) -> Unit)? = null,
+    onOpenAlbum: ((String, String) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accentColor by animateColorAsState(
@@ -243,10 +248,32 @@ fun MusicFullPlayerSheet(
                     Text(
                         text = "${track.artist} • ${track.album}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
+                        color = if (onOpenArtist != null && !track.isLiveRadio) ElectricCyan else TextSecondary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (onOpenArtist != null && !track.isLiveRadio) {
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onOpenArtist(track.artist) }
+                                .padding(vertical = 2.dp)
+                        } else {
+                            Modifier
+                        }
                     )
+                }
+
+                if (onAddToPlaylist != null && !track.isLiveRadio) {
+                    IconButton(
+                        onClick = onAddToPlaylist,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                            contentDescription = "Add to Playlist",
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
                 }
 
                 if (onToggleOfflineDownload != null && !track.isLiveRadio) {
@@ -604,15 +631,13 @@ fun MusicFullPlayerSheet(
                     }
                 }
 
-                if (onOpenCarRgbStudio != null) {
+                if (onOpenAlbum != null && !track.isLiveRadio && track.album.isNotBlank()) {
                     Surface(
-                        onClick = onOpenCarRgbStudio,
+                        onClick = { onOpenAlbum(track.album, track.artist) },
                         shape = RoundedCornerShape(999.dp),
-                        color = ElectricCyanContainer,
-                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.65f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("full_player_car_rgb_btn")
+                        color = MidnightSurfaceElevated,
+                        border = BorderStroke(1.dp, MidnightBorder),
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -620,15 +645,15 @@ fun MusicFullPlayerSheet(
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Palette,
-                                contentDescription = "Car RGB Studio",
+                                imageVector = Icons.Rounded.Album,
+                                contentDescription = "View Album",
                                 tint = ElectricCyan,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = "Car RGB",
+                                text = "Album",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = ElectricCyan
+                                color = TextPrimary
                             )
                         }
                     }

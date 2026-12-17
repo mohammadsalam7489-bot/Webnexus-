@@ -8,6 +8,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.Color
 import com.example.R
 import com.example.model.MusicMood
+import com.example.service.MusicRgbStateHolder
 import java.io.File
 import java.io.FileOutputStream
 
@@ -503,6 +504,43 @@ val carRgbNeonSwatches: List<Pair<String, Long>> = listOf(
     "Pure Ice" to 0xFFF8FAFC
 )
 
+fun resolveCarRgbBasePalette(config: CarRgbCustomization): Triple<Color, Color, Color> {
+    val primary = when (config.colorPreset) {
+        RgbColorPreset.AUTO_MOOD -> config.edition.primaryColor
+        RgbColorPreset.CUSTOM_PICK -> Color(config.customPrimaryHex)
+        else -> config.colorPreset.primary ?: config.edition.primaryColor
+    }
+    val accent = when (config.colorPreset) {
+        RgbColorPreset.AUTO_MOOD -> config.edition.accentColor
+        RgbColorPreset.CUSTOM_PICK -> Color(config.customAccentHex)
+        else -> config.colorPreset.accent ?: config.edition.accentColor
+    }
+    val secondary = when (config.colorPreset) {
+        RgbColorPreset.AUTO_MOOD -> config.edition.secondaryColor
+        RgbColorPreset.CUSTOM_PICK -> Color(
+            red = (primary.red + accent.red) * 0.5f,
+            green = (primary.green + accent.green) * 0.5f,
+            blue = (primary.blue + accent.blue) * 0.5f,
+            alpha = 1f
+        )
+        else -> config.colorPreset.secondary ?: config.edition.secondaryColor
+    }
+    return Triple(primary, secondary, accent)
+}
+
+fun resolveCarRgbEdgeColors(
+    config: CarRgbCustomization,
+    livePrimary: Color,
+    liveSecondary: Color,
+    liveAccent: Color
+): List<Color> {
+    return if (config.colorPreset == RgbColorPreset.AUTO_MOOD) {
+        config.edition.edgeColors
+    } else {
+        listOf(livePrimary, liveSecondary, liveAccent, livePrimary.copy(alpha = 0.92f), livePrimary)
+    }
+}
+
 object CarRgbPrefsStore {
     private const val PREFS_NAME = "webnexus_music_prefs"
     private const val KEY_EDITION = "car_edge_edition"
@@ -554,6 +592,7 @@ object CarRgbPrefsStore {
             .putString(KEY_GALLERY_PATH, config.customGalleryLogoPath)
             .putBoolean(KEY_USE_GALLERY, config.useGalleryLogo && config.customGalleryLogoPath != null)
             .apply()
+        MusicRgbStateHolder.notifyConfigChanged()
     }
 
     /**

@@ -1,9 +1,11 @@
 package com.example
 
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
@@ -68,6 +70,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -92,21 +95,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import com.example.analytics.AnalyticsTracker
 import com.example.data.network.AppUpdateInfo
 import com.example.data.network.LiveOtaPatchService
+import com.example.data.network.MusicOnlineSearchService
 import com.example.model.CinemaPlayerLaunchData
+import com.example.model.MusicMood
+import com.example.model.MusicTrack
 import com.example.model.SportsCategory
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.security.configureAppCheck
+import com.example.service.MusicMediaMapper
 import com.example.service.MusicPlaybackService
 import com.example.service.MusicRgbStateHolder
 import com.example.ui.AppTab
 import com.example.ui.WebNexusViewModel
 import com.example.ui.components.AppUpdateDialog
+import com.example.ui.components.BmwRgbAmbientOverlay
+import com.example.ui.components.CarRgbPrefsStore
 import com.example.ui.components.CinemaVideoPlayerOverlay
 import com.example.ui.components.GovPortalRedirectDialog
 import com.example.ui.components.MidnightAtmosphereBackground
@@ -126,7 +139,9 @@ import com.example.ui.theme.NetflixRed
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.WebNexusTheme
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -163,12 +178,29 @@ class MainActivity : ComponentActivity() {
 
     private fun handleLaunchIntentExtras(intent: Intent?) {
         if (intent == null) return
+        val wantsCustomizer = intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_RGB_CUSTOMIZER, false)
+        val hasSetRgb = intent.hasExtra(MusicPlaybackService.EXTRA_SET_RGB_SHOW)
+        val wantsToggleRgb = intent.getBooleanExtra(MusicPlaybackService.EXTRA_TOGGLE_RGB_SHOW, false)
+        val wantsOpenRgb = intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_RGB_SHOW, false)
+
+        val isRgbLaunch = wantsCustomizer || hasSetRgb || wantsToggleRgb || wantsOpenRgb
+
         if (intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO, false)) {
-            openMusicStudioNonce++
             intent.removeExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO)
+            if (!isRgbLaunch) {
+                openMusicStudioNonce++
+            }
         }
-        when {
-            intent.hasExtra(MusicPlaybackService.EXTRA_SET_RGB_SHOW) -> {
+
+        if (wantsCustomizer) {
+            intent.removeExtra(MusicPlaybackService.EXTRA_OPEN_RGB_CUSTOMIZER)
+            intent.removeExtra(MusicPlaybackService.EXTRA_SET_RGB_SHOW)
+            intent.removeExtra(MusicPlaybackService.EXTRA_OPEN_RGB_SHOW)
+            MusicRgbStateHolder.requestOpenCustomizer()
+            AnalyticsTracker.logRgbShowToggle(this, true)
+            openRgbShowNonce++
+        } else when {
+            hasSetRgb -> {
                 val active = intent.getBooleanExtra(MusicPlaybackService.EXTRA_SET_RGB_SHOW, false)
                 intent.removeExtra(MusicPlaybackService.EXTRA_SET_RGB_SHOW)
                 intent.removeExtra(MusicPlaybackService.EXTRA_OPEN_RGB_SHOW)
@@ -177,24 +209,21 @@ class MainActivity : ComponentActivity() {
                 AnalyticsTracker.logRgbShowToggle(this, active)
                 if (active) {
                     openRgbShowNonce++
-                    openMusicStudioNonce++
                 }
             }
-            intent.getBooleanExtra(MusicPlaybackService.EXTRA_TOGGLE_RGB_SHOW, false) -> {
+            wantsToggleRgb -> {
                 intent.removeExtra(MusicPlaybackService.EXTRA_TOGGLE_RGB_SHOW)
                 val active = MusicRgbStateHolder.toggle()
                 AnalyticsTracker.logRgbShowToggle(this, active)
                 if (active) {
                     openRgbShowNonce++
-                    openMusicStudioNonce++
                 }
             }
-            intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_RGB_SHOW, false) -> {
+            wantsOpenRgb -> {
                 intent.removeExtra(MusicPlaybackService.EXTRA_OPEN_RGB_SHOW)
                 MusicRgbStateHolder.setActive(true)
                 AnalyticsTracker.logRgbShowToggle(this, true)
                 openRgbShowNonce++
-                openMusicStudioNonce++
             }
         }
         extractSharedText(intent)?.let {
@@ -296,11 +325,46 @@ fun WebNexusAppRoot(
     val isFetchingPosters by viewModel.isFetchingPosters.collectAsStateWithLifecycle()
 
     val isRgbShowActive by MusicRgbStateHolder.isRgbShowActive.collectAsStateWithLifecycle()
+    val rgbActiveTrack by MusicRgbStateHolder.activeTrack.collectAsStateWithLifecycle()
+    val rgbIsPlaying by MusicRgbStateHolder.isPlaying.collectAsStateWithLifecycle()
+    val rgbQueueTracks by MusicRgbStateHolder.queueTracks.collectAsStateWithLifecycle()
+    val rgbConfigVersion by MusicRgbStateHolder.configVersion.collectAsStateWithLifecycle()
+    var rgbMediaController by remember { mutableStateOf<MediaController?>(null) }
 
     var activeTab by rememberSaveable { mutableStateOf(AppTab.DISCOVER) }
     var activeCinemaPlayerData by remember { mutableStateOf<CinemaPlayerLaunchData?>(null) }
     var splashFinished by rememberSaveable { mutableStateOf(false) }
     var revealProgress by remember { mutableFloatStateOf(if (splashFinished) 1f else 0f) }
+
+    DisposableEffect(isRgbShowActive) {
+        if (!isRgbShowActive) {
+            onDispose {}
+        } else {
+            val sessionToken = SessionToken(context, ComponentName(context, MusicPlaybackService::class.java))
+            val controllerFuture: ListenableFuture<MediaController> =
+                MediaController.Builder(context, sessionToken).buildAsync()
+            controllerFuture.addListener(
+                {
+                    runCatching {
+                        val controller = controllerFuture.get()
+                        rgbMediaController = controller
+                        val current = MusicMediaMapper.fromMediaItem(controller.currentMediaItem)
+                        val queue = (0 until controller.mediaItemCount).mapNotNull { idx ->
+                            MusicMediaMapper.fromMediaItem(controller.getMediaItemAt(idx))
+                        }
+                        if (current != null || queue.isNotEmpty()) {
+                            MusicRgbStateHolder.updatePlaybackSnapshot(current, controller.isPlaying, queue)
+                        }
+                    }
+                },
+                ContextCompat.getMainExecutor(context)
+            )
+            onDispose {
+                rgbMediaController = null
+                MediaController.releaseFuture(controllerFuture)
+            }
+        }
+    }
 
     val pagerState = rememberPagerState(
         initialPage = mainTabs.indexOfFirst { it.tab == activeTab }.coerceAtLeast(0),
@@ -354,17 +418,16 @@ fun WebNexusAppRoot(
     }
 
     LaunchedEffect(openRgbShowNonce, isRgbShowActive) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            (context as? Activity)?.apply {
+                setShowWhenLocked(isRgbShowActive)
+                setTurnScreenOn(isRgbShowActive)
+            }
+        }
         if (openRgbShowNonce > 0 || isRgbShowActive) {
             splashFinished = true
             revealProgress = 1f
             activeCinemaPlayerData = null
-            viewModel.returnToHomeSearch()
-            viewModel.closeDirectoryOverlay()
-            viewModel.closeToolsOverlay()
-            viewModel.closeWebsiteDetails()
-            viewModel.dismissGovRedirectDialog()
-            viewModel.dismissUpdateDialog()
-            activeTab = AppTab.MUSIC_PREMIUM
         }
     }
 
@@ -764,6 +827,98 @@ fun WebNexusAppRoot(
                             snackbarHostState.showSnackbar(browserUnavailableMsg)
                         }
                     }
+                }
+            )
+        }
+
+        if (isRgbShowActive) {
+            val loadedRgbConfig = remember(rgbConfigVersion) {
+                CarRgbPrefsStore.load(context)
+            }
+            val playSelectedRgbTrack: (MusicTrack) -> Unit = { selectedTrack ->
+                val controller = rgbMediaController
+                if (controller != null) {
+                    val directUrl = selectedTrack.previewAudioUrl
+                    if (!directUrl.isNullOrBlank() &&
+                        !directUrl.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)
+                    ) {
+                        MusicMediaMapper.toMediaItem(selectedTrack, directUrl)?.let { item ->
+                            controller.setMediaItem(item)
+                            controller.prepare()
+                            controller.play()
+                            MusicRgbStateHolder.updatePlaybackSnapshot(
+                                selectedTrack,
+                                true,
+                                (listOf(selectedTrack) + rgbQueueTracks.filterNot { it.id == selectedTrack.id })
+                            )
+                        }
+                    } else {
+                        scope.launch {
+                            val resolved = withTimeoutOrNull(4_500L) {
+                                if (!directUrl.isNullOrBlank()) {
+                                    MusicOnlineSearchService.resolveFinalStreamUrl(directUrl, selectedTrack.isLiveRadio)
+                                } else {
+                                    MusicOnlineSearchService.findFirstPlayableFullStream(selectedTrack.title, selectedTrack.artist).orEmpty()
+                                }
+                            }.orEmpty()
+                            if (resolved.isNotBlank() && !resolved.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                                val updated = selectedTrack.copy(previewAudioUrl = resolved, isFullStream = true)
+                                MusicMediaMapper.toMediaItem(updated, resolved)?.let { item ->
+                                    controller.setMediaItem(item)
+                                    controller.prepare()
+                                    controller.play()
+                                    MusicRgbStateHolder.updatePlaybackSnapshot(
+                                        updated,
+                                        true,
+                                        (listOf(updated) + rgbQueueTracks.filterNot { it.id == updated.id })
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            BmwRgbAmbientOverlay(
+                track = rgbActiveTrack,
+                isPlaying = rgbIsPlaying,
+                style = loadedRgbConfig.edition,
+                activeMood = rgbActiveTrack?.mood?.takeIf { it != MusicMood.ALL },
+                customization = loadedRgbConfig,
+                quickCatalogTracks = rgbQueueTracks,
+                onSelectTrack = playSelectedRgbTrack,
+                onTogglePlayPause = {
+                    val controller = rgbMediaController
+                    if (controller != null) {
+                        if (controller.isPlaying) {
+                            controller.pause()
+                        } else {
+                            if (controller.playbackState == Player.STATE_IDLE) {
+                                controller.prepare()
+                            }
+                            controller.play()
+                        }
+                    }
+                },
+                onPreviousTrack = {
+                    rgbMediaController?.let { controller ->
+                        if (controller.hasPreviousMediaItem()) {
+                            controller.seekToPreviousMediaItem()
+                        } else {
+                            controller.seekTo(0L)
+                        }
+                    }
+                },
+                onNextTrack = {
+                    rgbMediaController?.let { controller ->
+                        if (controller.hasNextMediaItem()) {
+                            controller.seekToNextMediaItem()
+                        }
+                    }
+                },
+                onClose = {
+                    MusicRgbStateHolder.setActive(false)
+                    AnalyticsTracker.logRgbShowToggle(context, false, loadedRgbConfig.edition.id)
                 }
             )
         }

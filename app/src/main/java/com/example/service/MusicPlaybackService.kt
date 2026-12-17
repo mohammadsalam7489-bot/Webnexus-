@@ -5,8 +5,15 @@ import android.app.ActivityOptions
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ContentProvider
+import android.content.ContentResolver
+import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ProviderInfo
+import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -36,6 +43,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.analytics.AnalyticsTracker
 import com.example.data.network.MusicOnlineSearchService
+import com.example.ui.components.CarRgbPrefsStore
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -114,14 +122,22 @@ class MusicPlaybackService : MediaSessionService() {
                         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                             MusicSleepTimerManager.consumeStopAfterCurrentTrackIfArmed()
                         }
+                        syncPlaybackSnapshot(this@apply)
                         updateRgbCompanionNotification()
                     }
 
                     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                        syncPlaybackSnapshot(this@apply)
                         updateRgbCompanionNotification()
                     }
 
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        syncPlaybackSnapshot(this@apply)
+                        updateRgbCompanionNotification()
+                    }
+
+                    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                        syncPlaybackSnapshot(this@apply)
                         updateRgbCompanionNotification()
                     }
 
@@ -129,6 +145,7 @@ class MusicPlaybackService : MediaSessionService() {
                         if (playbackState == Player.STATE_ENDED) {
                             MusicSleepTimerManager.consumeStopAfterCurrentTrackIfArmed()
                         }
+                        syncPlaybackSnapshot(this@apply)
                         updateRgbCompanionNotification()
                     }
                 })
@@ -190,7 +207,8 @@ class MusicPlaybackService : MediaSessionService() {
             }
         }
 
-        mediaSession = MediaSession.Builder(this, player)
+        val sessionContext = createCarConnectionSafeContext(this)
+        mediaSession = MediaSession.Builder(sessionContext, player)
             .setSessionActivity(
                 if (MusicRgbStateHolder.isRgbShowActive.value) {
                     buildOpenRgbPendingIntent()
@@ -210,6 +228,11 @@ class MusicPlaybackService : MediaSessionService() {
                         if (isActive) buildOpenRgbPendingIntent() else buildSessionActivityPendingIntent()
                     )
                 }
+                updateRgbCompanionNotification()
+            }
+        }
+        serviceScope.launch {
+            MusicRgbStateHolder.configVersion.collectLatest {
                 updateRgbCompanionNotification()
             }
         }
@@ -257,6 +280,7 @@ class MusicPlaybackService : MediaSessionService() {
 
     private fun buildSessionActivityPendingIntent(): PendingIntent {
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            action = ACTION_OPEN_MUSIC_STUDIO
             putExtra(EXTRA_OPEN_MUSIC_STUDIO, true)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -270,7 +294,7 @@ class MusicPlaybackService : MediaSessionService() {
 
     private fun buildOpenRgbPendingIntent(): PendingIntent {
         val openRgbOnIntent = Intent(this, MainActivity::class.java).apply {
-            putExtra(EXTRA_OPEN_MUSIC_STUDIO, true)
+            action = ACTION_SHOW_RGB
             putExtra(EXTRA_SET_RGB_SHOW, true)
             putExtra(EXTRA_OPEN_RGB_SHOW, true)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -281,6 +305,24 @@ class MusicPlaybackService : MediaSessionService() {
             this,
             RGB_OPEN_REQUEST_CODE,
             openRgbOnIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun buildOpenRgbCustomizerPendingIntent(): PendingIntent {
+        val openCustomizerIntent = Intent(this, MainActivity::class.java).apply {
+            action = ACTION_SHOW_RGB_CUSTOMIZER
+            putExtra(EXTRA_SET_RGB_SHOW, true)
+            putExtra(EXTRA_OPEN_RGB_SHOW, true)
+            putExtra(EXTRA_OPEN_RGB_CUSTOMIZER, true)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            this,
+            RGB_CUSTOMIZE_REQUEST_CODE,
+            openCustomizerIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
@@ -313,7 +355,7 @@ class MusicPlaybackService : MediaSessionService() {
         } catch (_: Exception) {
             try {
                 val fallbackIntent = Intent(this, MainActivity::class.java).apply {
-                    putExtra(EXTRA_OPEN_MUSIC_STUDIO, true)
+                    action = ACTION_SHOW_RGB
                     putExtra(EXTRA_SET_RGB_SHOW, true)
                     putExtra(EXTRA_OPEN_RGB_SHOW, true)
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -326,19 +368,34 @@ class MusicPlaybackService : MediaSessionService() {
         }
     }
 
+    private fun syncPlaybackSnapshot(player: Player) {
+        val current = MusicMediaMapper.fromMediaItem(player.currentMediaItem)
+        val queue = (0 until player.mediaItemCount).mapNotNull { idx ->
+            MusicMediaMapper.fromMediaItem(player.getMediaItemAt(idx))
+        }
+        MusicRgbStateHolder.updatePlaybackSnapshot(
+            currentTrack = current,
+            playing = player.isPlaying,
+            queue = queue
+        )
+    }
+
     private fun ensureRgbCompanionChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java) ?: return
+            runCatching { manager.deleteNotificationChannel(LEGACY_RGB_CHANNEL_ID) }
             if (manager.getNotificationChannel(RGB_COMPANION_CHANNEL_ID) == null) {
                 val channel = NotificationChannel(
                     RGB_COMPANION_CHANNEL_ID,
                     getString(R.string.music_rgb_channel_name),
-                    NotificationManager.IMPORTANCE_LOW
+                    NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
-                    description = "Quick ON/OFF toggle for full-screen Car RGB Light Show"
+                    description = "ON/OFF toggle and Customize controls for Full-Screen Car RGB"
+                    setSound(null, null)
                     setShowBadge(false)
                     enableLights(false)
                     enableVibration(false)
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                 }
                 manager.createNotificationChannel(channel)
             }
@@ -347,7 +404,9 @@ class MusicPlaybackService : MediaSessionService() {
 
     private fun updateRgbCompanionNotification() {
         val player = mediaSession?.player
-        if (player == null || player.mediaItemCount == 0 || player.playbackState == Player.STATE_IDLE) {
+        val isActive = MusicRgbStateHolder.isRgbShowActive.value
+        val hasLoadedTrack = player != null && player.mediaItemCount > 0 && player.playbackState != Player.STATE_IDLE
+        if (!hasLoadedTrack && !isActive) {
             cancelRgbCompanionNotification()
             return
         }
@@ -358,34 +417,40 @@ class MusicPlaybackService : MediaSessionService() {
             return
         }
 
-        val isActive = MusicRgbStateHolder.isRgbShowActive.value
-        val trackTitle = player.currentMediaItem?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() }
+        val rgbConfig = CarRgbPrefsStore.load(this)
+        val activeStyleLabel = if (rgbConfig.useGalleryLogo) "Custom PNG" else rgbConfig.edition.title
+        val trackTitle = player?.currentMediaItem?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() }
         val openRgbPendingIntent = buildOpenRgbPendingIntent()
+        val openCustomizerPendingIntent = buildOpenRgbCustomizerPendingIntent()
         val turnOffRgbPendingIntent = buildTurnOffRgbServicePendingIntent()
 
         val builder = NotificationCompat.Builder(this, RGB_COMPANION_CHANNEL_ID)
             .setSmallIcon(if (isActive) R.drawable.ic_rgb_on else R.drawable.ic_rgb_off)
-            .setContentTitle(if (isActive) "Car RGB Show • ON" else "Car RGB Show • OFF")
+            .setContentTitle(
+                if (isActive) "Car RGB • $activeStyleLabel • ON" else "Car RGB • $activeStyleLabel • OFF"
+            )
             .setContentText(
                 if (isActive) {
-                    "Light Show active${trackTitle?.let { " • $it" } ?: ""} • Tap to Turn OFF"
+                    "Full-screen RGB active${trackTitle?.let { " • $it" } ?: ""} • Tap to Show or Turn OFF"
                 } else {
-                    "Tap to Turn ON full-screen Car RGB${trackTitle?.let { " • $it" } ?: ""}"
+                    "Tap to Turn ON full-screen RGB or Customize${trackTitle?.let { " • $it" } ?: ""}"
                 }
             )
-            .setContentIntent(if (isActive) turnOffRgbPendingIntent else openRgbPendingIntent)
+            .setContentIntent(openRgbPendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
 
         if (isActive) {
-            builder.addAction(R.drawable.ic_rgb_off, "Turn OFF RGB", turnOffRgbPendingIntent)
-            builder.addAction(R.drawable.ic_rgb_on, "Open RGB", openRgbPendingIntent)
+            builder.addAction(R.drawable.ic_rgb_off, "Turn OFF", turnOffRgbPendingIntent)
+            builder.addAction(R.drawable.ic_rgb_on, "Customize", openCustomizerPendingIntent)
+            builder.addAction(R.drawable.ic_rgb_on, "Show RGB", openRgbPendingIntent)
         } else {
             builder.addAction(R.drawable.ic_rgb_on, "Turn ON RGB", openRgbPendingIntent)
+            builder.addAction(R.drawable.ic_rgb_on, "Customize", openCustomizerPendingIntent)
         }
 
         try {
@@ -401,17 +466,104 @@ class MusicPlaybackService : MediaSessionService() {
         }
     }
 
+    /**
+     * Prevents Media3's [AndroidAutoConnectionStateObserver] from querying
+     * `content://androidx.car.app.connection` on non-Android-Auto devices/emulators
+     * (which causes ActivityThread to log "Failed to find provider info"), while leaving
+     * real Android Auto devices untouched.
+     */
+    private fun createCarConnectionSafeContext(base: Context): Context {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return base
+        val providerPresent = runCatching {
+            base.packageManager.resolveContentProvider(CAR_CONNECTION_AUTHORITY, 0) != null
+        }.getOrDefault(false)
+        if (providerPresent) return base
+
+        val appBase = base.applicationContext
+        val realResolver = appBase.contentResolver
+        val stubProvider = object : ContentProvider() {
+            override fun onCreate(): Boolean = true
+
+            override fun query(
+                uri: Uri,
+                projection: Array<out String>?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+                sortOrder: String?
+            ): Cursor? {
+                if (uri.authority == CAR_CONNECTION_AUTHORITY) {
+                    return null
+                }
+                return realResolver.query(uri, projection, selection, selectionArgs, sortOrder)
+            }
+
+            override fun call(
+                authority: String,
+                method: String,
+                arg: String?,
+                extras: Bundle?
+            ): Bundle? {
+                return if (authority == CAR_CONNECTION_AUTHORITY) {
+                    null
+                } else {
+                    realResolver.call(authority, method, arg, extras)
+                }
+            }
+
+            override fun getType(uri: Uri): String? {
+                return if (uri.authority == CAR_CONNECTION_AUTHORITY) null else realResolver.getType(uri)
+            }
+
+            override fun insert(uri: Uri, values: ContentValues?): Uri? =
+                if (uri.authority == CAR_CONNECTION_AUTHORITY) null else realResolver.insert(uri, values)
+
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =
+                if (uri.authority == CAR_CONNECTION_AUTHORITY) 0 else realResolver.delete(uri, selection, selectionArgs)
+
+            override fun update(
+                uri: Uri,
+                values: ContentValues?,
+                selection: String?,
+                selectionArgs: Array<out String>?
+            ): Int = if (uri.authority == CAR_CONNECTION_AUTHORITY) 0 else realResolver.update(uri, values, selection, selectionArgs)
+        }
+        val providerInfo = ProviderInfo().apply {
+            authority = "$CAR_CONNECTION_AUTHORITY;settings"
+            packageName = appBase.packageName
+            name = stubProvider::class.java.name
+            exported = false
+        }
+        stubProvider.attachInfo(appBase, providerInfo)
+        val safeResolver = ContentResolver.wrap(stubProvider)
+
+        val safeAppContext = object : ContextWrapper(appBase) {
+            override fun getApplicationContext(): Context = this
+            override fun getContentResolver(): ContentResolver = safeResolver
+        }
+
+        return object : ContextWrapper(base) {
+            override fun getApplicationContext(): Context = safeAppContext
+        }
+    }
+
     companion object {
         const val EXTRA_OPEN_MUSIC_STUDIO = "extra_open_music_studio"
         const val EXTRA_OPEN_RGB_SHOW = "extra_open_rgb_show"
+        const val EXTRA_OPEN_RGB_CUSTOMIZER = "extra_open_rgb_customizer"
         const val EXTRA_TOGGLE_RGB_SHOW = "extra_toggle_rgb_show"
         const val EXTRA_SET_RGB_SHOW = "extra_set_rgb_show"
+        const val ACTION_OPEN_MUSIC_STUDIO = "com.example.action.OPEN_MUSIC_STUDIO"
+        const val ACTION_SHOW_RGB = "com.example.action.SHOW_RGB"
+        const val ACTION_SHOW_RGB_CUSTOMIZER = "com.example.action.SHOW_RGB_CUSTOMIZER"
         const val ACTION_TURN_OFF_RGB = "com.example.action.TURN_OFF_RGB"
         const val CUSTOM_COMMAND_RGB_SHOW = "com.example.action.RGB_SHOW"
-        private const val RGB_COMPANION_CHANNEL_ID = "webnexus_rgb_control_channel"
+        private const val CAR_CONNECTION_AUTHORITY = "androidx.car.app.connection"
+        private const val LEGACY_RGB_CHANNEL_ID = "webnexus_rgb_control_channel"
+        private const val RGB_COMPANION_CHANNEL_ID = "webnexus_rgb_control_v2"
         private const val RGB_COMPANION_NOTIFICATION_ID = 4022
         private const val SESSION_REQUEST_CODE = 4012
         private const val RGB_OPEN_REQUEST_CODE = 4015
         private const val RGB_OFF_REQUEST_CODE = 4016
+        private const val RGB_CUSTOMIZE_REQUEST_CODE = 4017
     }
 }

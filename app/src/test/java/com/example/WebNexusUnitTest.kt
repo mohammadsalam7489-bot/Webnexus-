@@ -1371,6 +1371,12 @@ class WebNexusUnitTest {
         assertEquals(com.example.ui.components.RgbColorPreset.TOXIC_LIME, com.example.ui.components.RgbColorPreset.fromId("toxic_lime"))
         assertEquals(com.example.ui.components.LogoMotionMode.SMOOTH_FLOAT, com.example.ui.components.LogoMotionMode.fromId("smooth_float"))
 
+        // Verify full perimeter edge color palette validity
+        editions.forEach { edition ->
+            assertTrue(edition.edgeColors.isNotEmpty())
+            assertTrue(edition.edgeColors.first() == edition.edgeColors.last())
+        }
+
         // Verify service intent constants & RGB toggle state synchronization
         assertEquals("extra_open_rgb_show", com.example.service.MusicPlaybackService.EXTRA_OPEN_RGB_SHOW)
         assertEquals("extra_toggle_rgb_show", com.example.service.MusicPlaybackService.EXTRA_TOGGLE_RGB_SHOW)
@@ -1478,6 +1484,33 @@ class WebNexusUnitTest {
             assertTrue(profile.tagLabel.isNotBlank())
             assertTrue(profile.shimmerDurationMs > 0)
         }
+
+        val defaultConfig = com.example.ui.components.CarRgbCustomization()
+        val (autoPrimary, autoSecondary, autoAccent) = com.example.ui.components.resolveCarRgbBasePalette(defaultConfig)
+        assertEquals(defaultConfig.edition.primaryColor, autoPrimary)
+        assertEquals(defaultConfig.edition.secondaryColor, autoSecondary)
+        assertEquals(defaultConfig.edition.accentColor, autoAccent)
+        assertEquals(3, com.example.ui.components.CarEdition.brandEditions.size)
+        assertEquals(21, com.example.ui.components.CarEdition.customLogoEditions.size)
+
+        val customPresetConfig = defaultConfig.copy(colorPreset = com.example.ui.components.RgbColorPreset.NEON_CYBER)
+        val (cyberPrimary, cyberSecondary, cyberAccent) = com.example.ui.components.resolveCarRgbBasePalette(customPresetConfig)
+        val customEdges = com.example.ui.components.resolveCarRgbEdgeColors(
+            customPresetConfig,
+            cyberPrimary,
+            cyberSecondary,
+            cyberAccent
+        )
+        assertTrue(customEdges.size >= 4)
+        assertEquals(cyberPrimary, customEdges.first())
+
+        com.example.service.MusicRgbStateHolder.requestOpenCustomizer()
+        assertTrue(com.example.service.MusicRgbStateHolder.isRgbShowActive.value)
+        assertTrue(com.example.service.MusicRgbStateHolder.openCustomizerRequested.value)
+        com.example.service.MusicRgbStateHolder.consumeOpenCustomizerRequest()
+        assertFalse(com.example.service.MusicRgbStateHolder.openCustomizerRequested.value)
+        com.example.service.MusicRgbStateHolder.setActive(false)
+        assertFalse(com.example.service.MusicRgbStateHolder.isRgbShowActive.value)
     }
 
     @Test

@@ -680,13 +680,7 @@ fun CarRgbCustomSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Button(
-                    onClick = {
-                        if (openedFromActiveShow) {
-                            onDismiss()
-                        } else {
-                            onLaunchRgbShow()
-                        }
-                    },
+                    onClick = if (openedFromActiveShow) onDismiss else onLaunchRgbShow,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = previewPrimary,
                         contentColor = Color.Black

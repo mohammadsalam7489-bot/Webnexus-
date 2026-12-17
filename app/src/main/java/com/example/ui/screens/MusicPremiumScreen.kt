@@ -15,8 +15,6 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +41,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -52,7 +51,8 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
@@ -73,6 +73,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -86,7 +87,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -99,24 +99,54 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.analytics.AnalyticsTracker
 import com.example.data.local.LocalPhoneAudioHelper
 import com.example.data.local.MusicCatalogRepository
 import com.example.data.local.OfflineMusicManager
+import com.example.data.music.AiDjUiState
+import com.example.data.music.ArtistAlbumSummary
+import com.example.data.music.ArtistProfileBundle
+import com.example.data.music.CloudListState
+import com.example.data.music.DjVoiceSpeaker
+import com.example.data.music.MusicAiDjService
+import com.example.data.music.MusicCloudViewModel
+import com.example.data.music.MusicEcosystemService
+import com.example.data.music.MusicFirestoreRepository
+import com.example.data.music.MusicLocalPlaylistStore
+import com.example.data.music.MusicPlaylist
+import com.example.data.music.MusicPlaylistLogic
+import com.example.data.music.MusicTasteEngine
+import com.example.data.music.MusicTasteLogic
+import com.example.data.music.PodcastShow
+import com.example.data.music.TasteSignalType
+import com.example.data.music.WrappedCardExporter
+import com.example.data.music.authStateFlow
+import com.example.data.music.trackFromFirestoreMap
 import com.example.data.network.MusicOnlineSearchService
 import com.example.data.network.MusicOnlineSearchState
 import com.example.model.MusicMood
-import com.example.analytics.AnalyticsTracker
 import com.example.model.MusicTrack
 import com.example.service.MusicMediaMapper
 import com.example.service.MusicPlaybackService
 import com.example.service.MusicRgbStateHolder
 import com.example.service.MusicSleepTimerManager
-import com.example.ui.components.BmwRgbAmbientOverlay
-import com.example.ui.components.CarEdition
-import com.example.ui.components.CarRgbCustomSheet
-import com.example.ui.components.CarRgbPrefsStore
+import com.example.ui.components.music.AddToPlaylistPickerSheet
+import com.example.ui.components.music.AiDjAndWeeklySheet
+import com.example.ui.components.music.AlbumDetailSheet
+import com.example.ui.components.music.ArtistProfileSheet
+import com.example.ui.components.music.CreateOrEditPlaylistDialog
+import com.example.ui.components.music.CustomPlaylistRowCard
+import com.example.ui.components.music.ListeningHistorySheet
+import com.example.ui.components.music.MadeForYouSection
+import com.example.ui.components.music.NaxoraWrappedSheet
+import com.example.ui.components.music.PlaylistDetailSheet
+import com.example.ui.components.music.PlaylistsHubHeaderCard
+import com.example.ui.components.music.PodcastsHeaderAndShowsCard
+import com.example.ui.components.music.SocialJamBlendSheet
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.MidnightBorder
 import com.example.ui.theme.MidnightSurfaceElevated
@@ -130,6 +160,8 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.VerifiedGreenBg
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -139,6 +171,8 @@ import org.json.JSONObject
 enum class MusicSubTab(val label: String) {
     DISCOVER("Home"),
     ONLINE_SEARCH("Search"),
+    PLAYLISTS("Playlists"),
+    PODCASTS("Podcasts"),
     MY_PHONE_SONGS("Offline"),
     FAVORITES("Liked")
 }
@@ -170,24 +204,74 @@ fun MusicPremiumScreen(
     var showFullPlayerSheet by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
-    var showCarRgbCustomSheet by remember { mutableStateOf(false) }
+
+    // 6-Pillar Music Experience State (Taste, Playlists, Cloud Auth, AI DJ, Wrapped, Artist/Album, Podcasts)
+    val tasteEngine = remember(context) { MusicTasteEngine(context) }
+    val localPlaylistStore = remember(context) { MusicLocalPlaylistStore(context) }
+    val firestoreRepo = remember(context) { MusicFirestoreRepository.create(context) }
+    val djVoiceSpeaker = remember(context) { DjVoiceSpeaker(context) }
+    DisposableEffect(djVoiceSpeaker) {
+        onDispose { djVoiceSpeaker.release() }
+    }
+
+    val currentFirebaseUser by remember { Firebase.auth.authStateFlow() }
+        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+
+    val cloudVm: MusicCloudViewModel? = if (currentFirebaseUser != null) {
+        key(currentFirebaseUser!!.uid) {
+            viewModel(
+                key = currentFirebaseUser!!.uid,
+                factory = viewModelFactory {
+                    initializer {
+                        MusicCloudViewModel(
+                            repository = firestoreRepo,
+                            userId = currentFirebaseUser!!.uid
+                        )
+                    }
+                }
+            )
+        }
+    } else {
+        null
+    }
+
+    var listeningHistory by remember { mutableStateOf(tasteEngine.loadHistory()) }
+    var followedArtists by remember { mutableStateOf(tasteEngine.loadFollowedArtists()) }
+    var customPlaylists by remember { mutableStateOf(localPlaylistStore.loadAll()) }
+
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var activeDetailPlaylistId by remember { mutableStateOf<String?>(null) }
+    var trackForPlaylistPicker by remember { mutableStateOf<MusicTrack?>(null) }
+    var showHistorySheet by remember { mutableStateOf(false) }
+    var showAiDjSheet by remember { mutableStateOf(false) }
+    var aiDjUiState by remember { mutableStateOf<AiDjUiState>(AiDjUiState.Idle) }
+    var showWrappedSheet by remember { mutableStateOf(false) }
+    var showSocialJamSheet by remember { mutableStateOf(false) }
+
+    var activeArtistSheetName by remember { mutableStateOf<String?>(null) }
+    var artistProfileBundle by remember { mutableStateOf<ArtistProfileBundle?>(null) }
+    var isLoadingArtist by remember { mutableStateOf(false) }
+    var activeAlbumDetail by remember { mutableStateOf<ArtistAlbumSummary?>(null) }
+
+    val podcastCategories = remember {
+        listOf("Trending India", "Comedy & Stories", "Tech & AI", "Motivation", "Crime & Mystery")
+    }
+    var selectedPodcastCategory by rememberSaveable { mutableStateOf("Trending India") }
+    var podcastShows by remember { mutableStateOf<List<PodcastShow>>(emptyList()) }
+    var selectedPodcastShow by remember { mutableStateOf<PodcastShow?>(null) }
+    var podcastEpisodes by remember { mutableStateOf<List<MusicTrack>>(emptyList()) }
+    var isLoadingPodcastShows by remember { mutableStateOf(false) }
+    var isLoadingPodcastEpisodes by remember { mutableStateOf(false) }
+
     LaunchedEffect(isRgbShowActive) {
         if (isRgbShowActive) {
             showFullPlayerSheet = false
             showQueueSheet = false
             showSleepTimerDialog = false
-            showCarRgbCustomSheet = false
+            showAiDjSheet = false
+            showWrappedSheet = false
+            showSocialJamSheet = false
         }
-    }
-
-    var bmwAutoAmbientEnabled by remember {
-        mutableStateOf(prefs.getBoolean("bmw_auto_ambient_enabled", true))
-    }
-    var rgbCustomization by remember {
-        mutableStateOf(CarRgbPrefsStore.load(context))
-    }
-    var bmwEdgeStyle by remember {
-        mutableStateOf(rgbCustomization.edition)
     }
 
     // Spotify Sleep Timer, Shuffle, Repeat Loop, Speed, Recently Played & Group Radio
@@ -211,6 +295,12 @@ fun MusicPremiumScreen(
         val updated = (listOf(track) + recentTracks.filterNot { it.id == track.id }).take(10)
         recentTracks = updated
         prefs.edit().putString("recent_tracks_json", serializeRecentTracks(updated)).apply()
+    }
+    val recordTasteSignal: (MusicTrack, TasteSignalType, Long) -> Unit = { track, type, ms ->
+        if (!track.isLiveRadio) {
+            listeningHistory = tasteEngine.recordSignal(track, type, ms)
+            cloudVm?.pushListenEvent(track, type, ms)
+        }
     }
 
     // Offline Local Phone MP3 / Audio tracks (Zero-permission SAF)
@@ -389,6 +479,114 @@ fun MusicPremiumScreen(
                     favoriteTracksMap.values
                 ).associateBy { it.id }
             favoriteIds.mapNotNull { allKnown[it] }
+        }
+    }
+
+    val tasteProfileSummary by remember(listeningHistory, visibleFavorites, followedArtists) {
+        derivedStateOf {
+            MusicTasteLogic.computeTasteProfile(
+                history = listeningHistory,
+                favoriteTracks = visibleFavorites,
+                followedArtists = followedArtists
+            )
+        }
+    }
+
+    val madeForYouMixes by remember(
+        tasteProfileSummary,
+        activeMoodTracks,
+        viralReelTracks,
+        trendingAdFreeTracks,
+        recentTracks
+    ) {
+        derivedStateOf {
+            val pool = (recentTracks + visibleFavorites + viralReelTracks + activeMoodTracks + trendingAdFreeTracks)
+                .distinctBy { it.id }
+            MusicTasteLogic.generateMadeForYouMixes(tasteProfileSummary, pool)
+        }
+    }
+
+    val wrappedSummary by remember(listeningHistory, tasteProfileSummary) {
+        derivedStateOf {
+            MusicTasteLogic.computeWrappedSummary(listeningHistory, tasteProfileSummary)
+        }
+    }
+
+    // Merge Local + Cloud Playlists when signed in
+    if (cloudVm != null) {
+        val cloudPlaylistsState by cloudVm.cloudPlaylistsState.collectAsStateWithLifecycle()
+        LaunchedEffect(cloudPlaylistsState) {
+            if (cloudPlaylistsState is CloudListState.Success) {
+                val merged = MusicPlaylistLogic.mergeLocalAndCloud(
+                    local = customPlaylists,
+                    cloud = (cloudPlaylistsState as CloudListState.Success).data
+                )
+                customPlaylists = merged
+                localPlaylistStore.saveAll(merged)
+            }
+        }
+    }
+
+    // Load Podcasts automatically when entering PODCASTS tab or changing category
+    val loadPodcastsForCategory: (String) -> Unit = { cat ->
+        scope.launch {
+            isLoadingPodcastShows = true
+            val query = when (cat) {
+                "Trending India" -> "hindi india top podcast"
+                "Comedy & Stories" -> "hindi comedy storytelling podcast"
+                "Tech & AI" -> "technology podcast india"
+                "Motivation" -> "motivation mindfulness hindi"
+                else -> "crime mystery hindi podcast"
+            }
+            val loaded = MusicEcosystemService.loadFeaturedShowsByCategory(query)
+            podcastShows = loaded
+            isLoadingPodcastShows = false
+            val first = loaded.firstOrNull()
+            if (first != null && (selectedPodcastShow == null || loaded.none { it.showId == selectedPodcastShow?.showId })) {
+                selectedPodcastShow = first
+                isLoadingPodcastEpisodes = true
+                podcastEpisodes = MusicEcosystemService.fetchPodcastEpisodes(first)
+                isLoadingPodcastEpisodes = false
+            }
+        }
+    }
+
+    LaunchedEffect(activeTab, selectedPodcastCategory) {
+        if (activeTab == MusicSubTab.PODCASTS) {
+            loadPodcastsForCategory(selectedPodcastCategory)
+        }
+    }
+
+    val openArtistSheet: (String) -> Unit = { rawArtist ->
+        val clean = MusicTasteLogic.primaryArtistName(rawArtist).ifBlank { rawArtist.trim() }
+        if (clean.isNotBlank()) {
+            activeArtistSheetName = clean
+            isLoadingArtist = true
+            artistProfileBundle = null
+            scope.launch {
+                artistProfileBundle = MusicEcosystemService.loadArtistProfile(clean)
+                isLoadingArtist = false
+            }
+        }
+    }
+
+    val openAlbumSheetFromTrack: (String, String) -> Unit = { albumTitle, artistName ->
+        scope.launch {
+            activeAlbumDetail = MusicEcosystemService.loadAlbumBundle(albumTitle, artistName)
+        }
+    }
+
+    val triggerAiDjGeneration: (String?) -> Unit = { moodPrompt ->
+        scope.launch {
+            aiDjUiState = AiDjUiState.Loading("Mixing your AI DJ set & Discover Weekly...")
+            try {
+                val payload = MusicAiDjService.generatePersonalizedShow(tasteProfileSummary, moodPrompt)
+                aiDjUiState = AiDjUiState.Success(payload)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                aiDjUiState = AiDjUiState.Error(e.localizedMessage ?: "Could not reach AI DJ right now.")
+            }
         }
     }
 
@@ -604,6 +802,8 @@ fun MusicPremiumScreen(
         when (activeTab) {
             MusicSubTab.ONLINE_SEARCH -> (onlineSearchState as? MusicOnlineSearchState.Results)?.tracks
                 ?: trendingAdFreeTracks
+            MusicSubTab.PLAYLISTS -> customPlaylists.firstOrNull()?.tracks.orEmpty()
+            MusicSubTab.PODCASTS -> podcastEpisodes
             MusicSubTab.MY_PHONE_SONGS -> visiblePhoneTracks
             MusicSubTab.FAVORITES -> visibleFavorites
             MusicSubTab.DISCOVER -> visibleDiscoverTracks.ifEmpty { viralReelTracks }
@@ -612,6 +812,13 @@ fun MusicPremiumScreen(
 
     lateinit var playTrack: (MusicTrack) -> Unit
     val playNextTrack: () -> Unit = {
+        activePlayerTrack?.let { current ->
+            if (playbackProgress < 0.35f) {
+                recordTasteSignal(current, TasteSignalType.SKIP, currentPositionMs)
+            } else if (playbackProgress >= 0.7f) {
+                recordTasteSignal(current, TasteSignalType.COMPLETE, currentPositionMs)
+            }
+        }
         val controller = mediaController
         if (controller != null && controller.mediaItemCount > 1) {
             controller.seekToNextMediaItem()
@@ -701,8 +908,11 @@ fun MusicPremiumScreen(
     val startStreamUrl: (MusicTrack, String, String?) -> Unit = { track, rawStreamUrl, note ->
         ensureNotificationPermissionRequested()
         AnalyticsTracker.logMusicPlay(context, track.title, track.isLiveRadio)
+        val signalType = if (activePlayerTrack?.id == track.id) TasteSignalType.REPEAT else TasteSignalType.PLAY
+        recordTasteSignal(track, signalType, track.durationMillis.coerceAtLeast(180_000L))
         activePlayerTrack = track
         recordRecentTrack(track)
+        cloudVm?.syncHostPlayback(track, true, 0L)
         isAudioBuffering = true
         playerStatusNote = note
         playbackProgress = if (track.isLiveRadio) 1f else 0f
@@ -970,8 +1180,23 @@ fun MusicPremiumScreen(
         }
     }
 
+    val playTracksQueue: (List<MusicTrack>) -> Unit = { tracks ->
+        val valid = tracks.filter { !it.previewAudioUrl.isNullOrBlank() || it.isFullStream }
+        if (valid.isNotEmpty()) {
+            playTrack(valid.first())
+            val rest = valid.drop(1).take(20)
+            if (rest.isNotEmpty()) {
+                scope.launch {
+                    delay(450L)
+                    rest.forEach { addToQueue(it) }
+                }
+            }
+        }
+    }
+
     val toggleFavorite: (MusicTrack) -> Unit = { track ->
-        val updated = if (track.id in favoriteIds) {
+        val willLike = track.id !in favoriteIds
+        val updated = if (!willLike) {
             favoriteIds - track.id
         } else {
             favoriteTracksMap[track.id] = track
@@ -979,6 +1204,9 @@ fun MusicPremiumScreen(
         }
         favoriteIds = updated
         prefs.edit().putStringSet("favorite_track_ids", updated).apply()
+        if (willLike) {
+            recordTasteSignal(track, TasteSignalType.LIKE, 0L)
+        }
     }
 
     val seekToFraction: (Float) -> Unit = { frac ->
@@ -1037,25 +1265,10 @@ fun MusicPremiumScreen(
         }
     }
 
-    // Dynamic Studio Ambient Glow synced to currently playing song's vibe color
-    val ambientGlowColor by animateColorAsState(
-        targetValue = activePlayerTrack?.let { Color(it.accentHex) } ?: ElectricCyan,
-        animationSpec = tween(700),
-        label = "ambient_glow"
-    )
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        ambientGlowColor.copy(alpha = 0.16f),
-                        Color.Transparent,
-                        Color.Transparent
-                    )
-                )
-            ),
+            .background(Color.Transparent),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -1104,34 +1317,6 @@ fun MusicPremiumScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-
-                Surface(
-                    onClick = { showCarRgbCustomSheet = true },
-                    shape = RoundedCornerShape(999.dp),
-                    color = ElectricCyanContainer,
-                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.65f)),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("music_header_rgb_btn")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = "Car RGB Studio",
-                            tint = ElectricCyan,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "RGB",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = ElectricCyan
-                        )
-                    }
-                }
 
                 IconButton(
                     onClick = { showQueueSheet = true },
@@ -1289,6 +1474,8 @@ fun MusicPremiumScreen(
                                         imageVector = when (tab) {
                                             MusicSubTab.DISCOVER -> Icons.Rounded.Home
                                             MusicSubTab.ONLINE_SEARCH -> Icons.Rounded.Search
+                                            MusicSubTab.PLAYLISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay
+                                            MusicSubTab.PODCASTS -> Icons.Rounded.Podcasts
                                             MusicSubTab.MY_PHONE_SONGS -> Icons.Rounded.DownloadDone
                                             MusicSubTab.FAVORITES -> Icons.Rounded.Favorite
                                         },
@@ -1298,6 +1485,7 @@ fun MusicPremiumScreen(
                                 },
                                 label = {
                                     val countSuffix = when (tab) {
+                                        MusicSubTab.PLAYLISTS -> if (customPlaylists.isNotEmpty()) " (${customPlaylists.size})" else ""
                                         MusicSubTab.FAVORITES -> if (favoriteIds.isNotEmpty()) " (${favoriteIds.size})" else ""
                                         MusicSubTab.MY_PHONE_SONGS -> {
                                             val total = (downloadedTracks + savedPhoneTracks).distinctBy { it.id }.size
@@ -1347,6 +1535,31 @@ fun MusicPremiumScreen(
                                 activeTab = MusicSubTab.DISCOVER
                             },
                             onOpenFavorites = { activeTab = MusicSubTab.FAVORITES }
+                        )
+                    }
+
+                    // 3b. Made For You + AI DJ + Naxora Wrapped + Social Jam/Blend Launchpad
+                    item {
+                        MadeForYouSection(
+                            summary = tasteProfileSummary,
+                            mixes = madeForYouMixes,
+                            onPlayMix = { mix ->
+                                if (mix.tracks.isNotEmpty()) {
+                                    playTracksQueue(mix.tracks)
+                                } else {
+                                    val firstQ = mix.queryTerms.firstOrNull() ?: mix.mood.label
+                                    triggerOnlineSearch(firstQ)
+                                }
+                            },
+                            onOpenAiDj = {
+                                showAiDjSheet = true
+                                if (aiDjUiState is AiDjUiState.Idle) {
+                                    triggerAiDjGeneration(null)
+                                }
+                            },
+                            onOpenWrapped = { showWrappedSheet = true },
+                            onOpenPlaylists = { activeTab = MusicSubTab.PLAYLISTS },
+                            onOpenSocialJam = { showSocialJamSheet = true }
                         )
                     }
 
@@ -1489,7 +1702,9 @@ fun MusicPremiumScreen(
                                     onPlayClick = { playTrack(track) },
                                     onToggleFavorite = { toggleFavorite(track) },
                                     onToggleOfflineDownload = { toggleOfflineDownload(track) },
-                                    onAddToQueue = { addToQueue(track) }
+                                    onAddToQueue = { addToQueue(track) },
+                                    onAddToPlaylist = { trackForPlaylistPicker = track },
+                                    onArtistClick = openArtistSheet
                                 )
                             }
 
@@ -1584,7 +1799,9 @@ fun MusicPremiumScreen(
                                             onPlayClick = { playTrack(track) },
                                             onToggleFavorite = { toggleFavorite(track) },
                                             onToggleOfflineDownload = { toggleOfflineDownload(track) },
-                                            onAddToQueue = { addToQueue(track) }
+                                            onAddToQueue = { addToQueue(track) },
+                                            onAddToPlaylist = { trackForPlaylistPicker = track },
+                                            onArtistClick = openArtistSheet
                                         )
                                     }
                                 }
@@ -1671,10 +1888,76 @@ fun MusicPremiumScreen(
                                         onPlayClick = { playTrack(track) },
                                         onToggleFavorite = { toggleFavorite(track) },
                                         onToggleOfflineDownload = { toggleOfflineDownload(track) },
-                                        onAddToQueue = { addToQueue(track) }
+                                        onAddToQueue = { addToQueue(track) },
+                                        onAddToPlaylist = { trackForPlaylistPicker = track },
+                                        onArtistClick = openArtistSheet
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    MusicSubTab.PLAYLISTS -> {
+                        item {
+                            PlaylistsHubHeaderCard(
+                                playlistsCount = customPlaylists.size,
+                                historyCount = listeningHistory.size,
+                                isCloudSignedIn = currentFirebaseUser != null,
+                                onCreatePlaylist = { showCreatePlaylistDialog = true },
+                                onOpenHistory = { showHistorySheet = true }
+                            )
+                        }
+                        if (customPlaylists.isEmpty()) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MidnightSurfaceElevated,
+                                    border = BorderStroke(1.dp, MidnightBorder),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "No custom playlists yet. Tap 'New' above or '+' on any song to build your collection.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            items(customPlaylists, key = { "pl_${it.id}" }) { playlist ->
+                                CustomPlaylistRowCard(
+                                    playlist = playlist,
+                                    onOpen = { activeDetailPlaylistId = playlist.id },
+                                    onPlayAll = { playTracksQueue(playlist.tracks) }
+                                )
+                            }
+                        }
+                    }
+
+                    MusicSubTab.PODCASTS -> {
+                        item {
+                            PodcastsHeaderAndShowsCard(
+                                categories = podcastCategories,
+                                selectedCategory = selectedPodcastCategory,
+                                shows = podcastShows,
+                                selectedShow = selectedPodcastShow,
+                                episodes = podcastEpisodes,
+                                isLoadingShows = isLoadingPodcastShows,
+                                isLoadingEpisodes = isLoadingPodcastEpisodes,
+                                onSelectCategory = { cat ->
+                                    selectedPodcastCategory = cat
+                                    loadPodcastsForCategory(cat)
+                                },
+                                onSelectShow = { show ->
+                                    selectedPodcastShow = show
+                                    scope.launch {
+                                        isLoadingPodcastEpisodes = true
+                                        podcastEpisodes = MusicEcosystemService.fetchPodcastEpisodes(show)
+                                        isLoadingPodcastEpisodes = false
+                                    }
+                                },
+                                onPlayEpisode = { episode -> playTrack(episode) }
+                            )
                         }
                     }
 
@@ -1900,7 +2183,9 @@ fun MusicPremiumScreen(
                                     onPlayClick = { playTrack(track) },
                                     onToggleFavorite = { toggleFavorite(track) },
                                     onToggleOfflineDownload = { toggleOfflineDownload(track) },
-                                    onAddToQueue = { addToQueue(track) }
+                                    onAddToQueue = { addToQueue(track) },
+                                    onAddToPlaylist = { trackForPlaylistPicker = track },
+                                    onArtistClick = openArtistSheet
                                 )
                             }
                         }
@@ -1989,64 +2274,14 @@ fun MusicPremiumScreen(
                 showFullPlayerSheet = false
                 showQueueSheet = true
             },
-            onOpenCarRgbStudio = {
+            onAddToPlaylist = { trackForPlaylistPicker = current },
+            onOpenArtist = { artist ->
                 showFullPlayerSheet = false
-                showCarRgbCustomSheet = true
-            }
-        )
-    }
-
-    if (showCarRgbCustomSheet) {
-        CarRgbCustomSheet(
-            config = rgbCustomization,
-            openedFromActiveShow = false,
-            onUpdateConfig = { next ->
-                rgbCustomization = next
-                bmwEdgeStyle = next.edition
-                CarRgbPrefsStore.save(context, next)
+                openArtistSheet(artist)
             },
-            onLaunchRgbShow = {
-                showCarRgbCustomSheet = false
-                MusicRgbStateHolder.setActive(true)
-                AnalyticsTracker.logRgbShowToggle(context, true, rgbCustomization.edition.id)
-            },
-            onDismiss = { showCarRgbCustomSheet = false }
-        )
-    }
-
-    if (isRgbShowActive) {
-        BmwRgbAmbientOverlay(
-            track = activePlayerTrack,
-            isPlaying = isAudioPlaying,
-            style = bmwEdgeStyle,
-            autoIdleEnabled = bmwAutoAmbientEnabled,
-            activeMood = activePlayerTrack?.mood?.takeIf { it != MusicMood.ALL } ?: activeGroupMood,
-            customization = rgbCustomization,
-            onCustomizationChanged = { next ->
-                rgbCustomization = next
-                bmwEdgeStyle = next.edition
-            },
-            onSelectStyle = { nextStyle ->
-                bmwEdgeStyle = nextStyle
-                rgbCustomization = rgbCustomization.copy(
-                    edition = nextStyle,
-                    useGalleryLogo = false
-                )
-                CarRgbPrefsStore.save(context, rgbCustomization)
-            },
-            onToggleAutoIdle = {
-                val next = !bmwAutoAmbientEnabled
-                bmwAutoAmbientEnabled = next
-                prefs.edit().putBoolean("bmw_auto_ambient_enabled", next).apply()
-            },
-            onTogglePlayPause = {
-                activePlayerTrack?.let { playTrack(it) }
-            },
-            onPreviousTrack = playPreviousTrack,
-            onNextTrack = playNextTrack,
-            onClose = {
-                MusicRgbStateHolder.setActive(false)
-                AnalyticsTracker.logRgbShowToggle(context, false, bmwEdgeStyle.id)
+            onOpenAlbum = { albumTitle, artistName ->
+                showFullPlayerSheet = false
+                openAlbumSheetFromTrack(albumTitle, artistName)
             }
         )
     }
@@ -2093,6 +2328,186 @@ fun MusicPremiumScreen(
                 playerStatusNote = "Timer off"
             },
             onDismiss = { showSleepTimerDialog = false }
+        )
+    }
+
+    if (showCreatePlaylistDialog) {
+        CreateOrEditPlaylistDialog(
+            onConfirm = { name, desc ->
+                val created = localPlaylistStore.createPlaylist(name, desc)
+                customPlaylists = localPlaylistStore.loadAll()
+                cloudVm?.syncLocalPlaylistToCloud(created)
+                showCreatePlaylistDialog = false
+                activeDetailPlaylistId = created.id
+            },
+            onDismiss = { showCreatePlaylistDialog = false }
+        )
+    }
+
+    val activeDetailPlaylist = customPlaylists.firstOrNull { it.id == activeDetailPlaylistId }
+    if (activeDetailPlaylist != null) {
+        PlaylistDetailSheet(
+            playlist = activeDetailPlaylist,
+            onDismiss = { activeDetailPlaylistId = null },
+            onPlayTrack = playTrack,
+            onPlayAll = { playTracksQueue(activeDetailPlaylist.tracks) },
+            onMoveTrack = { fromIdx, toIdx ->
+                val updated = localPlaylistStore.moveTrack(activeDetailPlaylist.id, fromIdx, toIdx)
+                customPlaylists = localPlaylistStore.loadAll()
+                if (updated != null) cloudVm?.syncLocalPlaylistToCloud(updated)
+            },
+            onRemoveTrack = { trackId ->
+                val updated = localPlaylistStore.removeTrack(activeDetailPlaylist.id, trackId)
+                customPlaylists = localPlaylistStore.loadAll()
+                if (updated != null) cloudVm?.syncLocalPlaylistToCloud(updated)
+            },
+            onRenamePlaylist = { newName, newDesc ->
+                val updated = localPlaylistStore.renamePlaylist(activeDetailPlaylist.id, newName, newDesc)
+                customPlaylists = localPlaylistStore.loadAll()
+                if (updated != null) cloudVm?.syncLocalPlaylistToCloud(updated)
+            },
+            onDeletePlaylist = {
+                val id = activeDetailPlaylist.id
+                customPlaylists = localPlaylistStore.deletePlaylist(id)
+                cloudVm?.deleteCloudPlaylist(id)
+                activeDetailPlaylistId = null
+            }
+        )
+    }
+
+    trackForPlaylistPicker?.let { pickedTrack ->
+        AddToPlaylistPickerSheet(
+            track = pickedTrack,
+            playlists = customPlaylists,
+            onSelectPlaylist = { pl ->
+                val updated = localPlaylistStore.addTrack(pl.id, pickedTrack)
+                customPlaylists = localPlaylistStore.loadAll()
+                if (updated != null) cloudVm?.syncLocalPlaylistToCloud(updated)
+                playerStatusNote = "Saved \"${pickedTrack.title}\" to ${pl.name}"
+                trackForPlaylistPicker = null
+            },
+            onCreateNewWithTrack = { name, desc ->
+                val created = localPlaylistStore.createPlaylist(name, desc, initialTrack = pickedTrack)
+                customPlaylists = localPlaylistStore.loadAll()
+                cloudVm?.syncLocalPlaylistToCloud(created)
+                playerStatusNote = "Created \"${created.name}\" with ${pickedTrack.title}"
+                trackForPlaylistPicker = null
+            },
+            onDismiss = { trackForPlaylistPicker = null }
+        )
+    }
+
+    if (showHistorySheet) {
+        ListeningHistorySheet(
+            history = listeningHistory,
+            onPlayTrack = { track ->
+                showHistorySheet = false
+                playTrack(track)
+            },
+            onDismiss = { showHistorySheet = false }
+        )
+    }
+
+    if (showAiDjSheet) {
+        AiDjAndWeeklySheet(
+            state = aiDjUiState,
+            onGenerateShow = triggerAiDjGeneration,
+            onPlayTrack = { track -> playTrack(track) },
+            onPlayAllTracks = { tracks ->
+                showAiDjSheet = false
+                playTracksQueue(tracks)
+            },
+            onSpeakLine = { line -> djVoiceSpeaker.speak(line) },
+            onDismiss = {
+                djVoiceSpeaker.stop()
+                showAiDjSheet = false
+            }
+        )
+    }
+
+    if (showWrappedSheet) {
+        NaxoraWrappedSheet(
+            summary = wrappedSummary,
+            onPlayTrack = { track ->
+                showWrappedSheet = false
+                playTrack(track)
+            },
+            onOpenArtist = { artist ->
+                showWrappedSheet = false
+                openArtistSheet(artist)
+            },
+            onShareCard = {
+                WrappedCardExporter.shareWrappedCard(context, wrappedSummary)
+                    .onFailure { err ->
+                        playerStatusNote = "Share failed: ${err.localizedMessage}"
+                    }
+            },
+            onDismiss = { showWrappedSheet = false }
+        )
+    }
+
+    if (showSocialJamSheet) {
+        val seedTracks = (visibleFavorites + recentTracks + viralReelTracks).distinctBy { it.id }.take(12)
+        SocialJamBlendSheet(
+            currentUser = currentFirebaseUser,
+            cloudVm = cloudVm,
+            tasteSummary = tasteProfileSummary,
+            seedTracks = seedTracks,
+            activePlayerTrack = activePlayerTrack,
+            onPlayTrack = { track -> playTrack(track) },
+            onPlayTracksQueue = { tracks ->
+                showSocialJamSheet = false
+                playTracksQueue(tracks)
+            },
+            onDismiss = { showSocialJamSheet = false }
+        )
+    }
+
+
+
+    activeArtistSheetName?.let { artistName ->
+        ArtistProfileSheet(
+            artistName = artistName,
+            bundle = artistProfileBundle,
+            isLoading = isLoadingArtist,
+            isFollowing = followedArtists.any { it.equals(artistName, ignoreCase = true) },
+            onToggleFollow = {
+                followedArtists = tasteEngine.toggleFollowArtist(artistName)
+            },
+            onPlayTrack = { track -> playTrack(track) },
+            onPlayAll = { tracks ->
+                activeArtistSheetName = null
+                playTracksQueue(tracks)
+            },
+            onOpenAlbum = { album -> activeAlbumDetail = album },
+            onOpenRelatedArtist = { related -> openArtistSheet(related) },
+            onDismiss = { activeArtistSheetName = null }
+        )
+    }
+
+    activeAlbumDetail?.let { album ->
+        AlbumDetailSheet(
+            album = album,
+            onPlayTrack = { track -> playTrack(track) },
+            onPlayAll = { tracks ->
+                activeAlbumDetail = null
+                playTracksQueue(tracks)
+            },
+            onSaveAsPlaylist = { alb ->
+                val created = localPlaylistStore.createPlaylist(
+                    name = alb.title,
+                    description = "Album by ${alb.artist} (${alb.year})"
+                )
+                var latest: MusicPlaylist? = created
+                alb.tracks.forEach { t ->
+                    latest = localPlaylistStore.addTrack(created.id, t)
+                }
+                customPlaylists = localPlaylistStore.loadAll()
+                latest?.let { cloudVm?.syncLocalPlaylistToCloud(it) }
+                playerStatusNote = "Saved album \"${alb.title}\" as playlist"
+                activeAlbumDetail = null
+            },
+            onDismiss = { activeAlbumDetail = null }
         )
     }
 }
@@ -2166,3 +2581,4 @@ private fun deserializeRecentTracks(rawJson: String?): List<MusicTrack> {
         emptyList()
     }
 }
+
