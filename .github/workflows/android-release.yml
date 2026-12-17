@@ -94,11 +94,9 @@ jobs:
       - name: Package APK with version metadata
         id: package_apk
         run: |
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            RELEASE_TAG="${{ github.ref_name }}"
-          else
-            RELEASE_TAG="v1.0.${{ github.run_number }}"
-          fi
+          BUILD_NUM="${{ github.run_number }}"
+          TIMESTAMP="$(date -u +%Y%m%d%H%M%S)"
+          RELEASE_TAG="v1.0.${BUILD_NUM}-${TIMESTAMP}"
           APK_NAME="WebNexus-${RELEASE_TAG}.apk"
 
           mkdir -p release-assets
