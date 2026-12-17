@@ -85,7 +85,7 @@ jobs:
           fi
 
       - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --tests "com.example.WebNexusUnitTest" --tests "com.example.ExampleUnitTest" --tests "com.example.AppUpdateCheckerTest" --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --tests "com.example.WebNexusUnitTest" --tests "com.example.ExampleUnitTest" --tests "com.example.AppUpdateCheckerTest" --tests "com.example.MusicPillarsUnitTest" --no-daemon
 
       - name: Build installable APK
         run: ./gradlew :app:assembleDebug --no-daemon
