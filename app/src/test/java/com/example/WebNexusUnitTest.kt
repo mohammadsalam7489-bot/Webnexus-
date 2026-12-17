@@ -246,7 +246,7 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `premium catalog contains 44 released titles and 6 locked upcoming December 2026 movies`() {
+    fun `premium catalog contains 45 released titles and 5 locked upcoming December 2026 movies`() {
         val allItems = PremiumCatalogData.newReleases
         assertEquals(50, allItems.size)
         assertEquals(allItems.size, allItems.map { it.id }.toSet().size)
@@ -254,8 +254,8 @@ class WebNexusUnitTest {
 
         val released = allItems.filter { !it.isUpcoming }
         val upcoming = allItems.filter { it.isUpcoming }
-        assertEquals(44, released.size)
-        assertEquals(6, upcoming.size)
+        assertEquals(45, released.size)
+        assertEquals(5, upcoming.size)
         assertTrue(released.all { it.directRedirectUrl.startsWith("https://") })
         assertTrue(released.any { it.isTrending })
 
