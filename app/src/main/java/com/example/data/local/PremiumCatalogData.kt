@@ -31,6 +31,28 @@ object PremiumCatalogData {
 
         // === LATEST DECEMBER 2026 ADDITIONS ===
         PremiumMovieEntry(
+            id = "avengers_doomsday_2026",
+            title = "Avengers: Doomsday",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "NOW AVAILABLE • 2026",
+            genre = "Superhero • Multiverse Action",
+            languages = listOf("English", "Hindi Dubbed"),
+            durationOrSeasons = "Full Movie • 4K / HD",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Transfer.it High Speed"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "Marvel Studios Multiverse Event Film (2026)",
+                "Direct Transfer.it Cloud Fast Download",
+                "1080p / 720p Full HD Instant Watch & Download"
+            ),
+            directRedirectUrl = "https://transfer.it/t/advBjK4HTTZD",
+            isNewRelease = true,
+            isTrending = true,
+            isUpcoming = false,
+            upcomingReleaseDate = ""
+        ),
+        PremiumMovieEntry(
             id = "hollywood_fall_2_deadpoint_2026",
             title = "Fall 2 - Deadpoint",
             category = PremiumMediaCategory.HOLLYWOOD,
@@ -829,27 +851,6 @@ object PremiumCatalogData {
 
     // === UPCOMING DECEMBER 2026 RELEASES (DOWNLOAD LOCKED UNTIL THEATRE/OTT RELEASE) ===
     val upcomingDecemberReleases: List<PremiumMovieEntry> = listOf(
-        PremiumMovieEntry(
-            id = "upcoming_avengers_doomsday",
-            title = "Avengers: Doomsday",
-            category = PremiumMediaCategory.HOLLYWOOD,
-            releaseYear = "2026",
-            releaseBadge = "UPCOMING • DEC 17",
-            genre = "Superhero • Sci-Fi Action",
-            languages = listOf("English", "Hindi Dubbed"),
-            durationOrSeasons = "Releasing Dec 17, 2026",
-            qualityOptions = listOf("IMAX / 3D Soon", "HD Pending"),
-            posterResId = R.drawable.cinema_action_bg_1796833255250,
-            features = listOf(
-                "Release Date: December 17, 2026 (Global Release)",
-                "Marvel Studios Multiverse Event Film",
-                "Download locked until official release"
-            ),
-            directRedirectUrl = "",
-            isNewRelease = false,
-            isUpcoming = true,
-            upcomingReleaseDate = "Dec 17, 2026"
-        ),
         PremiumMovieEntry(
             id = "upcoming_dune_part_three",
             title = "Dune: Part Three",
