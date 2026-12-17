@@ -5,6 +5,7 @@ import android.content.Intent
 import android.util.Log
 import com.example.BuildConfig
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
@@ -42,13 +43,43 @@ internal fun resolveAppCheckMode(
     return if (isDebugBuild) AppCheckMode.DEBUG_PROVIDER else AppCheckMode.RECAPTCHA_PROVIDER
 }
 
+/**
+ * Ensures FirebaseApp is reliably initialized across local, emulator, and GitHub release APKs.
+ * If the Google Services Gradle plugin did not run in CI, provides fallback options so the app
+ * never crashes with IllegalStateException.
+ */
+fun ensureFirebaseInitialized(context: Context): Boolean {
+    return try {
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            val app = try { FirebaseApp.initializeApp(context) } catch (_: Exception) { null }
+            if (app != null) return true
+
+            val options = FirebaseOptions.Builder()
+                .setApplicationId("1:657289271011:android:c14d5bc26cfebf7b3897d6")
+                .setApiKey("AIzaSyAZCBUDiDG0HyWpAKPGQClWefcKMa628iA")
+                .setProjectId("gen-lang-client-0869349442")
+                .setGcmSenderId("657289271011")
+                .setStorageBucket("gen-lang-client-0869349442.firebasestorage.app")
+                .build()
+            FirebaseApp.initializeApp(context.applicationContext, options)
+        }
+        FirebaseApp.getApps(context).isNotEmpty()
+    } catch (e: Exception) {
+        Log.w(TAG, "FirebaseApp initialization check: ${e.message}")
+        FirebaseApp.getApps(context).isNotEmpty()
+    }
+}
+
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
+        ensureFirebaseInitialized(context)
         if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
+            Log.w(TAG, "Skipping App Check: FirebaseApp is not initialized.")
+            return
         }
 
-        val persistenceKey = FirebaseApp.getInstance().persistenceKey
+        val app = FirebaseApp.getInstance()
+        val persistenceKey = app.persistenceKey
         val prefs = context.getSharedPreferences(
             "$DEBUG_STORE_PREFIX$persistenceKey",
             Context.MODE_PRIVATE

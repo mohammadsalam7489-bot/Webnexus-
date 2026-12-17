@@ -158,11 +158,14 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextOnAccent
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.security.ensureFirebaseInitialized
 import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.VerifiedGreenBg
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -208,16 +211,34 @@ fun MusicPremiumScreen(
     // 6-Pillar Music Experience State (Taste, Playlists, Cloud Auth, AI DJ, Wrapped, Artist/Album, Podcasts)
     val tasteEngine = remember(context) { MusicTasteEngine(context) }
     val localPlaylistStore = remember(context) { MusicLocalPlaylistStore(context) }
-    val firestoreRepo = remember(context) { MusicFirestoreRepository.create(context) }
+    val isFirebaseReady = remember(context) {
+        ensureFirebaseInitialized(context) && FirebaseApp.getApps(context).isNotEmpty()
+    }
+    val firestoreRepo = remember(context, isFirebaseReady) {
+        if (isFirebaseReady) MusicFirestoreRepository.create(context) else null
+    }
     val djVoiceSpeaker = remember(context) { DjVoiceSpeaker(context) }
     DisposableEffect(djVoiceSpeaker) {
         onDispose { djVoiceSpeaker.release() }
     }
 
-    val currentFirebaseUser by remember { Firebase.auth.authStateFlow() }
-        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    val currentFirebaseUser by remember(isFirebaseReady) {
+        if (isFirebaseReady) {
+            try {
+                Firebase.auth.authStateFlow()
+            } catch (_: Exception) {
+                flowOf(null)
+            }
+        } else {
+            flowOf(null)
+        }
+    }.collectAsStateWithLifecycle(
+        initialValue = if (isFirebaseReady) {
+            try { Firebase.auth.currentUser } catch (_: Exception) { null }
+        } else null
+    )
 
-    val cloudVm: MusicCloudViewModel? = if (currentFirebaseUser != null) {
+    val cloudVm: MusicCloudViewModel? = if (currentFirebaseUser != null && firestoreRepo != null) {
         key(currentFirebaseUser!!.uid) {
             viewModel(
                 key = currentFirebaseUser!!.uid,

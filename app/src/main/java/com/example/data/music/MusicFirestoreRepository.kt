@@ -1,9 +1,12 @@
 package com.example.data.music
 
 import android.content.Context
+import android.util.Log
 import com.example.R
 import com.example.model.MusicTrack
+import com.example.security.ensureFirebaseInitialized
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -688,9 +691,19 @@ class MusicFirestoreRepository(
     }
 
     companion object {
-        fun create(context: Context): MusicFirestoreRepository {
-            val dbId = context.getString(R.string.firestore_database_id)
-            return MusicFirestoreRepository(FirebaseFirestore.getInstance(dbId))
+        fun create(context: Context): MusicFirestoreRepository? {
+            return try {
+                ensureFirebaseInitialized(context)
+                if (FirebaseApp.getApps(context).isEmpty()) {
+                    Log.w("FirestoreRepo", "FirebaseApp not initialized, Firestore repository unavailable")
+                    return null
+                }
+                val dbId = context.getString(R.string.firestore_database_id)
+                MusicFirestoreRepository(FirebaseFirestore.getInstance(dbId))
+            } catch (e: Exception) {
+                Log.w("FirestoreRepo", "Failed to create MusicFirestoreRepository: ${e.message}")
+                null
+            }
         }
     }
 }

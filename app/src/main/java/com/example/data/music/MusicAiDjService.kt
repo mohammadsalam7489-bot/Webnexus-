@@ -264,12 +264,18 @@ class DjVoiceSpeaker(context: Context) {
     private var isReady = false
 
     init {
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("en", "IN")
-                tts?.setSpeechRate(1.02f)
-                isReady = true
+        try {
+            tts = TextToSpeech(context.applicationContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    try {
+                        tts?.language = Locale("en", "IN")
+                        tts?.setSpeechRate(1.02f)
+                    } catch (_: Exception) {}
+                    isReady = true
+                }
             }
+        } catch (_: Exception) {
+            tts = null
         }
     }
 

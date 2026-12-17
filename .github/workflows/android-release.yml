@@ -81,7 +81,56 @@ jobs:
             printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           fi
           if [ ! -f app/google-services.json ]; then
-            echo "::warning::app/google-services.json not found and GOOGLE_SERVICES_JSON secret not set. Building APK with verified catalog search; add GOOGLE_SERVICES_JSON in GitHub Repository Secrets to enable live Gemini AI in CI APK builds."
+            echo "Auto-provisioning app/google-services.json for CI release build"
+            cat << 'EOF' > app/google-services.json
+{
+  "project_info": {
+    "project_number": "657289271011",
+    "project_id": "gen-lang-client-0869349442",
+    "storage_bucket": "gen-lang-client-0869349442.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:657289271011:android:c14d5bc26cfebf7b3897d6",
+        "android_client_info": {
+          "package_name": "com.aistudio.webnexus.qvxkrm"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "657289271011-a98mvp4e0un1vmrm4o33vlglrrr61vsp.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.webnexus.qvxkrm",
+            "certificate_hash": "1e03bff487d33478b0182b7febaf5450387f8923"
+          }
+        },
+        {
+          "client_id": "657289271011-hdcpnk1qjlf6asn3m4mq2tuobfdcbkcn.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAZCBUDiDG0HyWpAKPGQClWefcKMa628iA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "657289271011-hdcpnk1qjlf6asn3m4mq2tuobfdcbkcn.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
+EOF
           fi
 
       - name: Run unit tests

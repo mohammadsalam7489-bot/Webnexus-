@@ -91,7 +91,12 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (Firebase.auth.currentUser != null) {
+    val currentAuthUser = try {
+        if (com.google.firebase.FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth.currentUser else null
+    } catch (_: Exception) {
+        null
+    }
+    if (currentAuthUser != null) {
         onAuthSuccess()
         return
     }
@@ -183,7 +188,9 @@ fun signOutFromMusicCloud(
             } catch (e: Exception) {
                 Log.w(AUTH_TAG, "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                try {
+                    Firebase.auth.signOut()
+                } catch (_: Exception) {}
                 onSignOutComplete()
             }
         }

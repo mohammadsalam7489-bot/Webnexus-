@@ -112,6 +112,7 @@ import com.example.model.SportsCategory
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
 import com.example.security.configureAppCheck
+import com.example.security.ensureFirebaseInitialized
 import com.example.service.MusicMediaMapper
 import com.example.service.MusicPlaybackService
 import com.example.service.MusicRgbStateHolder
@@ -152,7 +153,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Configure App Check with launch intent before any UI or Firebase operations
+        // Ensure FirebaseApp is reliably initialized before any UI or Firebase operations
+        ensureFirebaseInitialized(applicationContext)
+
+        // Configure App Check with launch intent
         configureAppCheck(this, intent)
 
         handleLaunchIntentExtras(intent)
