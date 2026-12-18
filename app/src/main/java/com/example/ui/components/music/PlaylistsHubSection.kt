@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,7 +29,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -149,6 +152,56 @@ fun PlaylistsHubHeaderCard(
                     color = TextPrimary,
                     style = MaterialTheme.typography.labelLarge
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun FollowedArtistsRowCard(
+    followedArtists: Set<String>,
+    onOpenArtist: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (followedArtists.isEmpty()) return
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "Followed Artists (${followedArtists.size})",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+            color = TextPrimary
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(followedArtists.toList().sorted()) { artist ->
+                Surface(
+                    onClick = { onOpenArtist(artist) },
+                    shape = RoundedCornerShape(999.dp),
+                    color = MidnightSurfaceElevated,
+                    border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.5f)),
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Person,
+                            contentDescription = null,
+                            tint = VerifiedGreen,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = artist,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }
@@ -300,6 +353,7 @@ fun PlaylistDetailSheet(
     onDismiss: () -> Unit,
     onPlayTrack: (MusicTrack) -> Unit,
     onPlayAll: () -> Unit,
+    onShuffleAll: (() -> Unit)? = null,
     onMoveTrack: (Int, Int) -> Unit,
     onRemoveTrack: (String) -> Unit,
     onRenamePlaylist: (String, String) -> Unit,
@@ -349,15 +403,32 @@ fun PlaylistDetailSheet(
             }
 
             if (playlist.tracks.isNotEmpty()) {
-                Button(
-                    onClick = onPlayAll,
-                    colors = ButtonDefaults.buttonColors(containerColor = VerifiedGreen, contentColor = TextOnAccent),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Play Playlist (${playlist.tracks.size})", fontWeight = FontWeight.Bold)
+                    Button(
+                        onClick = onPlayAll,
+                        colors = ButtonDefaults.buttonColors(containerColor = VerifiedGreen, contentColor = TextOnAccent),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Play (${playlist.tracks.size})", fontWeight = FontWeight.Bold)
+                    }
+                    if (onShuffleAll != null) {
+                        OutlinedButton(
+                            onClick = onShuffleAll,
+                            border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.65f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = VerifiedGreen, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Shuffle", color = VerifiedGreen, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
 

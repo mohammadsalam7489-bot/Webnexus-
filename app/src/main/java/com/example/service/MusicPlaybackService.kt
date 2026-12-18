@@ -50,6 +50,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -63,11 +64,13 @@ class MusicPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var lastRgbNotificationFingerprint: String? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         ensureRgbCompanionChannel()
+        MusicAudioFxController.init(this)
 
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("WebNexusMusic/1.0")
@@ -141,7 +144,17 @@ class MusicPlaybackService : MediaSessionService() {
                         updateRgbCompanionNotification()
                     }
 
+                    override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                        MusicAudioFxController.attachToAudioSession(this@MusicPlaybackService, audioSessionId)
+                    }
+
                     override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) {
+                            MusicAudioFxController.attachToAudioSession(
+                                this@MusicPlaybackService,
+                                this@apply.audioSessionId
+                            )
+                        }
                         if (playbackState == Player.STATE_ENDED) {
                             MusicSleepTimerManager.consumeStopAfterCurrentTrackIfArmed()
                         }
@@ -236,6 +249,60 @@ class MusicPlaybackService : MediaSessionService() {
                 updateRgbCompanionNotification()
             }
         }
+        // Power-aware Smooth Crossfade + AI DJ ducking volume envelope
+        serviceScope.launch {
+            var lastAppliedVolume = -1f
+            while (true) {
+                val activePlayer = mediaSession?.player
+                val duckFactor = MusicAudioFxController.djDuckFactor.value
+                val crossfadeSec = MusicAudioFxController.state.value.crossfadeSeconds
+                var fadeEnvelope = 1.0f
+                var nextDelayMs = 1_000L
+
+                if (activePlayer != null && activePlayer.isPlaying) {
+                    val isDucking = duckFactor < 0.99f
+                    if (crossfadeSec > 0) {
+                        val item = activePlayer.currentMediaItem
+                        val isLive = MusicMediaMapper.fromMediaItem(item)?.isLiveRadio == true
+                        val hasNext = activePlayer.hasNextMediaItem()
+                        if (!isLive && hasNext) {
+                            val fadeMs = crossfadeSec * 1000L
+                            val pos = activePlayer.currentPosition.coerceAtLeast(0L)
+                            val dur = activePlayer.duration
+                            if (dur > fadeMs * 2 && pos >= 0L) {
+                                val remaining = dur - pos
+                                if (remaining in 0L..fadeMs) {
+                                    fadeEnvelope = (remaining.toFloat() / fadeMs.toFloat()).coerceIn(0.12f, 1.0f)
+                                    nextDelayMs = 180L
+                                } else if (pos < 1_200L) {
+                                    fadeEnvelope = (pos.toFloat() / 1_200f).coerceIn(0.35f, 1.0f)
+                                    nextDelayMs = 180L
+                                } else if (remaining <= fadeMs + 2_500L) {
+                                    nextDelayMs = 250L
+                                } else {
+                                    nextDelayMs = 900L
+                                }
+                            }
+                        }
+                    }
+                    if (isDucking) {
+                        nextDelayMs = minOf(nextDelayMs, 220L)
+                    }
+                    val targetVolume = (fadeEnvelope * duckFactor).coerceIn(0.05f, 1.0f)
+                    if (kotlin.math.abs(targetVolume - lastAppliedVolume) > 0.01f) {
+                        activePlayer.volume = targetVolume
+                        lastAppliedVolume = targetVolume
+                    }
+                } else {
+                    if (activePlayer != null && kotlin.math.abs(1.0f - lastAppliedVolume) > 0.01f) {
+                        activePlayer.volume = 1.0f
+                        lastAppliedVolume = 1.0f
+                    }
+                    nextDelayMs = 1_200L
+                }
+                delay(nextDelayMs)
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -270,6 +337,7 @@ class MusicPlaybackService : MediaSessionService() {
         cancelRgbCompanionNotification()
         serviceScope.cancel()
         MusicSleepTimerManager.detachPauseCallback()
+        MusicAudioFxController.release()
         mediaSession?.run {
             player.release()
             release()
@@ -420,6 +488,12 @@ class MusicPlaybackService : MediaSessionService() {
         val rgbConfig = CarRgbPrefsStore.load(this)
         val activeStyleLabel = if (rgbConfig.useGalleryLogo) "Custom PNG" else rgbConfig.edition.title
         val trackTitle = player?.currentMediaItem?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() }
+        val fingerprint = "$isActive|$activeStyleLabel|${rgbConfig.powerMode.id}|${trackTitle.orEmpty()}"
+        if (fingerprint == lastRgbNotificationFingerprint) {
+            return
+        }
+        lastRgbNotificationFingerprint = fingerprint
+
         val openRgbPendingIntent = buildOpenRgbPendingIntent()
         val openCustomizerPendingIntent = buildOpenRgbCustomizerPendingIntent()
         val turnOffRgbPendingIntent = buildTurnOffRgbServicePendingIntent()
@@ -431,7 +505,7 @@ class MusicPlaybackService : MediaSessionService() {
             )
             .setContentText(
                 if (isActive) {
-                    "Full-screen RGB active${trackTitle?.let { " • $it" } ?: ""} • Tap to Show or Turn OFF"
+                    "Full-screen RGB active (${rgbConfig.powerMode.title})${trackTitle?.let { " • $it" } ?: ""} • Tap to Show or Turn OFF"
                 } else {
                     "Tap to Turn ON full-screen RGB or Customize${trackTitle?.let { " • $it" } ?: ""}"
                 }
@@ -460,6 +534,7 @@ class MusicPlaybackService : MediaSessionService() {
     }
 
     private fun cancelRgbCompanionNotification() {
+        lastRgbNotificationFingerprint = null
         try {
             NotificationManagerCompat.from(this).cancel(RGB_COMPANION_NOTIFICATION_ID)
         } catch (_: Exception) {

@@ -651,6 +651,50 @@ fun CarRgbCustomSheet(
                         )
                     )
 
+                    // Battery & Power Mode Selector
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Battery & OLED Power Mode",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = config.powerMode.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = previewPrimary
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        RgbPowerMode.entries.forEach { mode ->
+                            val selected = config.powerMode == mode
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onUpdateConfig(config.copy(powerMode = mode)) },
+                                label = { Text(mode.title) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = previewPrimary.copy(alpha = 0.2f),
+                                    selectedLabelColor = previewPrimary,
+                                    containerColor = MidnightSurfaceElevated,
+                                    labelColor = TextSecondary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = MidnightBorder,
+                                    selectedBorderColor = previewPrimary
+                                ),
+                                modifier = Modifier.testTag("car_rgb_power_${mode.id}")
+                            )
+                        }
+                    }
+
                     // Custom HUD Name / Plate
                     OutlinedTextField(
                         value = config.customBadgeText,

@@ -69,6 +69,8 @@ import com.example.ui.theme.VerifiedGreen
 @Composable
 fun AiDjAndWeeklySheet(
     state: AiDjUiState,
+    autoSpeakIntro: Boolean,
+    onToggleAutoSpeak: (Boolean) -> Unit,
     onGenerateShow: (String?) -> Unit,
     onPlayTrack: (MusicTrack) -> Unit,
     onPlayAllTracks: (List<MusicTrack>) -> Unit,
@@ -116,12 +118,33 @@ fun AiDjAndWeeklySheet(
                         color = TextPrimary
                     )
                 }
-                IconButton(
-                    onClick = { onGenerateShow(selectedPreset) },
-                    enabled = state !is AiDjUiState.Loading,
-                    modifier = Modifier.minimumInteractiveComponentSize().testTag("ai_dj_refresh_btn")
-                ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh DJ Mix", tint = VerifiedGreen)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        selected = autoSpeakIntro,
+                        onClick = { onToggleAutoSpeak(!autoSpeakIntro) },
+                        label = { Text(if (autoSpeakIntro) "DJ Voice ON" else "Voice Muted") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = OfficialGoldBg,
+                            selectedLabelColor = OfficialGold,
+                            containerColor = MidnightSurfaceElevated,
+                            labelColor = TextSecondary
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = autoSpeakIntro,
+                            borderColor = MidnightBorder,
+                            selectedBorderColor = OfficialGold.copy(alpha = 0.7f)
+                        )
+                    )
+                    IconButton(
+                        onClick = {
+                            onGenerateShow(if (selectedPreset == "My Taste Mix") null else selectedPreset)
+                        },
+                        enabled = state !is AiDjUiState.Loading,
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("ai_dj_refresh_btn")
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh DJ Mix", tint = VerifiedGreen)
+                    }
                 }
             }
 
@@ -319,7 +342,9 @@ fun AiDjAndWeeklySheet(
                                     segment.matchedTrack?.let { track ->
                                         Surface(
                                             onClick = {
-                                                onSpeakLine(segment.introLine)
+                                                if (autoSpeakIntro) {
+                                                    onSpeakLine(segment.introLine)
+                                                }
                                                 onPlayTrack(track)
                                             },
                                             shape = RoundedCornerShape(10.dp),

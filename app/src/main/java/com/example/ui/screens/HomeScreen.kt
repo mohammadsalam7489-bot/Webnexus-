@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -86,15 +87,25 @@ import com.example.data.network.OtaPatchState
 import com.example.data.network.RemoteOtaPatch
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
+import com.example.ui.components.ChristmasCornerSticker
+import com.example.ui.components.ChristmasFestiveBadgePill
+import com.example.ui.components.ChristmasSnowCapRim
+import com.example.ui.components.HolidayFairyLightsStrip
+import com.example.ui.components.HollyMistletoeSticker
 import com.example.ui.components.InAppOtaPatchBanner
 import com.example.ui.components.InAppUpdateBanner
 import com.example.ui.components.LiveNaxoraLogo
 import com.example.ui.components.LiveWebsiteHeroCarousel
+import com.example.ui.components.SnowflakeCrestSticker
 import com.example.ui.components.WebsiteResultCard
 import com.example.ui.components.categoryAccentColor
 import com.example.ui.components.categoryIcon
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.ChampagneGoldBg
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
+import com.example.ui.theme.ChristmasSnow
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.LuxuryHairline
@@ -195,97 +206,88 @@ fun HomeScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Sleek Luxury Masthead with Live Animated Naxora Logo
+            // 1. Sleek Luxury Masthead with Live Animated Naxora Logo & Christmas Garland
             item(key = "discover_masthead") {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(11.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        LiveNaxoraLogo(
-                            size = 40.dp,
-                            cornerRadius = 12.dp,
-                            contentDescription = stringResource(R.string.app_name),
-                            modifier = Modifier.testTag("naxora_live_logo")
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.app_name),
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 20.sp,
-                                        letterSpacing = (-0.3).sp
-                                    ),
-                                    color = TextPrimary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = ElectricCyan.copy(alpha = 0.14f),
-                                    border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.45f))
-                                ) {
-                                    Text(
-                                        text = "${allDiscoverSites.size} PORTALS",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 8.5.sp,
-                                            letterSpacing = 0.7.sp
-                                        ),
-                                        color = ElectricCyan,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "Media, Govt, Shopping & Verified Web Hub",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                    HolidayFairyLightsStrip(bulbCount = 14, stripHeight = 14.dp)
 
-                    Surface(
-                        onClick = { onOpenTools(DeviceToolTab.SCAM_CHECKER) },
-                        shape = RoundedCornerShape(99.dp),
-                        color = ChampagneGoldBg,
-                        border = BorderStroke(0.8.dp, ChampagneGold.copy(alpha = 0.65f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("home_header_tools_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(11.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Security,
-                                contentDescription = stringResource(R.string.nav_tools),
-                                tint = ChampagneGold,
-                                modifier = Modifier.size(15.dp)
+                            LiveNaxoraLogo(
+                                size = 40.dp,
+                                cornerRadius = 12.dp,
+                                contentDescription = stringResource(R.string.app_name),
+                                modifier = Modifier.testTag("naxora_live_logo")
                             )
-                            Text(
-                                text = stringResource(R.string.nav_tools),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
-                                ),
-                                color = ChampagneGold
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.app_name),
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 20.sp,
+                                            letterSpacing = (-0.3).sp
+                                        ),
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    ChristmasFestiveBadgePill(label = "XMAS • ${allDiscoverSites.size}")
+                                }
+                                Text(
+                                    text = "Merry Christmas • Media, Govt & Verified Hub",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                    color = ChristmasGold.copy(alpha = 0.88f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { onOpenTools(DeviceToolTab.SCAM_CHECKER) },
+                            shape = RoundedCornerShape(99.dp),
+                            color = ChristmasCrimson.copy(alpha = 0.16f),
+                            border = BorderStroke(0.85.dp, ChristmasGold.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("home_header_tools_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                HollyMistletoeSticker(size = 15.dp)
+                                Icon(
+                                    imageVector = Icons.Rounded.Security,
+                                    contentDescription = stringResource(R.string.nav_tools),
+                                    tint = ChristmasGold,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.nav_tools),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp
+                                    ),
+                                    color = ChristmasGold
+                                )
+                            }
                         }
                     }
                 }
@@ -294,12 +296,13 @@ fun HomeScreen(
             // 2. Unified Frosted Search Capsule + Voice + AI CTA
             item(key = "discover_search_dock") {
                 val borderBrush = if (isFocused) {
-                    Brush.linearGradient(listOf(ElectricCyan, SoftViolet, ChampagneGold))
+                    Brush.linearGradient(listOf(ChristmasCrimson, ChristmasGold, ChristmasPine))
                 } else {
                     Brush.linearGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.14f),
-                            ElectricCyan.copy(alpha = 0.25f)
+                            ChristmasSnow.copy(alpha = 0.35f),
+                            ChristmasCrimson.copy(alpha = 0.40f),
+                            ChristmasGold.copy(alpha = 0.35f)
                         )
                     )
                 }
@@ -307,13 +310,18 @@ fun HomeScreen(
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = Color(0xE010131C),
-                    border = BorderStroke(if (isFocused) 1.25.dp else 0.8.dp, borderBrush),
+                    border = BorderStroke(if (isFocused) 1.35.dp else 0.9.dp, borderBrush),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        ChristmasSnowCapRim(
+                            height = 6.dp,
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
@@ -437,7 +445,10 @@ fun HomeScreen(
                                         fontSize = 12.sp
                                     )
                                 )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                SnowflakeCrestSticker(size = 13.dp, tint = TextOnAccent)
                             }
+                        }
                         }
                     }
                 }
@@ -960,7 +971,7 @@ private fun CategoryGridCard(
             .testTag("category_card_${category.id}"),
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
-        border = BorderStroke(if (isSelected) 1.15.dp else 0.75.dp, borderColor)
+        border = BorderStroke(if (isSelected) 1.25.dp else 0.85.dp, borderColor)
     ) {
         Box(
             modifier = Modifier
@@ -968,17 +979,29 @@ private fun CategoryGridCard(
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            accent.copy(alpha = if (isSelected) 0.22f else 0.10f),
+                            accent.copy(alpha = if (isSelected) 0.24f else 0.12f),
                             Color(0xFF0E111A)
                         )
                     )
                 )
-                .padding(horizontal = 11.dp, vertical = 11.dp)
         ) {
+            ChristmasSnowCapRim(
+                height = 4.dp,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+            ChristmasCornerSticker(
+                seedKey = category.id,
+                size = 15.dp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 5.dp, end = 6.dp)
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 11.dp, vertical = 12.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -989,7 +1012,7 @@ private fun CategoryGridCard(
                                 listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.14f))
                             )
                         )
-                        .border(0.7.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(11.dp)),
+                        .border(0.7.dp, ChristmasSnow.copy(alpha = 0.35f), RoundedCornerShape(11.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

@@ -39,6 +39,9 @@ import com.example.data.local.SportsCatalogRepository
 import com.example.data.network.LiveSportsNetworkService
 import com.example.model.SportsDiscipline
 import com.example.model.SportsMatchEntry
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
 import com.example.ui.theme.TextSecondary
 
 @Composable
@@ -62,7 +65,16 @@ fun UpcomingCompactSlideCard(
         onClick = onOpenMatch,
         shape = RoundedCornerShape(16.dp),
         color = Color(0xFF0E1016),
-        border = BorderStroke(0.65.dp, Color.White.copy(alpha = 0.08f)),
+        border = BorderStroke(
+            0.9.dp,
+            Brush.linearGradient(
+                listOf(
+                    ChristmasCrimson.copy(alpha = 0.5f),
+                    ChristmasGold.copy(alpha = 0.5f),
+                    ChristmasPine.copy(alpha = 0.5f)
+                )
+            )
+        ),
         modifier = modifier
             .width(236.dp)
             .minimumInteractiveComponentSize()
@@ -148,6 +160,11 @@ fun UpcomingCompactSlideCard(
                         )
                 )
 
+                ChristmasSnowCapRim(
+                    height = 4.dp,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+
                 // Top Row Badges
                 Row(
                     modifier = Modifier
@@ -192,7 +209,7 @@ fun UpcomingCompactSlideCard(
                     }
                 }
 
-                // Bottom Overlay Ribbon
+                // Bottom Overlay Ribbon & corner sticker
                 Surface(
                     shape = RoundedCornerShape(4.dp),
                     color = Color(0xFFF3D42C),
@@ -209,6 +226,14 @@ fun UpcomingCompactSlideCard(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
+
+                ChristmasCornerSticker(
+                    seedKey = match.id,
+                    size = 16.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                )
             }
 
             // Crisp Bottom Info Strip
@@ -268,17 +293,23 @@ fun SectionTitleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 16.sp
-            ),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
             modifier = Modifier.weight(1f).padding(end = 10.dp)
-        )
+        ) {
+            SnowflakeCrestSticker(size = 16.dp)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         Text(
             text = badgeText,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),

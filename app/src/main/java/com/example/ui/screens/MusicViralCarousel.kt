@@ -59,6 +59,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.model.MusicTrack
+import com.example.ui.components.ChristmasCornerSticker
+import com.example.ui.components.ChristmasJingleBellsSticker
+import com.example.ui.components.ChristmasSnowCapRim
+import com.example.ui.components.HolidayFairyLightsStrip
+import com.example.ui.components.SantaHatSticker
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBorder
@@ -100,8 +108,9 @@ fun TrendingReelsCarousel(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
+                ChristmasJingleBellsSticker(size = 18.dp)
                 Icon(
                     imageVector = Icons.Rounded.Whatshot,
                     contentDescription = null,
@@ -217,8 +226,18 @@ fun TrendingReelsCarousel(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 border = BorderStroke(
-                    width = if (isThisActive) 2.dp else 1.dp,
-                    color = if (isThisActive) ElectricCyan else accentColor.copy(alpha = 0.45f)
+                    width = if (isThisActive) 2.dp else 1.2.dp,
+                    brush = Brush.linearGradient(
+                        if (isThisActive) {
+                            listOf(ChristmasGold, ElectricCyan, ChristmasCrimson)
+                        } else {
+                            listOf(
+                                ChristmasCrimson.copy(alpha = 0.65f),
+                                ChristmasGold.copy(alpha = 0.6f),
+                                ChristmasPine.copy(alpha = 0.65f)
+                            )
+                        }
+                    )
                 ),
                 shadowElevation = 10.dp,
                 modifier = Modifier
@@ -276,32 +295,55 @@ fun TrendingReelsCarousel(
                             )
                     )
 
-                    // Minimal Top Tag Pill
+                    ChristmasSnowCapRim(
+                        height = 5.dp,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                    HolidayFairyLightsStrip(
+                        bulbCount = 16,
+                        stripHeight = 12.dp,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                    )
+
+                    // Minimal Top Tag Pill with Santa Hat + Christmas sticker
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .padding(start = 14.dp, end = 14.dp, top = 16.dp)
                             .align(Alignment.TopCenter),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color(0xCC0A0F1F)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            SantaHatSticker(size = 20.dp, tiltDegrees = -14f)
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color(0xCC0A0F1F)
                             ) {
-                                LiveEqualizerMiniPulse(active = isThisPlaying)
-                                Text(
-                                    text = track.viralBadge ?: track.mood.label,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    LiveEqualizerMiniPulse(active = isThisPlaying)
+                                    Text(
+                                        text = track.viralBadge ?: track.mood.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White
+                                    )
+                                }
                             }
                         }
+
+                        ChristmasCornerSticker(
+                            seedKey = track.id,
+                            size = 21.dp
+                        )
                     }
 
                     // Bottom Metadata & Direct Play Control

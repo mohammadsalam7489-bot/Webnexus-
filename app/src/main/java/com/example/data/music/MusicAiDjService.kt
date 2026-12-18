@@ -91,7 +91,7 @@ object MusicAiDjService {
     private fun buildConfig(level: ThinkingLevel) = generationConfig {
         responseMimeType = "application/json"
         responseSchema = aiDjSchema
-        maxOutputTokens = 2048
+        maxOutputTokens = 4096
         thinkingConfig = thinkingConfig {
             thinkingLevel = level
         }
@@ -114,12 +114,20 @@ object MusicAiDjService {
     }
 
     private fun isTransientAiFailure(e: Exception): Boolean {
+        val msg = e.message.orEmpty().lowercase()
+        val nonTransientHints = listOf("400", "401", "403", "app check", "permission_denied", "invalid_argument")
+        if (nonTransientHints.any { it in msg }) {
+            return false
+        }
         if (e is RequestTimeoutException || e is QuotaExceededException || e is UnknownException) {
             return true
         }
-        val msg = e.message.orEmpty().lowercase()
         if (e is ServerException) {
-            return listOf("429", "503", "504", "unavailable", "overloaded", "quota").any { it in msg }
+            return listOf(
+                "429", "503", "504", "unavailable", "overloaded", "quota",
+                "high demand", "resource exhausted", "resource_exhausted",
+                "rate limit", "too many requests", "deadline exceeded"
+            ).any { it in msg }
         }
         return false
     }
@@ -133,10 +141,18 @@ object MusicAiDjService {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Log.e(TAG, "Primary AI DJ model error: ${e.message}", e)
             if (!isTransientAiFailure(e)) throw e
             Log.w(TAG, "Primary AI DJ model transient error (${e.javaClass.simpleName}); failing over")
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
+        return try {
+            withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Fallback AI DJ model error: ${e.message}", e)
+            throw e
+        }
     }
 
     suspend fun generatePersonalizedShow(
@@ -200,9 +216,25 @@ object MusicAiDjService {
     }
 
     private suspend fun resolveQueryToPlayableTrack(query: String): MusicTrack? {
+        suspend fun searchBest(q: String): MusicTrack? {
+            val res = MusicOnlineSearchService.searchOnlineSongs(q)
+            val tracks = (res as? MusicOnlineSearchState.Results)?.tracks.orEmpty()
+            return tracks.firstOrNull { !it.previewAudioUrl.isNullOrBlank() && !it.artworkUrl.isNullOrBlank() }
+                ?: tracks.firstOrNull { !it.previewAudioUrl.isNullOrBlank() }
+                ?: tracks.firstOrNull()
+        }
         return try {
-            val res = MusicOnlineSearchService.searchOnlineSongs(query)
-            (res as? MusicOnlineSearchState.Results)?.tracks?.firstOrNull()
+            val primary = searchBest(query)
+            if (primary != null) {
+                primary
+            } else {
+                val simplified = query.trim().split(Regex("\\s+")).take(3).joinToString(" ")
+                if (simplified.isNotBlank() && !simplified.equals(query.trim(), ignoreCase = true)) {
+                    searchBest(simplified)
+                } else {
+                    null
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -256,9 +288,12 @@ object MusicAiDjService {
 }
 
 /**
- * Clean on-device TextToSpeech wrapper for spoken DJ commentary intros.
+ * Clean on-device TextToSpeech wrapper for spoken DJ commentary intros with ducking callbacks.
  */
-class DjVoiceSpeaker(context: Context) {
+class DjVoiceSpeaker(
+    context: Context,
+    private val onSpeakingStateChanged: (Boolean) -> Unit = {}
+) {
     private var tts: TextToSpeech? = null
     @Volatile
     private var isReady = false
@@ -270,6 +305,24 @@ class DjVoiceSpeaker(context: Context) {
                     try {
                         tts?.language = Locale("en", "IN")
                         tts?.setSpeechRate(1.02f)
+                        tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {
+                                onSpeakingStateChanged(true)
+                            }
+
+                            override fun onDone(utteranceId: String?) {
+                                onSpeakingStateChanged(false)
+                            }
+
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(utteranceId: String?) {
+                                onSpeakingStateChanged(false)
+                            }
+
+                            override fun onError(utteranceId: String?, errorCode: Int) {
+                                onSpeakingStateChanged(false)
+                            }
+                        })
                     } catch (_: Exception) {}
                     isReady = true
                 }
@@ -281,14 +334,20 @@ class DjVoiceSpeaker(context: Context) {
 
     fun speak(line: String) {
         if (!isReady || line.isBlank()) return
-        tts?.speak(line, TextToSpeech.QUEUE_FLUSH, null, "dj_${System.currentTimeMillis()}")
+        onSpeakingStateChanged(true)
+        val result = tts?.speak(line, TextToSpeech.QUEUE_FLUSH, null, "dj_${System.currentTimeMillis()}")
+        if (result != TextToSpeech.SUCCESS) {
+            onSpeakingStateChanged(false)
+        }
     }
 
     fun stop() {
+        onSpeakingStateChanged(false)
         tts?.stop()
     }
 
     fun release() {
+        onSpeakingStateChanged(false)
         tts?.stop()
         tts?.shutdown()
         tts = null

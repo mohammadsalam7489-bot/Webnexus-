@@ -62,9 +62,15 @@ import com.example.model.PricingFilter
 import com.example.model.SortOption
 import com.example.model.WebsiteEntry
 import com.example.ui.SearchUiState
+import androidx.compose.ui.graphics.Brush
 import com.example.ui.components.GlassCard
+import com.example.ui.components.HolidayFairyLightsStrip
 import com.example.ui.components.SkeletonWebsiteCard
+import com.example.ui.components.SnowflakeCrestSticker
 import com.example.ui.components.WebsiteResultCard
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.ErrorCoral
@@ -111,11 +117,17 @@ fun SearchResultsScreen(
                 .widthIn(max = 860.dp)
                 .fillMaxSize()
         ) {
+            HolidayFairyLightsStrip(
+                bulbCount = 18,
+                stripHeight = 14.dp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
+
             // Top Compact Search Bar Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -126,7 +138,7 @@ fun SearchResultsScreen(
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(MidnightSurfaceElevated)
-                        .border(0.8.dp, MidnightBorder, RoundedCornerShape(12.dp))
+                        .border(0.8.dp, ChristmasGold.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                         .testTag("results_back_button")
                 ) {
                     Icon(
@@ -140,7 +152,16 @@ fun SearchResultsScreen(
                 Surface(
                     shape = RoundedCornerShape(13.dp),
                     color = MidnightSurfaceElevated,
-                    border = BorderStroke(0.8.dp, MidnightBorderBright),
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                ChristmasCrimson.copy(alpha = 0.7f),
+                                ChristmasGold.copy(alpha = 0.65f),
+                                ChristmasPine.copy(alpha = 0.7f)
+                            )
+                        )
+                    ),
                     modifier = Modifier.weight(1f)
                 ) {
                     Row(
@@ -169,6 +190,8 @@ fun SearchResultsScreen(
                                 .weight(1f)
                                 .testTag("results_search_input")
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        SnowflakeCrestSticker(size = 14.dp)
                     }
                 }
 

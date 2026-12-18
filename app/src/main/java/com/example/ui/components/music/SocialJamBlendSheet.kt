@@ -353,6 +353,43 @@ private fun SocialSignedInContent(
                                         )
                                     }
                                 }
+
+                                val jamQueue = remember(room.queueTracks) {
+                                    room.queueTracks.mapNotNull { trackFromFirestoreMap(it) }
+                                }
+                                if (jamQueue.isNotEmpty()) {
+                                    Text(
+                                        text = "Up Next in Jam (${jamQueue.size})",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = TextSecondary
+                                    )
+                                    jamQueue.take(12).forEach { qTrack ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    if (isHost) {
+                                                        onPlayTrack(qTrack)
+                                                    } else {
+                                                        onPlayTrack(qTrack)
+                                                    }
+                                                }
+                                                .padding(vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "${qTrack.title} • ${qTrack.artist}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Play ${qTrack.title}", tint = VerifiedGreen, modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -662,7 +699,7 @@ private fun SocialSignedInContent(
                                         }
                                     }
 
-                                    parsedTracks.take(6).forEach { track ->
+                                    parsedTracks.forEach { track ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()

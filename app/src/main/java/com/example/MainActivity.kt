@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -121,9 +122,13 @@ import com.example.ui.WebNexusViewModel
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.BmwRgbAmbientOverlay
 import com.example.ui.components.CarRgbPrefsStore
+import com.example.ui.components.ChristmasTreeSticker
 import com.example.ui.components.CinemaVideoPlayerOverlay
 import com.example.ui.components.GovPortalRedirectDialog
+import com.example.ui.components.HolidayFairyLightsStrip
 import com.example.ui.components.MidnightAtmosphereBackground
+import com.example.ui.components.SantaHatSticker
+import com.example.ui.components.SnowflakeCrestSticker
 import com.example.ui.components.WebNexusSplashOverlay
 import com.example.ui.components.WebsiteDetailSheet
 import com.example.ui.screens.DirectoryScreen
@@ -134,6 +139,10 @@ import com.example.ui.screens.SearchResultsScreen
 import com.example.ui.screens.SportsPremiumScreen
 import com.example.ui.screens.ToolsScreen
 import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
+import com.example.ui.theme.ChristmasSnow
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.NetflixRed
@@ -568,6 +577,10 @@ fun WebNexusAppRoot(
                                     .statusBarsPadding()
                             ) {
                                 Spacer(modifier = Modifier.width(8.dp))
+                                ChristmasTreeSticker(
+                                    size = 28.dp,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
                                 mainTabs.forEach { item ->
                                     val selected = activeTab == item.tab
                                     val label = stringResource(item.labelRes)
@@ -584,16 +597,27 @@ fun WebNexusAppRoot(
                                         selected = selected,
                                         onClick = { activeTab = item.tab },
                                         icon = {
-                                            Icon(
-                                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                                contentDescription = label,
-                                                modifier = Modifier
-                                                    .size(20.dp)
-                                                    .graphicsLayer {
-                                                        scaleX = iconScale
-                                                        scaleY = iconScale
-                                                    }
-                                            )
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                                    contentDescription = label,
+                                                    modifier = Modifier
+                                                        .size(20.dp)
+                                                        .graphicsLayer {
+                                                            scaleX = iconScale
+                                                            scaleY = iconScale
+                                                        }
+                                                )
+                                                if (selected) {
+                                                    SantaHatSticker(
+                                                        size = 15.dp,
+                                                        tiltDegrees = 16f,
+                                                        modifier = Modifier
+                                                            .align(Alignment.TopEnd)
+                                                            .offset(x = 6.dp, y = (-6).dp)
+                                                    )
+                                                }
+                                            }
                                         },
                                         label = {
                                             Text(
@@ -953,124 +977,155 @@ private fun AnimatedGlassBottomNavDock(
     )
 
     Surface(
-        color = Color(0xF2070910),
+        color = Color(0xF2080A12),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         border = BorderStroke(
-            width = 0.85.dp,
+            width = 1.dp,
             brush = Brush.horizontalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.06f),
-                    activeAccent.copy(alpha = 0.52f),
-                    Color.White.copy(alpha = 0.06f)
+                    ChristmasCrimson.copy(alpha = 0.55f),
+                    ChristmasGold.copy(alpha = 0.65f),
+                    ChristmasPine.copy(alpha = 0.55f),
+                    activeAccent.copy(alpha = 0.65f)
                 )
             )
         ),
         shadowElevation = 8.dp,
         modifier = modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            tabs.forEach { item ->
-                val selected = activeTab == item.tab
-                val label = stringResource(item.labelRes)
-                val tabColor = accentForAppTab(item.tab)
-                val contentTint by animateColorAsState(
-                    targetValue = if (selected) tabColor else TextMuted,
-                    animationSpec = tween(250),
-                    label = "tab_tint_${item.testTag}"
-                )
-                val pillColor by animateColorAsState(
-                    targetValue = if (selected) tabColor.copy(alpha = 0.16f) else Color.Transparent,
-                    animationSpec = tween(260),
-                    label = "tab_pill_${item.testTag}"
-                )
-                val pillWidth by animateDpAsState(
-                    targetValue = if (selected) 58.dp else 32.dp,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
-                    label = "tab_pill_width_${item.testTag}"
-                )
-                val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.18f else 0.96f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "tab_icon_scale_${item.testTag}"
-                )
-                val dotWidth by animateDpAsState(
-                    targetValue = if (selected) 16.dp else 0.dp,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "tab_dot_${item.testTag}"
-                )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HolidayFairyLightsStrip(
+                bulbCount = 14,
+                stripHeight = 12.dp,
+                modifier = Modifier.padding(horizontal = 14.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabs.forEach { item ->
+                    val selected = activeTab == item.tab
+                    val label = stringResource(item.labelRes)
+                    val tabColor = accentForAppTab(item.tab)
+                    val contentTint by animateColorAsState(
+                        targetValue = if (selected) tabColor else TextMuted,
+                        animationSpec = tween(250),
+                        label = "tab_tint_${item.testTag}"
+                    )
+                    val pillColor by animateColorAsState(
+                        targetValue = if (selected) tabColor.copy(alpha = 0.16f) else Color.Transparent,
+                        animationSpec = tween(260),
+                        label = "tab_pill_${item.testTag}"
+                    )
+                    val pillWidth by animateDpAsState(
+                        targetValue = if (selected) 58.dp else 32.dp,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "tab_pill_width_${item.testTag}"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.18f else 0.96f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "tab_icon_scale_${item.testTag}"
+                    )
+                    val dotWidth by animateDpAsState(
+                        targetValue = if (selected) 16.dp else 0.dp,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "tab_dot_${item.testTag}"
+                    )
 
-                val interactionSource = remember { MutableInteractionSource() }
+                    val interactionSource = remember { MutableInteractionSource() }
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = { onSelectTab(item.tab) }
-                        )
-                        .padding(vertical = 3.dp)
-                        .testTag(item.testTag)
-                ) {
-                    Box(
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                         modifier = Modifier
-                            .width(pillWidth)
-                            .height(30.dp)
-                            .clip(CircleShape)
-                            .background(pillColor),
-                        contentAlignment = Alignment.Center
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = { onSelectTab(item.tab) }
+                            )
+                            .padding(vertical = 3.dp)
+                            .testTag(item.testTag)
                     ) {
-                        Icon(
-                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                            contentDescription = label,
-                            tint = contentTint,
+                        Box(
                             modifier = Modifier
-                                .size(21.dp)
-                                .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                }
+                                .width(pillWidth)
+                                .height(30.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(pillColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                    contentDescription = label,
+                                    tint = contentTint,
+                                    modifier = Modifier
+                                        .size(21.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        }
+                                )
+                            }
+                            if (selected) {
+                                SantaHatSticker(
+                                    size = 15.dp,
+                                    tiltDegrees = 16f,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 2.dp, y = (-5).dp)
+                                )
+                            } else {
+                                SnowflakeCrestSticker(
+                                    size = 10.dp,
+                                    tint = ChristmasSnow.copy(alpha = 0.65f),
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 2.dp, y = (-2).dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                letterSpacing = if (selected) 0.2.sp else 0.sp
+                            ),
+                            color = contentTint,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(dotWidth)
+                                .height(2.5.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) tabColor else Color.Transparent)
                         )
                     }
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-                            letterSpacing = if (selected) 0.2.sp else 0.sp
-                        ),
-                        color = contentTint,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(dotWidth)
-                            .height(2.5.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) tabColor else Color.Transparent)
-                    )
                 }
             }
         }

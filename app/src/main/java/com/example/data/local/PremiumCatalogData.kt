@@ -53,6 +53,899 @@ object PremiumCatalogData {
             upcomingReleaseDate = ""
         ),
         PremiumMovieEntry(
+            id = "hollywood_dune_part_three_2026",
+            title = "Dune: Part Three",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "NOW AVAILABLE • 2026",
+            genre = "Sci-Fi • Epic Adventure",
+            languages = listOf("Hindi", "English"),
+            durationOrSeasons = "Full Movie • HDTC",
+            qualityOptions = listOf("1080p HDTC", "720p HD", "Transfer.it High Speed"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "Sci-Fi Saga Conclusion by Denis Villeneuve (2026)",
+                "Dual Audio Hindi + English Direct Transfer.it Cloud Link",
+                "Instant Fast Download & Playback"
+            ),
+            directRedirectUrl = "https://transfer.it/t/gaZ4rX5VGZJA",
+            isNewRelease = true,
+            isTrending = true,
+            isUpcoming = false,
+            upcomingReleaseDate = ""
+        ),
+        PremiumMovieEntry(
+            id = "series_sacred_jewel_s01",
+            title = "Sacred Jewel S01 (EP01)",
+            category = PremiumMediaCategory.SERIES,
+            releaseYear = "2026",
+            releaseBadge = "SERIES • EP01",
+            genre = "Mystery • Fantasy Adventure",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Season 1 • EP01",
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Transfer.it High Speed"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Hindi Web Series Season 1 Episode 1",
+                "Direct Transfer.it Fast Cloud Link",
+                "HD Quality Ready"
+            ),
+            directRedirectUrl = "https://transfer.it/t/FDPHWS5FBDKA",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_the_night_mother_returns_home_2026",
+            title = "The Night Mother Returns Home",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "AMZN • HINDI",
+            genre = "Horror • Mystery Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • AMZN",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Amazon Original Hindi Dubbed Release",
+                "Direct High-Speed R2 Cloud Stream & Download",
+                "Clean Hindi Audio & HD Print"
+            ),
+            directRedirectUrl = "https://pub-7eeac0482e864410aecd740e265118b1.r2.dev/b02363871d4d74ef5a6bac5b183f91ff?token=1797582071",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_rise_of_the_conqueror_2026",
+            title = "Rise of the Conqueror",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "AMZN • HINDI",
+            genre = "Action • Historical Epic",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • AMZN",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Epic Action Adventure (AMZN Hindi Dubbed)",
+                "Direct Fast R2 Cloud Server",
+                "Full HD Instant Playback"
+            ),
+            directRedirectUrl = "https://pub-fbf5699909a24ebebc0e5e953805e329.r2.dev/95f3f4a21adda13daefa7d3b5dbb2059?token=1797582423",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "series_ot8_mrityulok_s01",
+            title = "OT-8 Mrityulok S01",
+            category = PremiumMediaCategory.SERIES,
+            releaseYear = "2026",
+            releaseBadge = "SERIES • S01 COMPLETE",
+            genre = "Sci-Fi • Mystery Thriller",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Season 1 • Complete",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Hindi Season 1 Complete Series",
+                "Direct High-Speed Cloud Download & Watch",
+                "All Episodes Bundled in HD"
+            ),
+            directRedirectUrl = "https://pub-c3bd6ef619654022a9d0342bdf1742be.r2.dev/abecdd59a665c19c14b5ea9e41f3ccef?token=1797588458",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_500_miles_2026",
+            title = "500 Miles",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "AMZN • HINDI",
+            genre = "Adventure • Drama",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • AMZN",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "2026 Amazon Release Hindi Dubbed",
+                "Direct Fast R2 Cloud Link",
+                "1080p HD Clean Audio"
+            ),
+            directRedirectUrl = "https://pub-e22f4fe06c3d48a1b1e5403325cb7a94.r2.dev/95b991c0c216b44e67fac3b60f7be2f9?token=1797585860",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_give_me_some_sugah_2026",
+            title = "Give Me Some Sugah",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "NETFLIX • HINDI",
+            genre = "Comedy • Drama",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • Netflix",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "2026 Netflix Hindi Dubbed Feature",
+                "Direct Fast R2 Cloud Stream",
+                "Crisp HD Playback"
+            ),
+            directRedirectUrl = "https://pub-b79f22a47480426184fd13abcbe27c97.r2.dev/b42622d7e83b56d4400353c87700bf2b?token=1797588587",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_deadly_affair_pamela_smart_2026",
+            title = "A Deadly Affair: The Pamela Smart Story",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "NETFLIX • HINDI",
+            genre = "Crime • True Drama Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • Netflix",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Netflix True Crime Thriller (Hindi Dubbed)",
+                "Direct R2 Cloud Fast Link",
+                "1080p HD Ready"
+            ),
+            directRedirectUrl = "https://pub-c3bd6ef619654022a9d0342bdf1742be.r2.dev/4b5d9792be8734e538c6e925827f02ac?token=1797587383",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "series_beast_games_world_champions_s03",
+            title = "Beast Games: World Champions S03",
+            category = PremiumMediaCategory.SERIES,
+            releaseYear = "2026",
+            releaseBadge = "AMZN • S03 COMPLETE",
+            genre = "Reality • Competition",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Season 3 • Complete",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "Season 3 Complete AMZN Hindi Release",
+                "High-Stakes Global Challenge Show",
+                "Direct Fast R2 Cloud Download"
+            ),
+            directRedirectUrl = "https://pub-6df500a143704f8ca7eecee7a4524060.r2.dev/31eb367b586c73929202a4ec5edcd8b2?token=1797588720",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_november_1963_2026",
+            title = "November 1963",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "HQ HINDI • 2026",
+            genre = "History • Mystery Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • HQ",
+            qualityOptions = listOf("1080p HQ", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Historical Conspiracy Thriller (HQ Hindi Dubbed)",
+                "Direct R2 Cloud Fast Stream",
+                "HD Video & Clean Audio"
+            ),
+            directRedirectUrl = "https://pub-781d8081f0054831a28063b22713dd5c.r2.dev/33ac2a7aaa83278c9b24ae87cba0b882?token=1797588773",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "series_ozark_s04_2022",
+            title = "Ozark S04",
+            category = PremiumMediaCategory.SERIES,
+            releaseYear = "2022",
+            releaseBadge = "SERIES • S04 COMPLETE",
+            genre = "Crime • Drama Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Season 4 • Complete",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "Ozark Season 4 Complete (Hindi Dubbed)",
+                "Direct High-Speed Google Cloud Download",
+                "All Finale Episodes in HD"
+            ),
+            directRedirectUrl = "https://video-downloads.googleusercontent.com/ADGPM2kWT8_2WyYRMBOA0xm8XDrNdFpIGPfZH4snVQS1f8ImIa1WlJxxZN1R46dpzpryiERJB4lijqpihk6oORK8KhhIEC5D-H2fQwqrfc9Q9JVRUUVTaJnUGK5oJrd3E-aKygG715cGZ4GQVfI3CXNAry2L29HGIVaBADXqLsMiiJdACyIl-yehL-jwQsG6CmlE9JVk9dO_MLn0axSSEvaF2L-4h-Rnyjdt4j2u0stLDngwQ_v0LjCqeihNjVMdVib_SAaVY7FcUq1wemMCt7165RP-mptSaKeYZikcSTqDC1d6UBQqfiwwiMN5d7QdOn9-NFN6AmdZpgzDre7Fs0PoqukCHAx2S2zLlE-zfWTFYR2oRFWn5tyNmY35s7h2heMpgdcrEsnZRKenP_Ip-cvnKVn2Wa_IGqOUPxRBeyLuxl7aWl3bOaB5qOtFAi4pUw4wFETpqPgqifKHsudTONsoGUHHMX_uwBfLjeZz4rtpAyv3HSPhDLB_Nj1ppE_PWSu9WF9OVVS-Hl4vaw7sFJU8f5-PFMPN7vQUkkPVUS_hwgCQEyybKxce_FANYKH05mEzeIAl943JTSOOvMmk0plIetxaJ-DxA5FG93gENh0Boogs1dfdnTQ3WK9Byb2lRIceisbADeoUiz4Vwf1ZrPssev7waT3jPCiY6VDvzm5J5CimeyLkgwzn0bmzaU3n_k_jWIbZDt9NVUsXOpE0Fq5SnaMcoNzDMCNzyWxOoJsbMTaI_dNWAs1wZ-5r-fGghVjO2WdRWVKknQizxLqteVkYNbufzBjjTciIU43haaLNFKMN9nGmGtONWcaVSEfKE228XFTfJUn_YrxtX3rieWThq-UjFDMNt4uYoBUKr4WaYXA7eYmLkLNDrG04vxqoWQXiPI7Gl5N2L4EGqm-MHh5W8KnTzT6R8nYnNx1rlwD0vG3LYa5bPrCGebvfy0Wn8X0sUyc4r-wMG5_MZccTbfWQyWTOPexDV_Sij6vj81Dt_SYesSeMnHybfDBErpqo4L9uFU0PwdCQaLRYIsBSH3lRiIGV5qqlylZoZeBdvU072BmcNTdXn4YnCadEgATCNt6F-WHrRS_YKmCBPGfgrG-m7qKLekJCw6ELff0UGDdgLElQqAwUyd-wzFBbSFFCGCXv1vLWjhpW",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_ene_repeat_2026",
+            title = "ENE Repeat",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "NETFLIX • HINDI",
+            genre = "Sci-Fi • Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • Netflix",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Netflix Original (Hindi Dubbed)",
+                "Direct Fast R2 Cloud Download",
+                "1080p Full HD Quality"
+            ),
+            directRedirectUrl = "https://pub-6df500a143704f8ca7eecee7a4524060.r2.dev/f17dacebac1d915cc5ddd64132fdf0df?token=1797588309",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "series_beinteha_ek_anokhi_dastaan_s02",
+            title = "Beinteha Ek Anokhi Dastaan S02",
+            category = PremiumMediaCategory.SERIES,
+            releaseYear = "2026",
+            releaseBadge = "SERIES • S02 COMPLETE",
+            genre = "Romance • Drama Series",
+            languages = listOf("Hindi"),
+            durationOrSeasons = "Season 2 • Complete",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "2026 Hindi Season 2 Complete Web Series",
+                "Direct R2 Cloud Fast Streaming",
+                "All Season 2 Episodes Ready"
+            ),
+            directRedirectUrl = "https://pub-3df8d7f6f1e442df94b0aa4f784b5e0a.r2.dev/a2a7201f458e466e06da4bb2d3707003?token=1797589316",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "bollywood_ramayana_rise_of_a_legend_2026",
+            title = "Ramayana: Rise of a Legend",
+            category = PremiumMediaCategory.BOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "JIOHOTSTAR • HINDI",
+            genre = "Mythology • Epic Adventure",
+            languages = listOf("Hindi Dubbed", "Multi-Audio"),
+            durationOrSeasons = "Full Movie • JioHotstar",
+            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Epic Mythological Feature (JioHotstar Hindi)",
+                "Direct High-Speed R2 Cloud Server",
+                "Crisp HD Audio & Visuals"
+            ),
+            directRedirectUrl = "https://pub-c3bd6ef619654022a9d0342bdf1742be.r2.dev/169aab23360d3e07a46ba6f6c27cf18b?token=1797583873",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_fight_against_evil_3_2026",
+            title = "Fight Against Evil 3",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Martial Arts • Action",
+            languages = listOf("Hindi Dubbed"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 High-Octane Action Sequel (Hindi Dubbed)",
+                "1080p WEB-DL Direct Server Link",
+                "Clean Hindi Audio"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/40490/Fight-Against-Evil-3-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_the_odyssey_2026",
+            title = "The Odyssey",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "BLURAY • 1080p",
+            genre = "Mythology • Epic Adventure",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p BluRay",
+            qualityOptions = listOf("1080p BluRay", "720p HD"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Grand Epic Adventure (Hindi Dubbed)",
+                "1080p BluRay Direct Server",
+                "Studio Quality Video & Audio"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/40475/The-Odyssey-(2026)-Hindi-Dubbed-Movie-1080p-BluRay.mkv.html",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_evil_dead_burn_2026",
+            title = "Evil Dead Burn",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Horror • Supernatural Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Horror Franchise Release (Hindi Dubbed)",
+                "1080p WEB-DL Direct Download",
+                "Crisp HD Audio & Print"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/38612/Evil-Dead-Burn-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_in_the_grey_2026",
+            title = "In The Grey",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Action • Heist Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 Guy Ritchie Action Thriller (Hindi Dubbed)",
+                "1080p WEB-DL Direct Server",
+                "HD Video Ready"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/38352/In-The-Grey-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_lee_cronins_the_mummy_2026",
+            title = "Lee Cronin's The Mummy",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Horror • Mystery Adventure",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Supernatural Horror Reboot (Hindi Dubbed)",
+                "1080p WEB-DL Direct Cloud Server",
+                "Clean Hindi Dubbed Track"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/37007/Lee-Cronins-The-Mummy-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_project_hail_mary_2026",
+            title = "Project Hail Mary",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "HDCAM • 1080p",
+            genre = "Sci-Fi • Space Adventure",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p HDCAM",
+            qualityOptions = listOf("1080p HDCAM", "720p HD"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Sci-Fi Space Survival Movie (Hindi Dubbed)",
+                "1080p Direct Fast Server Link",
+                "Ryan Gosling Sci-Fi Feature"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/36254/Project-Hail-Mary-(2026)-Hindi-Dubbed-Movie-1080p-HDCAM.mkv.html",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_pretty_lethal_2026",
+            title = "Pretty Lethal",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Action • Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 Action Thriller (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "HD Playback Ready"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/36189/Pretty-Lethal-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_peaky_blinders_immortal_man_2026",
+            title = "Peaky Blinders: The Immortal Man",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Crime • Period Drama",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Peaky Blinders Feature Film (Hindi Dubbed)",
+                "1080p WEB-DL Direct Server",
+                "Crisp HD Video & Clean Audio"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/36143/Peaky-Blinders-The-Immortal-Man-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_one_mile_chapter_two_2026",
+            title = "One Mile: Chapter Two",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Action • Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 Action Survival Sequel (Hindi Dubbed)",
+                "1080p WEB-DL Direct Server",
+                "HD Quality Available"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/36050/One-Mile-Chapter-Two-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_war_machine_2026",
+            title = "War Machine",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Sci-Fi • Military Action",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 Sci-Fi Combat Action (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "Full HD Audio & Visuals"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35899/War-Machine-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_the_bluff_2026",
+            title = "The Bluff",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Action • Period Swashbuckler",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Pirate Action Drama (Hindi Dubbed)",
+                "1080p WEB-DL Direct Server",
+                "HD Ready"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35798/The-Bluff-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_firebreak_2026",
+            title = "Firebreak",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Action • Survival Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 Survival Thriller (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "Clean Hindi Audio"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35724/Firebreak-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_the_swedish_connection_2026",
+            title = "The Swedish Connection",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "History • Crime Drama",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Crime Drama (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "HD Clear Print"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35706/The-Swedish-Connection-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_28_years_later_bone_temple_2026",
+            title = "28 Years Later: The Bone Temple",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Horror • Post-Apocalyptic Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Survival Horror Sequel (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "HD Playback Ready"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35649/28-Years-Later-The-Bone-Temple-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_one_last_adventure_stranger_things_5_2026",
+            title = "One Last Adventure: Stranger Things 5",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Documentary • Sci-Fi Special",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Feature • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "The Making of Stranger Things 5 (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "HD Documentary Special"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35116/One-Last-Adventure-The-Making-Of-Stranger-Things-5-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_the_rip_2026",
+            title = "The Rip",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Crime • Police Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Crime Investigation Thriller (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "Clean Hindi Audio"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35181/The-Rip-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_tyler_perrys_joes_college_road_trip_2026",
+            title = "Tyler Perry's Joe's College Road Trip",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Comedy • Family Road Trip",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "2026 Madea Universe Comedy (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "HD Quality Ready"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35636/Tyler-Perrys-Joes-College-Road-Trip-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_mercy_2026",
+            title = "Mercy",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Sci-Fi • Crime Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Sci-Fi Courtroom Thriller (Hindi Dubbed)",
+                "1080p WEB-DL Direct Server",
+                "HD Print Available"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35653/Mercy-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_twisted_2026",
+            title = "Twisted",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEBRIP • 1080p",
+            genre = "Mystery • Psychological Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WebRip",
+            qualityOptions = listOf("1080p WebRip", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Psychological Suspense Thriller (Hindi Dubbed)",
+                "1080p WebRip Direct Link",
+                "HD Audio & Print"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35559/Twisted-(2026)-Hindi-Dubbed-Movie-1080p-WebRip.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_queen_of_chess_2026",
+            title = "Queen of Chess",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Biography • Sports Drama",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Inspiring Chess Drama (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "Clean HD Playback"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35468/Queen-Of-Chess-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_investigation_of_lucy_letby_2026",
+            title = "The Investigation of Lucy Letby",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Crime • Documentary Drama",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 True Crime Investigation (Hindi Dubbed)",
+                "1080p WEB-DL Direct Server",
+                "HD Quality Ready"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35406/The-Investigation-Of-Lucy-Letby-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_the_wrecking_crew_2026",
+            title = "The Wrecking Crew",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Action • Buddy Comedy",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 Action Comedy Feature (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "HD Video & Clean Audio"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35314/The-Wrecking-Crew-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_the_big_fake_2026",
+            title = "The Big Fake",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Crime • Heist Comedy",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "2026 Heist & Con Comedy (Hindi Dubbed)",
+                "1080p WEB-DL Direct Server",
+                "Full HD Print"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35279/The-Big-Fake-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_housemaid_2026",
+            title = "Housemaid",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Mystery • Psychological Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Psychological Suspense Thriller (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "HD Quality Playback"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35788/Housemaid-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_pavane_2026",
+            title = "Pavane",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 720p",
+            genre = "Romance • Drama",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 720p WEB-DL",
+            qualityOptions = listOf("720p WEB-DL", "HD"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "2026 Romantic Drama (Hindi Dubbed)",
+                "720p WEB-DL Direct Server",
+                "Clean Hindi Audio"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35730/Pavane-(2026)-Hindi-Dubbed-Movie-720p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_louis_theroux_manosphere_2026",
+            title = "Louis Theroux: Inside the Manosphere",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Documentary • Investigative",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Feature • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Investigative Documentary (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "HD Video Ready"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/35970/Louis-Theroux-Inside-The-Manosphere-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_anecdotes_of_ape_mountain_2026",
+            title = "Anecdotes of Ape Mountain",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Adventure • Mystery",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Adventure Feature (Hindi Dubbed)",
+                "1080p WEB-DL Direct Server",
+                "HD Ready"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/36601/Anecdotes-Of-Ape-Mountain-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_apex_2026",
+            title = "Apex",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Action • Survival Thriller",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 Survival Action Thriller (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "Full HD Print"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/36590/Apex-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_180_2026",
+            title = "180",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "WEB-DL • 1080p",
+            genre = "Thriller • Drama",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p WEB-DL",
+            qualityOptions = listOf("1080p WEB-DL", "720p HD"),
+            posterResId = R.drawable.cinema_mystery_bg_1796833253652,
+            features = listOf(
+                "2026 Thriller Drama (Hindi Dubbed)",
+                "1080p WEB-DL Direct Link",
+                "HD Video & Clean Audio"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/36548/180-(2026)-Hindi-Dubbed-Movie-1080p-Web-DL.mkv.html",
+            isNewRelease = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_greenland_2_migration_2026",
+            title = "Greenland 2: Migration",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "BLURAY • 1080p",
+            genre = "Disaster • Sci-Fi Action",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p BluRay",
+            qualityOptions = listOf("1080p BluRay", "720p HD"),
+            posterResId = R.drawable.cinema_action_bg_1796833255250,
+            features = listOf(
+                "2026 Gerard Butler Disaster Survival Sequel (Hindi Dubbed)",
+                "1080p BluRay Direct Server",
+                "Crisp HD Playback"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/36563/Greenland-2-Migration-(2026)-Hindi-Dubbed-Movie-1080p-BluRay.mkv.html",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_star_wars_mandalorian_grogu_2026",
+            title = "Star Wars: The Mandalorian and Grogu",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "HDRIP • 1080p",
+            genre = "Sci-Fi • Space Epic",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p HDRip",
+            qualityOptions = listOf("1080p HDRip", "720p HD"),
+            posterResId = R.drawable.cinema_epic_bg_1796833255423,
+            features = listOf(
+                "2026 Star Wars Theatrical Event Film (Hindi Dubbed)",
+                "1080p HDRip Direct Server",
+                "HD Video & Audio"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/37324/Star-Wars-The-Mandalorian-And-Grogu-(2026)-Hindi-Dubbed-Movie-1080p-HDRip.mkv.html",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
+            id = "hollywood_minions_and_monsters_2026",
+            title = "Minions & Monsters",
+            category = PremiumMediaCategory.HOLLYWOOD,
+            releaseYear = "2026",
+            releaseBadge = "HDTC • 1080p",
+            genre = "Animation • Family Comedy",
+            languages = listOf("Hindi Dubbed", "English"),
+            durationOrSeasons = "Full Movie • 1080p HDTC",
+            qualityOptions = listOf("1080p HDTC", "720p HD"),
+            posterResId = R.drawable.cinema_comedy_bg_1796833255398,
+            features = listOf(
+                "2026 Animated Family Comedy (Hindi Dubbed)",
+                "1080p HDTC Direct Link",
+                "Fun for Kids & Family"
+            ),
+            directRedirectUrl = "https://www.filmyzilla108.com/server/37623/Minions-&-Monsters-(2026)-Hindi-Dubbed-Movie-1080p-HDTC.mkv.html",
+            isNewRelease = true,
+            isTrending = true
+        ),
+        PremiumMovieEntry(
             id = "hollywood_fall_2_deadpoint_2026",
             title = "Fall 2 - Deadpoint",
             category = PremiumMediaCategory.HOLLYWOOD,
@@ -167,18 +1060,19 @@ object PremiumCatalogData {
             title = "Itllu Arjuna",
             category = PremiumMediaCategory.SOUTH,
             releaseYear = "2026",
-            releaseBadge = "SOUTH • 2026",
+            releaseBadge = "SOUTH • HINDI",
             genre = "Romantic • Family Drama",
-            languages = listOf("Telugu", "Hindi Dubbed"),
+            languages = listOf("Hindi Dubbed", "Telugu"),
             durationOrSeasons = "Full Movie • Free",
-            qualityOptions = listOf("1080p Full HD", "720p HD"),
+            qualityOptions = listOf("1080p Full HD", "720p HD", "Transfer.it High Speed"),
             posterResId = R.drawable.cinema_comedy_bg_1796833255398,
             features = listOf(
-                "2026 South Romantic Action Entertainer",
-                "100% Free • Direct Cloud Link",
+                "2026 South Romantic Action Entertainer (Hindi)",
+                "Direct Transfer.it Fast Cloud Link",
                 "HD Video & Audio"
             ),
-            directRedirectUrl = "https://new6.filesdl.top/cloud/qgtovwnPTe"
+            directRedirectUrl = "https://transfer.it/t/BSpXLHo3EJhY",
+            isTrending = true
         ),
         PremiumMovieEntry(
             id = "hollywood_how_to_make_a_killing_2026",
@@ -851,27 +1745,6 @@ object PremiumCatalogData {
 
     // === UPCOMING DECEMBER 2026 RELEASES (DOWNLOAD LOCKED UNTIL THEATRE/OTT RELEASE) ===
     val upcomingDecemberReleases: List<PremiumMovieEntry> = listOf(
-        PremiumMovieEntry(
-            id = "upcoming_dune_part_three",
-            title = "Dune: Part Three",
-            category = PremiumMediaCategory.HOLLYWOOD,
-            releaseYear = "2026",
-            releaseBadge = "UPCOMING • DEC 18",
-            genre = "Sci-Fi • Epic Adventure",
-            languages = listOf("English", "Hindi Dubbed"),
-            durationOrSeasons = "Releasing Dec 18, 2026",
-            qualityOptions = listOf("IMAX / 4K Soon", "HD Pending"),
-            posterResId = R.drawable.cinema_epic_bg_1796833255423,
-            features = listOf(
-                "Release Date: December 18, 2026 (Worldwide)",
-                "Sci-Fi Saga Conclusion by Denis Villeneuve",
-                "Download locked until official release"
-            ),
-            directRedirectUrl = "",
-            isNewRelease = false,
-            isUpcoming = true,
-            upcomingReleaseDate = "Dec 18, 2026"
-        ),
         PremiumMovieEntry(
             id = "upcoming_king_2026",
             title = "King",

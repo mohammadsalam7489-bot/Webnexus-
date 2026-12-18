@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.HolidayFairyLightsStrip
+import com.example.ui.components.SantaHatSticker
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.LuxuryHairline
 import com.example.ui.theme.MidnightSurfaceElevated
@@ -76,44 +78,48 @@ fun ToolsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MidnightSurfaceElevated)
-                            .border(0.8.dp, LuxuryHairline, RoundedCornerShape(12.dp))
-                            .testTag("tools_back_button")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HolidayFairyLightsStrip(bulbCount = 12, stripHeight = 12.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "WebNexus Utility Suite",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp
-                            ),
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = "Live Network Link Audit • Photo & PDF KB Compression",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                            color = VerifiedGreen,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MidnightSurfaceElevated)
+                                .border(0.8.dp, LuxuryHairline, RoundedCornerShape(12.dp))
+                                .testTag("tools_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "WebNexus Utility Suite",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp
+                                ),
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "Live Network Link Audit • Photo & PDF KB Compression",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                color = VerifiedGreen,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        SantaHatSticker(size = 24.dp, tiltDegrees = 14f)
                     }
                 }
             }

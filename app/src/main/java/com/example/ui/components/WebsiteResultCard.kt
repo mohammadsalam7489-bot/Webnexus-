@@ -221,7 +221,13 @@ fun WebsiteResultCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PricingPill(pricing = website.pricing)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PricingPill(pricing = website.pricing)
+                    HollyMistletoeSticker(size = 15.dp)
+                }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),

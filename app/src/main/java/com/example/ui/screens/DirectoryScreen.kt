@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.WebsiteCategory
 import com.example.model.WebsiteEntry
+import com.example.ui.components.ChristmasTreeSticker
+import com.example.ui.components.HolidayFairyLightsStrip
 import com.example.ui.components.WebsiteResultCard
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
@@ -83,6 +85,7 @@ fun DirectoryScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                HolidayFairyLightsStrip(bulbCount = 12, stripHeight = 12.dp)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -104,7 +107,7 @@ fun DirectoryScreen(
                             modifier = Modifier.size(19.dp)
                         )
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = selectedCategory?.displayName ?: stringResource(R.string.nav_directory),
                             style = MaterialTheme.typography.titleLarge.copy(
@@ -119,6 +122,7 @@ fun DirectoryScreen(
                             color = TextSecondary
                         )
                     }
+                    ChristmasTreeSticker(size = 24.dp)
                 }
 
                 Surface(

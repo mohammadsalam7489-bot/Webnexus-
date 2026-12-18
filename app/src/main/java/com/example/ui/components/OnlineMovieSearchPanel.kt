@@ -51,6 +51,10 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.example.data.network.OnlineMovieSearchState
 import com.example.model.OnlineMovieSearchResult
+import androidx.compose.ui.graphics.Brush
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
 import com.example.ui.theme.CinemaCardSurface
 import com.example.ui.theme.NetflixRed
 import com.example.ui.theme.TextMuted
@@ -186,7 +190,16 @@ private fun NetflixOnlineResultRowCard(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = CinemaCardSurface,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(
+                    ChristmasCrimson.copy(alpha = 0.45f),
+                    ChristmasGold.copy(alpha = 0.4f),
+                    ChristmasPine.copy(alpha = 0.4f)
+                )
+            )
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
@@ -229,6 +242,18 @@ private fun NetflixOnlineResultRowCard(
                         modifier = Modifier.size(28.dp)
                     )
                 }
+
+                ChristmasSnowCapRim(
+                    height = 4.dp,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+                ChristmasCornerSticker(
+                    seedKey = item.id,
+                    size = 16.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(3.dp)
+                )
 
                 // Clean quality badge in top corner
                 Surface(

@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Podcasts
@@ -358,6 +357,7 @@ fun PodcastsHeaderAndShowsCard(
     shows: List<PodcastShow>,
     selectedShow: PodcastShow?,
     episodes: List<MusicTrack>,
+    episodeProgressMsMap: Map<String, Long> = emptyMap(),
     isLoadingShows: Boolean,
     isLoadingEpisodes: Boolean,
     onSelectCategory: (String) -> Unit,
@@ -454,6 +454,7 @@ fun PodcastsHeaderAndShowsCard(
                 Text("No streamable episodes found for this RSS feed. Pick another show above.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
             } else {
                 episodes.forEach { ep ->
+                    val resumeMs = episodeProgressMsMap[ep.id] ?: 0L
                     Surface(
                         onClick = { onPlayEpisode(ep) },
                         shape = RoundedCornerShape(12.dp),
@@ -466,10 +467,20 @@ fun PodcastsHeaderAndShowsCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Rounded.Mic, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.Podcasts, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(20.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(ep.title, color = TextPrimary, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("${ep.artist} • ${ep.durationLabel}", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                                val resumeSuffix = if (resumeMs >= 10_000L) {
+                                    val sec = resumeMs / 1000L
+                                    " • Resume %d:%02d".format(sec / 60L, sec % 60L)
+                                } else {
+                                    ""
+                                }
+                                Text(
+                                    text = "${ep.artist} • ${ep.durationLabel}$resumeSuffix",
+                                    color = if (resumeSuffix.isNotEmpty()) VerifiedGreen else TextSecondary,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
                             }
                             Icon(Icons.Rounded.PlayArrow, contentDescription = "Play ${ep.title}", tint = VerifiedGreen)
                         }

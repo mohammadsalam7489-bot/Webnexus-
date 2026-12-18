@@ -28,15 +28,18 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -71,6 +74,13 @@ import coil.compose.AsyncImage
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
 import com.example.service.MusicSleepTimerManager
+import com.example.ui.components.ChristmasSnowCapRim
+import com.example.ui.components.HolidayFairyLightsStrip
+import com.example.ui.components.HollyMistletoeSticker
+import com.example.ui.components.SantaHatSticker
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.ErrorCoral
@@ -117,12 +127,17 @@ fun MusicFullPlayerSheet(
     autoGroupRadioEnabled: Boolean = true,
     activeGroupMood: MusicMood? = null,
     playbackSpeed: Float = 1.0f,
+    crossfadeSeconds: Int = 0,
     onToggleShuffle: () -> Unit = {},
     onCycleRepeatMode: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onToggleAutoGroupRadio: () -> Unit = {},
     onCyclePlaybackSpeed: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
+    onOpenLyrics: (() -> Unit)? = null,
+    onOpenEqualizer: (() -> Unit)? = null,
+    onShareTrack: (() -> Unit)? = null,
+    onOpenTrackOptions: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
     onOpenArtist: ((String) -> Unit)? = null,
     onOpenAlbum: ((String, String) -> Unit)? = null
@@ -158,6 +173,11 @@ fun MusicFullPlayerSheet(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            HolidayFairyLightsStrip(
+                bulbCount = 18,
+                stripHeight = 13.dp
+            )
+
             // Top Sheet Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -176,58 +196,109 @@ fun MusicFullPlayerSheet(
                     )
                 }
 
-                Text(
-                    text = activeGroupMood?.label?.uppercase() ?: "NOW PLAYING",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TextSecondary
-                )
-
-                IconButton(
-                    onClick = onOpenQueue,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("full_player_queue_btn")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                        contentDescription = "Open Queue",
-                        tint = TextPrimary
+                    HollyMistletoeSticker(size = 16.dp)
+                    Text(
+                        text = activeGroupMood?.label?.uppercase() ?: "NOW PLAYING",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = ChristmasGold
                     )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onOpenQueue,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("full_player_queue_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                            contentDescription = "Open Queue",
+                            tint = TextPrimary
+                        )
+                    }
+                    if (onOpenTrackOptions != null) {
+                        IconButton(
+                            onClick = onOpenTrackOptions,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("full_player_more_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "More Song Options",
+                                tint = TextPrimary
+                            )
+                        }
+                    }
                 }
             }
 
-            // Large HD Studio Artwork
+            // Large HD Studio Artwork with Christmas frame & stickers
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.55f)),
+                border = BorderStroke(
+                    1.6.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            ChristmasCrimson.copy(alpha = 0.85f),
+                            ChristmasGold.copy(alpha = 0.85f),
+                            ChristmasPine.copy(alpha = 0.85f)
+                        )
+                    )
+                ),
                 shadowElevation = 20.dp,
                 modifier = Modifier.size(256.dp)
             ) {
-                if (!track.artworkUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = track.artworkUrl,
-                        contentDescription = "${track.title} Cover",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(accentColor.copy(alpha = 0.5f), MidnightSurface)
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MusicNote,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(84.dp)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (!track.artworkUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = track.artworkUrl,
+                            contentDescription = "${track.title} Cover",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
                         )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(accentColor.copy(alpha = 0.5f), MidnightSurface)
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MusicNote,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(84.dp)
+                            )
+                        }
                     }
+
+                    ChristmasSnowCapRim(
+                        height = 6.dp,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                    SantaHatSticker(
+                        size = 28.dp,
+                        tiltDegrees = -14f,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(10.dp)
+                    )
+                    HollyMistletoeSticker(
+                        size = 24.dp,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                    )
                 }
             }
 
@@ -628,6 +699,95 @@ fun MusicFullPlayerSheet(
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary
                         )
+                    }
+                }
+
+                if (onOpenLyrics != null && !track.isLiveRadio) {
+                    Surface(
+                        onClick = onOpenLyrics,
+                        shape = RoundedCornerShape(999.dp),
+                        color = OfficialGoldBg,
+                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("full_player_lyrics_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lyrics,
+                                contentDescription = "Lyrics",
+                                tint = OfficialGold,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Lyrics",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = OfficialGold
+                            )
+                        }
+                    }
+                }
+
+                if (onOpenEqualizer != null) {
+                    val eqActive = crossfadeSeconds > 0
+                    Surface(
+                        onClick = onOpenEqualizer,
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (eqActive) VerifiedGreenBg else MidnightSurfaceElevated,
+                        border = BorderStroke(1.dp, if (eqActive) VerifiedGreen.copy(alpha = 0.65f) else MidnightBorder),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("full_player_eq_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Equalizer,
+                                contentDescription = "Equalizer & Crossfade",
+                                tint = VerifiedGreen,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = if (crossfadeSeconds > 0) "EQ • ${crossfadeSeconds}s" else "Equalizer",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (eqActive) VerifiedGreen else TextPrimary
+                            )
+                        }
+                    }
+                }
+
+                if (onShareTrack != null) {
+                    Surface(
+                        onClick = onShareTrack,
+                        shape = RoundedCornerShape(999.dp),
+                        color = MidnightSurfaceElevated,
+                        border = BorderStroke(1.dp, MidnightBorder),
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = "Share Song",
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Share",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = TextPrimary
+                            )
+                        }
                     }
                 }
 

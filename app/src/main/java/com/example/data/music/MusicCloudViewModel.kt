@@ -134,6 +134,19 @@ class MusicCloudViewModel(
     private val _isSocialBusy = MutableStateFlow(false)
     val isSocialBusy: StateFlow<Boolean> = _isSocialBusy.asStateFlow()
 
+    init {
+        val defaultCode = "NX${userId.take(4).uppercase()}"
+        if (defaultCode.length >= 4) {
+            viewModelScope.launch {
+                repository.fetchBlendProfileByCode(defaultCode).onSuccess { existing ->
+                    if (existing != null && existing.ownerId == userId) {
+                        _myBlendProfile.value = existing
+                    }
+                }
+            }
+        }
+    }
+
     fun clearStatus() {
         _socialStatus.value = null
     }

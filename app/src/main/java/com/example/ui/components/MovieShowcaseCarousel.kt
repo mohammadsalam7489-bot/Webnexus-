@@ -67,6 +67,9 @@ import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.example.model.PremiumMovieEntry
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
 import com.example.ui.theme.CinemaCardSurface
 import com.example.ui.theme.NetflixRed
 import com.example.ui.theme.TextPrimary
@@ -239,7 +242,16 @@ private fun NetflixHeroSpotlightCard(
             .testTag("movie_slide_card_${movie.id}"),
         shape = RoundedCornerShape(18.dp),
         color = CinemaCardSurface,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+        border = BorderStroke(
+            1.25.dp,
+            Brush.linearGradient(
+                listOf(
+                    ChristmasCrimson.copy(alpha = 0.8f),
+                    ChristmasGold.copy(alpha = 0.75f),
+                    ChristmasPine.copy(alpha = 0.75f)
+                )
+            )
+        )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (!hasLoadedOnlinePoster) {
@@ -283,43 +295,70 @@ private fun NetflixHeroSpotlightCard(
                     )
             )
 
-            // Minimal Netflix-style TOP 10 / Release tag at top-start
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = if (movie.isUpcoming) Color(0xCC121928) else NetflixRed,
+            ChristmasSnowCapRim(
+                height = 6.dp,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+            HolidayFairyLightsStrip(
+                bulbCount = 16,
+                stripHeight = 14.dp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 10.dp, vertical = 2.dp)
+            )
+
+            // Minimal Netflix-style TOP 10 / Release tag at top-start with Santa hat sticker
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(12.dp)
+                    .padding(start = 12.dp, top = 16.dp)
             ) {
-                Text(
-                    text = if (movie.isUpcoming) {
-                        "COMING ${movie.upcomingReleaseDate.uppercase()}"
-                    } else if (movie.isTrending) {
-                        "TOP FEATURED"
-                    } else {
-                        movie.category.label.uppercase()
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.6.sp
-                    ),
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
+                SantaHatSticker(size = 22.dp, tiltDegrees = -14f)
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (movie.isUpcoming) Color(0xCC121928) else NetflixRed
+                ) {
+                    Text(
+                        text = if (movie.isUpcoming) {
+                            "COMING ${movie.upcomingReleaseDate.uppercase()}"
+                        } else if (movie.isTrending) {
+                            "TOP FEATURED"
+                        } else {
+                            movie.category.label.uppercase()
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
             }
 
-            IconButton(
-                onClick = onDetailsClick,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .minimumInteractiveComponentSize()
+                    .padding(top = 8.dp, end = 4.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = "Details for ${movie.title}",
-                    tint = Color.White.copy(alpha = 0.85f)
+                ChristmasCornerSticker(
+                    seedKey = movie.id,
+                    size = 20.dp
                 )
+                IconButton(
+                    onClick = onDetailsClick,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = "Details for ${movie.title}",
+                        tint = Color.White.copy(alpha = 0.85f)
+                    )
+                }
             }
 
             // Bottom Netflix Title + Metadata + Play & My List actions

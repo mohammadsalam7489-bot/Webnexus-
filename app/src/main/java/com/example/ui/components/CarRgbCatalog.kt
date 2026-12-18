@@ -477,6 +477,131 @@ enum class LogoMotionMode(
     }
 }
 
+/**
+ * Battery & Thermal Optimization Mode for Notification / Full-Screen Car RGB.
+ */
+enum class RgbPowerMode(
+    val id: String,
+    val title: String,
+    val subtitle: String
+) {
+    SMART_AUTO("smart_auto", "Smart Auto", "30fps • Adaptive OLED"),
+    ECO_SAVER("eco_saver", "Eco Saver", "20fps • Max Battery"),
+    MAX_GLOW("max_glow", "Max Glow", "60fps • Showroom");
+
+    fun next(): RgbPowerMode = when (this) {
+        SMART_AUTO -> ECO_SAVER
+        ECO_SAVER -> MAX_GLOW
+        MAX_GLOW -> SMART_AUTO
+    }
+
+    companion object {
+        fun fromId(id: String?): RgbPowerMode {
+            return entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: SMART_AUTO
+        }
+    }
+}
+
+data class RgbEffectivePowerProfile(
+    val frameIntervalMs: Long,
+    val brightness: Float,
+    val enableAmbientWash: Boolean,
+    val enableCometTrails: Boolean,
+    val enableAnimating: Boolean,
+    val keepScreenOn: Boolean,
+    val statusBadge: String
+)
+
+/**
+ * Pure JVM-testable power policy governing RGB frame pacing, OLED screen brightness,
+ * overdraw layers, pause freeze, and keep-screen-on release.
+ */
+object RgbPowerPolicy {
+    const val PAUSED_KEEP_SCREEN_ON_MS = 90_000L
+
+    fun resolveEffectiveProfile(
+        mode: RgbPowerMode,
+        isPlaying: Boolean,
+        ultraDimMode: Boolean,
+        batteryPercent: Int,
+        isCharging: Boolean,
+        isSystemPowerSave: Boolean,
+        pausedDurationMs: Long
+    ): RgbEffectivePowerProfile {
+        val safeBattery = batteryPercent.coerceIn(0, 100)
+        val lowBatteryThrottle = mode == RgbPowerMode.SMART_AUTO &&
+            !isCharging &&
+            (isSystemPowerSave || (safeBattery in 1..20))
+
+        val isEcoEffective = mode == RgbPowerMode.ECO_SAVER || lowBatteryThrottle
+        val keepScreenOn = isPlaying || isCharging || pausedDurationMs < PAUSED_KEEP_SCREEN_ON_MS
+
+        if (!isPlaying) {
+            val pausedBrightness = when {
+                ultraDimMode -> 0.06f
+                isEcoEffective -> 0.16f
+                else -> 0.22f
+            }
+            return RgbEffectivePowerProfile(
+                frameIntervalMs = 250L,
+                brightness = pausedBrightness,
+                enableAmbientWash = false,
+                enableCometTrails = false,
+                enableAnimating = false,
+                keepScreenOn = keepScreenOn,
+                statusBadge = if (keepScreenOn) "PAUSED • IDLE" else "PAUSED • SLEEP"
+            )
+        }
+
+        val frameMs: Long
+        val baseBrightness: Float
+        val wash: Boolean
+        val comets: Boolean
+        val badge: String
+
+        when {
+            isEcoEffective -> {
+                frameMs = 50L // ~20fps crisp OLED laser
+                baseBrightness = 0.22f
+                wash = false
+                comets = false
+                badge = if (lowBatteryThrottle) "LOW BATT ECO" else "ECO 20fps"
+            }
+            mode == RgbPowerMode.SMART_AUTO -> {
+                if (isCharging) {
+                    frameMs = 22L // ~45fps smooth while charging
+                    baseBrightness = 0.44f
+                    badge = "AUTO • CHARGING"
+                } else {
+                    frameMs = 33L // ~30fps saves ~50-75% GPU frames vs 60/120Hz
+                    baseBrightness = 0.30f
+                    badge = if (safeBattery > 0) "AUTO ${safeBattery}%" else "AUTO 30fps"
+                }
+                wash = true
+                comets = true
+            }
+            else -> { // MAX_GLOW
+                frameMs = 16L // 60fps
+                baseBrightness = if (isCharging) 0.56f else 0.46f
+                wash = true
+                comets = true
+                badge = "MAX 60fps"
+            }
+        }
+
+        val finalBrightness = if (ultraDimMode) 0.06f else baseBrightness
+        return RgbEffectivePowerProfile(
+            frameIntervalMs = frameMs,
+            brightness = finalBrightness,
+            enableAmbientWash = wash,
+            enableCometTrails = comets,
+            enableAnimating = true,
+            keepScreenOn = keepScreenOn,
+            statusBadge = badge
+        )
+    }
+}
+
 data class CarRgbCustomization(
     val edition: CarEdition = CarEdition.BMW_M,
     val skin: CarSkinTheme = CarSkinTheme.HYPER_TACH,
@@ -488,7 +613,8 @@ data class CarRgbCustomization(
     val motionMode: LogoMotionMode = LogoMotionMode.BEAT_PULSE,
     val customBadgeText: String = "",
     val customGalleryLogoPath: String? = null,
-    val useGalleryLogo: Boolean = false
+    val useGalleryLogo: Boolean = false,
+    val powerMode: RgbPowerMode = RgbPowerMode.SMART_AUTO
 )
 
 val carRgbNeonSwatches: List<Pair<String, Long>> = listOf(
@@ -555,6 +681,7 @@ object CarRgbPrefsStore {
     private const val KEY_CUSTOM_BADGE = "car_rgb_custom_badge"
     private const val KEY_GALLERY_PATH = "car_rgb_gallery_path"
     private const val KEY_USE_GALLERY = "car_rgb_use_gallery"
+    private const val KEY_POWER_MODE = "car_rgb_power_mode"
 
     fun load(context: Context): CarRgbCustomization {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -572,7 +699,8 @@ object CarRgbPrefsStore {
             motionMode = LogoMotionMode.fromId(prefs.getString(KEY_MOTION_MODE, null)),
             customBadgeText = prefs.getString(KEY_CUSTOM_BADGE, "") ?: "",
             customGalleryLogoPath = galleryPath,
-            useGalleryLogo = useGallery
+            useGalleryLogo = useGallery,
+            powerMode = RgbPowerMode.fromId(prefs.getString(KEY_POWER_MODE, null))
         )
     }
 
@@ -591,6 +719,7 @@ object CarRgbPrefsStore {
             .putString(KEY_CUSTOM_BADGE, config.customBadgeText.take(28))
             .putString(KEY_GALLERY_PATH, config.customGalleryLogoPath)
             .putBoolean(KEY_USE_GALLERY, config.useGalleryLogo && config.customGalleryLogoPath != null)
+            .putString(KEY_POWER_MODE, config.powerMode.id)
             .apply()
         MusicRgbStateHolder.notifyConfigChanged()
     }

@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.SoftViolet
@@ -367,32 +369,46 @@ fun WebNexusSplashOverlay(
                     scaleY = introScale.value
                     alpha = if (isIntactVisible) 1f else 0f
                 }
-                .clip(RoundedCornerShape(30.dp))
-                .border(
-                    width = (1.5f + coreFlash.value * 1.5f).dp,
-                    brush = Brush.linearGradient(
-                        listOf(
-                            ElectricCyan.copy(alpha = 0.7f + coreFlash.value * 0.3f),
-                            SoftViolet.copy(alpha = 0.7f + coreFlash.value * 0.3f)
-                        )
-                    ),
-                    shape = RoundedCornerShape(30.dp)
-                )
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.noxora_icon_art),
-                contentDescription = stringResource(R.string.app_name),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(30.dp))
+                    .border(
+                        width = (1.5f + coreFlash.value * 1.5f).dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                ChristmasCrimson.copy(alpha = 0.78f + coreFlash.value * 0.2f),
+                                ChristmasGold.copy(alpha = 0.78f + coreFlash.value * 0.2f)
+                            )
+                        ),
+                        shape = RoundedCornerShape(30.dp)
+                    )
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.noxora_icon_art),
+                    contentDescription = stringResource(R.string.app_name),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            SantaHatSticker(
+                size = 54.dp,
+                tiltDegrees = -18f,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = (-14).dp, y = (-22).dp)
             )
         }
+
+        ChristmasSnowfallOverlay(snowflakeCount = 26)
 
         // Radiant brand reveal positioned cleanly beneath the reassembled icon
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .align(Alignment.Center)
-                .offset(y = (64f + titleSlideY.value).dp)
+                .offset(y = (68f + titleSlideY.value).dp)
                 .alpha(titleAlpha.value)
                 .padding(horizontal = 24.dp)
         ) {
@@ -404,7 +420,9 @@ fun WebNexusSplashOverlay(
                 ),
                 color = TextPrimary
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            ChristmasFestiveBadgePill(label = "MERRY CHRISTMAS")
+            Spacer(modifier = Modifier.height(5.dp))
             Text(
                 text = "MEDIA • CINEMA • MUSIC • UFC",
                 style = MaterialTheme.typography.labelMedium.copy(

@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -74,13 +75,20 @@ import com.example.model.OnlineMovieSearchResult
 import com.example.model.PremiumMediaCategory
 import com.example.model.PremiumMovieEntry
 import com.example.ui.components.AddCustomMovieLinkDialog
+import com.example.ui.components.ChristmasFestiveBadgePill
+import com.example.ui.components.ChristmasSnowCapRim
+import com.example.ui.components.HolidayFairyLightsStrip
 import com.example.ui.components.MovieShowcaseCarousel
 import com.example.ui.components.NetflixContinueWatchingShelf
 import com.example.ui.components.NetflixMovieDetailSheet
 import com.example.ui.components.NetflixShelfSection
 import com.example.ui.components.NetflixUnifiedCatalogRowCard
 import com.example.ui.components.OnlineMovieSearchPanel
+import com.example.ui.components.SnowflakeCrestSticker
 import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
 import com.example.ui.theme.CinemaCardSurface
 import com.example.ui.theme.CinemaSurface
 import com.example.ui.theme.NetflixRed
@@ -301,8 +309,13 @@ fun PremiumScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    HolidayFairyLightsStrip(
+                        bulbCount = 20,
+                        stripHeight = 14.dp
+                    )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -319,11 +332,14 @@ fun PremiumScreen(
                                 secondaryAccent = NetflixRed,
                                 contentDescription = "Naxora Movies"
                             )
-                            Text(
-                                text = "Naxora Movies",
-                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = TextPrimary
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Naxora Movies",
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = TextPrimary
+                                )
+                                ChristmasFestiveBadgePill(label = "XMAS CINEMA")
+                            }
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -336,7 +352,7 @@ fun PremiumScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.AddLink,
                                     contentDescription = "Save custom movie link",
-                                    tint = Color.White
+                                    tint = ChristmasGold
                                 )
                             }
 
@@ -380,81 +396,95 @@ fun PremiumScreen(
                         }
                     }
 
-                    // Always-accessible sleek Netflix search bar
+                    // Always-accessible sleek Netflix search bar with Christmas frost & border
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = CinemaCardSurface,
                         border = BorderStroke(
-                            1.dp,
-                            if (searchQuery.isNotBlank()) NetflixRed.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.12f)
+                            1.1.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    if (searchQuery.isNotBlank()) ChristmasCrimson else ChristmasCrimson.copy(alpha = 0.55f),
+                                    ChristmasGold.copy(alpha = if (searchQuery.isNotBlank()) 0.9f else 0.5f),
+                                    ChristmasPine.copy(alpha = 0.6f)
+                                )
+                            )
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(20.dp)
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            ChristmasSnowCapRim(
+                                height = 4.dp,
+                                modifier = Modifier.align(Alignment.TopCenter)
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (searchQuery.isEmpty()) {
-                                    Text(
-                                        text = "Search any movie, link or Hindi title…",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = TextMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                BasicTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                                    cursorBrush = SolidColor(NetflixRed),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                    keyboardActions = KeyboardActions(
-                                        onSearch = {
-                                            val clean = searchQuery.trim()
-                                            if (clean.length >= 2) {
-                                                onlineSearchJob?.cancel()
-                                                onlineSearchState = OnlineMovieSearchState.Loading(clean)
-                                                onlineSearchJob = coroutineScope.launch {
-                                                    onlineSearchState = OnlineMovieSearchService.searchLegalMoviesOnline(clean)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = ChristmasGold,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Box(modifier = Modifier.weight(1f)) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = "Search any movie, link or Hindi title…",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = TextMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                                        cursorBrush = SolidColor(NetflixRed),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                        keyboardActions = KeyboardActions(
+                                            onSearch = {
+                                                val clean = searchQuery.trim()
+                                                if (clean.length >= 2) {
+                                                    onlineSearchJob?.cancel()
+                                                    onlineSearchState = OnlineMovieSearchState.Loading(clean)
+                                                    onlineSearchJob = coroutineScope.launch {
+                                                        onlineSearchState = OnlineMovieSearchService.searchLegalMoviesOnline(clean)
+                                                    }
                                                 }
                                             }
-                                        }
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .focusRequester(searchFocusRequester)
-                                        .testTag("premium_search_input")
-                                )
-                            }
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(
-                                    onClick = {
-                                        searchQuery = ""
-                                        onlineSearchJob?.cancel()
-                                        onlineSearchState = OnlineMovieSearchState.Idle
-                                    },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("clear_movie_search_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Clear search",
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(18.dp)
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(searchFocusRequester)
+                                            .testTag("premium_search_input")
                                     )
+                                }
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            searchQuery = ""
+                                            onlineSearchJob?.cancel()
+                                            onlineSearchState = OnlineMovieSearchState.Idle
+                                        },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("clear_movie_search_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Clear search",
+                                            tint = TextSecondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else {
+                                    SnowflakeCrestSticker(size = 16.dp)
                                 }
                             }
                         }
@@ -467,6 +497,11 @@ fun PremiumScreen(
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { selectedCategory = cat },
+                                leadingIcon = if (isSelected) {
+                                    { SnowflakeCrestSticker(size = 14.dp, tint = ChristmasCrimson) }
+                                } else {
+                                    null
+                                },
                                 label = {
                                     Text(
                                         text = cat.label,
@@ -482,8 +517,8 @@ fun PremiumScreen(
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = isSelected,
-                                    borderColor = Color.White.copy(alpha = 0.14f),
-                                    selectedBorderColor = Color.White
+                                    borderColor = ChristmasGold.copy(alpha = 0.25f),
+                                    selectedBorderColor = ChristmasGold
                                 ),
                                 modifier = Modifier.testTag("premium_filter_${cat.id}")
                             )

@@ -48,3 +48,15 @@ val NetflixRedDim = Color(0xFFB20710)
 val NetflixRedBg = Color(0x28E50914)
 val CinemaSurface = Color(0xFF0A0D14)
 val CinemaCardSurface = Color(0xFF141822)
+
+// Festive Christmas Holiday Palette
+val ChristmasCrimson = Color(0xFFE63946)
+val ChristmasRedBright = Color(0xFFFF4D5A)
+val ChristmasDeepBerry = Color(0xFF9E1B2B)
+val ChristmasPine = Color(0xFF1B8A5A)
+val ChristmasHollyGreen = Color(0xFF28B463)
+val ChristmasGold = Color(0xFFFFD166)
+val ChristmasSnow = Color(0xFFF4F9FF)
+val ChristmasFrostCyan = Color(0xFF8BE9FD)
+val ChristmasCandyPink = Color(0xFFFF7B9C)
+

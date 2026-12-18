@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -106,6 +107,11 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasFrostCyan
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
+import com.example.ui.theme.ChristmasSnow
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.MidnightBorder
@@ -133,10 +139,10 @@ private data class WindRibbonSpec(
 )
 
 private val WindRibbons = listOf(
-    WindRibbonSpec(0.16f, 0.030f, 0.0f, 1.0f, 1.3f, ElectricCyan),
-    WindRibbonSpec(0.36f, 0.038f, 0.35f, 1.25f, 1.1f, SoftViolet),
-    WindRibbonSpec(0.60f, 0.034f, 0.68f, 0.92f, 1.4f, ElectricCyan),
-    WindRibbonSpec(0.84f, 0.032f, 0.25f, 1.15f, 1.1f, SoftViolet)
+    WindRibbonSpec(0.16f, 0.030f, 0.0f, 1.0f, 1.3f, ChristmasCrimson),
+    WindRibbonSpec(0.36f, 0.038f, 0.35f, 1.25f, 1.1f, ChristmasPine),
+    WindRibbonSpec(0.60f, 0.034f, 0.68f, 0.92f, 1.4f, ChristmasGold),
+    WindRibbonSpec(0.84f, 0.032f, 0.25f, 1.15f, 1.1f, ChristmasFrostCyan)
 )
 
 @Composable
@@ -277,6 +283,7 @@ fun MidnightAtmosphereBackground(
                 )
             }
         }
+        ChristmasSnowfallOverlay(snowflakeCount = 24)
         content()
     }
 }
@@ -337,53 +344,65 @@ fun LiveNaxoraLogo(
     }
 
     Box(
-        modifier = modifier
-            .size(size)
-            .graphicsLayer {
-                val s = 1f + 0.04f * breath.value
-                scaleX = s
-                scaleY = s
-            }
-            .drawWithContent {
-                val cornerPx = cornerRadius.toPx()
-                // Subtle live ambient aura behind logo
-                drawRoundRect(
-                    color = primaryAccent.copy(alpha = 0.18f + 0.12f * breath.value),
-                    cornerRadius = CornerRadius(cornerPx, cornerPx),
-                    style = Stroke(width = 4.dp.toPx())
-                )
-                drawContent()
-                // Diagonal glass light sweep gliding over the crystal prism
-                val sweep = sheen.value * this.size.width
-                drawRoundRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = 0.28f),
-                            Color.Transparent
-                        ),
-                        start = Offset(sweep - this.size.width * 0.45f, 0f),
-                        end = Offset(sweep + this.size.width * 0.25f, this.size.height)
-                    ),
-                    cornerRadius = CornerRadius(cornerPx, cornerPx)
-                )
-                // Continuously orbiting neon rim highlight
-                rotate(degrees = orbitAngle.value, pivot = center) {
-                    drawRoundRect(
-                        brush = rimBrush,
-                        cornerRadius = CornerRadius(cornerPx, cornerPx),
-                        style = Stroke(width = 1.6.dp.toPx())
-                    )
-                }
-            }
-            .clip(RoundedCornerShape(cornerRadius)),
+        modifier = modifier.size(size),
         contentAlignment = Alignment.Center
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.noxora_icon_art),
-            contentDescription = contentDescription,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val s = 1f + 0.04f * breath.value
+                    scaleX = s
+                    scaleY = s
+                }
+                .drawWithContent {
+                    val cornerPx = cornerRadius.toPx()
+                    // Subtle live ambient aura behind logo
+                    drawRoundRect(
+                        color = primaryAccent.copy(alpha = 0.18f + 0.12f * breath.value),
+                        cornerRadius = CornerRadius(cornerPx, cornerPx),
+                        style = Stroke(width = 4.dp.toPx())
+                    )
+                    drawContent()
+                    // Diagonal glass light sweep gliding over the crystal prism
+                    val sweep = sheen.value * this.size.width
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.28f),
+                                Color.Transparent
+                            ),
+                            start = Offset(sweep - this.size.width * 0.45f, 0f),
+                            end = Offset(sweep + this.size.width * 0.25f, this.size.height)
+                        ),
+                        cornerRadius = CornerRadius(cornerPx, cornerPx)
+                    )
+                    // Continuously orbiting neon rim highlight
+                    rotate(degrees = orbitAngle.value, pivot = center) {
+                        drawRoundRect(
+                            brush = rimBrush,
+                            cornerRadius = CornerRadius(cornerPx, cornerPx),
+                            style = Stroke(width = 1.6.dp.toPx())
+                        )
+                    }
+                }
+                .clip(RoundedCornerShape(cornerRadius)),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.noxora_icon_art),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        SantaHatSticker(
+            size = (size * 0.56f).coerceAtLeast(18.dp),
+            tiltDegrees = -18f,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = (-size * 0.14f), y = (-size * 0.22f))
         )
     }
 }
@@ -424,40 +443,58 @@ fun WebsiteMonogramBadge(
         ?: categoryIcon(category)
 
     Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(13.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        accentColor.copy(alpha = 0.26f),
-                        MidnightSurfaceHigh.copy(alpha = 0.92f)
-                    )
-                )
-            )
-            .border(
-                width = 1.dp,
-                color = accentColor.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(13.dp)
-            ),
+        modifier = modifier.size(size),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = resolvedIcon,
-            contentDescription = name,
-            tint = accentColor,
-            modifier = Modifier.size(size * 0.54f)
-        )
-        if (trustStatus == TrustStatus.OFFICIAL || trustStatus == TrustStatus.VERIFIED) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(3.dp)
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(if (trustStatus == TrustStatus.OFFICIAL) OfficialGold else VerifiedGreen)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(13.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = 0.26f),
+                            MidnightSurfaceHigh.copy(alpha = 0.92f)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            ChristmasSnow.copy(alpha = 0.50f),
+                            accentColor.copy(alpha = 0.60f),
+                            ChristmasCrimson.copy(alpha = 0.42f)
+                        )
+                    ),
+                    shape = RoundedCornerShape(13.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = resolvedIcon,
+                contentDescription = name,
+                tint = accentColor,
+                modifier = Modifier.size(size * 0.54f)
             )
+            if (trustStatus == TrustStatus.OFFICIAL || trustStatus == TrustStatus.VERIFIED) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(3.dp)
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(if (trustStatus == TrustStatus.OFFICIAL) OfficialGold else VerifiedGreen)
+                )
+            }
         }
+        SnowflakeCrestSticker(
+            size = (size * 0.34f).coerceAtLeast(11.dp),
+            tint = ChristmasSnow,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 3.dp, y = (-3).dp)
+        )
     }
 }
 

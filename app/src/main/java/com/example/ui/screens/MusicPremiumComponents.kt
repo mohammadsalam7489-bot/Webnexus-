@@ -34,16 +34,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -98,6 +103,15 @@ import coil.compose.AsyncImage
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
 import com.example.service.MusicSleepTimerManager
+import com.example.ui.components.ChristmasCornerSticker
+import com.example.ui.components.ChristmasJingleBellsSticker
+import com.example.ui.components.ChristmasSnowCapRim
+import com.example.ui.components.HolidayFairyLightsStrip
+import com.example.ui.components.SantaHatSticker
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
+import com.example.ui.theme.ChristmasSnow
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.ErrorCoral
@@ -213,6 +227,16 @@ private fun SpotifyQuickTile(
         onClick = onClick,
         shape = RoundedCornerShape(8.dp),
         color = MidnightSurfaceElevated,
+        border = BorderStroke(
+            0.9.dp,
+            Brush.linearGradient(
+                listOf(
+                    ChristmasCrimson.copy(alpha = 0.45f),
+                    ChristmasGold.copy(alpha = 0.45f),
+                    ChristmasPine.copy(alpha = 0.45f)
+                )
+            )
+        ),
         modifier = modifier
             .height(54.dp)
             .minimumInteractiveComponentSize()
@@ -233,6 +257,13 @@ private fun SpotifyQuickTile(
                     contentDescription = title,
                     tint = Color.White,
                     modifier = Modifier.size(24.dp)
+                )
+                ChristmasCornerSticker(
+                    seedKey = testTag,
+                    size = 14.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(3.dp)
                 )
             }
             Text(
@@ -261,11 +292,17 @@ fun SpotifyRecentlyPlayedRow(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = "Recently Played",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-            color = TextPrimary
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ChristmasJingleBellsSticker(size = 18.dp)
+            Text(
+                text = "Recently Played",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                color = TextPrimary
+            )
+        }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(tracks, key = { "recent_${it.id}" }) { track ->
                 val isCurrent = track.id == activeTrackId
@@ -303,6 +340,17 @@ fun SpotifyRecentlyPlayedRow(
                                 modifier = Modifier.size(38.dp)
                             )
                         }
+                        ChristmasSnowCapRim(
+                            height = 4.dp,
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
+                        ChristmasCornerSticker(
+                            seedKey = track.id,
+                            size = 18.dp,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                        )
                     }
                     Text(
                         text = track.title,
@@ -339,6 +387,7 @@ fun MusicTrackRowCard(
     onRemoveTrack: (() -> Unit)? = null,
     onAddToQueue: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
+    onMoreOptionsClick: (() -> Unit)? = null,
     onArtistClick: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -357,7 +406,7 @@ fun MusicTrackRowCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Square Spotify-style Album Art
+            // Square Spotify-style Album Art with mini Christmas sticker
             Box(
                 modifier = Modifier
                     .size(52.dp)
@@ -384,6 +433,13 @@ fun MusicTrackRowCard(
                         modifier = Modifier.size(24.dp)
                     )
                 }
+                ChristmasCornerSticker(
+                    seedKey = track.id,
+                    size = 13.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(2.dp)
+                )
             }
 
             // Clean 2-Line Spotify Metadata (Title + Artist)
@@ -458,44 +514,49 @@ fun MusicTrackRowCard(
 
             // Clean Spotify Action Icons
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (onAddToPlaylist != null && !track.isLiveRadio) {
-                    IconButton(
-                        onClick = onAddToPlaylist,
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                if (isDownloading) {
+                    Box(
+                        modifier = Modifier.size(48.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                            contentDescription = "Save to Playlist",
-                            tint = ElectricCyan,
-                            modifier = Modifier.size(20.dp)
+                        CircularProgressIndicator(
+                            color = VerifiedGreen,
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
                         )
                     }
-                } else if (onAddToQueue != null && !track.isLiveRadio) {
-                    IconButton(
-                        onClick = onAddToQueue,
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                            contentDescription = "Add to Queue",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                if (onToggleOfflineDownload != null && !track.isLiveRadio) {
-                    IconButton(
-                        onClick = onToggleOfflineDownload,
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        if (isDownloading) {
-                            CircularProgressIndicator(
-                                color = VerifiedGreen,
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
+                } else if (onMoreOptionsClick == null) {
+                    if (onAddToPlaylist != null && !track.isLiveRadio) {
+                        IconButton(
+                            onClick = onAddToPlaylist,
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                contentDescription = "Save to Playlist",
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(20.dp)
                             )
-                        } else {
+                        }
+                    } else if (onAddToQueue != null && !track.isLiveRadio) {
+                        IconButton(
+                            onClick = onAddToQueue,
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                contentDescription = "Add to Queue",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    if (onToggleOfflineDownload != null && !track.isLiveRadio) {
+                        IconButton(
+                            onClick = onToggleOfflineDownload,
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
                             Icon(
                                 imageVector = if (isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                                 contentDescription = if (isDownloaded) "Downloaded Offline" else "Save Offline",
@@ -516,6 +577,20 @@ fun MusicTrackRowCard(
                         tint = if (isFavorite) VerifiedGreen else TextSecondary,
                         modifier = Modifier.size(20.dp)
                     )
+                }
+
+                if (onMoreOptionsClick != null) {
+                    IconButton(
+                        onClick = onMoreOptionsClick,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "More Options for ${track.title}",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
 
                 if (onRemoveTrack != null) {
@@ -584,13 +659,24 @@ fun MusicMiniPlayerDock(
     onCycleRepeatMode: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
+    onOpenLyrics: (() -> Unit)? = null,
+    onOpenEqualizer: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val accentColor = Color(track.accentHex)
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MidnightSurface.copy(alpha = 0.98f),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+        border = BorderStroke(
+            1.1.dp,
+            Brush.linearGradient(
+                listOf(
+                    ChristmasCrimson.copy(alpha = 0.72f),
+                    ChristmasGold.copy(alpha = 0.72f),
+                    ChristmasPine.copy(alpha = 0.72f)
+                )
+            )
+        ),
         shadowElevation = 14.dp,
         modifier = modifier
             .fillMaxWidth()
@@ -599,6 +685,11 @@ fun MusicMiniPlayerDock(
             .testTag("music_mini_player_dock")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            HolidayFairyLightsStrip(
+                bulbCount = 16,
+                stripHeight = 11.dp,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 1.dp)
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -641,6 +732,13 @@ fun MusicMiniPlayerDock(
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
+                            SantaHatSticker(
+                                size = 14.dp,
+                                tiltDegrees = -14f,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(2.dp)
+                            )
                         }
 
                         Column(modifier = Modifier.weight(1f)) {
@@ -652,17 +750,14 @@ fun MusicMiniPlayerDock(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = buildString {
-                                    append(track.artist)
-                                    if (!activeGroupLabel.isNullOrBlank() && !track.isLiveRadio) {
-                                        append(" • ")
-                                        append(activeGroupLabel)
-                                    } else if (track.isLiveRadio) {
-                                        append(" • Live Radio")
-                                    }
+                                text = when {
+                                    !statusNote.isNullOrBlank() -> "${track.artist} • $statusNote"
+                                    !activeGroupLabel.isNullOrBlank() && !track.isLiveRadio -> "${track.artist} • $activeGroupLabel"
+                                    track.isLiveRadio -> "${track.artist} • Live Radio"
+                                    else -> track.artist
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = VerifiedGreen,
+                                color = if (!statusNote.isNullOrBlank()) OfficialGold else VerifiedGreen,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -875,6 +970,70 @@ fun MusicMiniPlayerDock(
                             }
                         }
                     }
+
+                    if (onOpenLyrics != null && !track.isLiveRadio) {
+                        item {
+                            Surface(
+                                onClick = onOpenLyrics,
+                                shape = RoundedCornerShape(999.dp),
+                                color = OfficialGoldBg,
+                                border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("mini_player_lyrics_btn")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lyrics,
+                                        contentDescription = "Lyrics",
+                                        tint = OfficialGold,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Lyrics",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = OfficialGold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (onOpenEqualizer != null) {
+                        item {
+                            Surface(
+                                onClick = onOpenEqualizer,
+                                shape = RoundedCornerShape(999.dp),
+                                color = MidnightSurfaceElevated,
+                                border = BorderStroke(1.dp, MidnightBorder),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("mini_player_eq_btn")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Equalizer,
+                                        contentDescription = "Equalizer",
+                                        tint = ElectricCyan,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "EQ",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = ElectricCyan
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -898,6 +1057,10 @@ fun SpotifyQueueBottomSheet(
     queueTracks: List<MusicTrack>,
     currentIndex: Int,
     onJumpToIndex: (Int) -> Unit,
+    onMoveUpIndex: ((Int) -> Unit)? = null,
+    onRemoveIndex: ((Int) -> Unit)? = null,
+    onClearUpcoming: (() -> Unit)? = null,
+    onSaveQueueAsPlaylist: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -934,8 +1097,20 @@ fun SpotifyQueueBottomSheet(
                         color = TextPrimary
                     )
                 }
-                TextButton(onClick = onDismiss) {
-                    Text("Close", color = VerifiedGreen)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onSaveQueueAsPlaylist != null && queueTracks.isNotEmpty()) {
+                        TextButton(onClick = onSaveQueueAsPlaylist) {
+                            Text("Save Mix", color = ElectricCyan)
+                        }
+                    }
+                    if (onClearUpcoming != null && queueTracks.size > 1) {
+                        TextButton(onClick = onClearUpcoming) {
+                            Text("Clear Next", color = ErrorCoral)
+                        }
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text("Close", color = VerifiedGreen)
+                    }
                 }
             }
 
@@ -962,9 +1137,9 @@ fun SpotifyQueueBottomSheet(
                                 .minimumInteractiveComponentSize()
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
                                     text = if (isNow) "▶" else "${idx + 1}",
@@ -988,11 +1163,38 @@ fun SpotifyQueueBottomSheet(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    text = item.durationLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextMuted
-                                )
+                                if (onMoveUpIndex != null && idx > 0 && idx != currentIndex) {
+                                    IconButton(
+                                        onClick = { onMoveUpIndex(idx) },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowUpward,
+                                            contentDescription = "Move Up",
+                                            tint = TextSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                if (onRemoveIndex != null && !isNow) {
+                                    IconButton(
+                                        onClick = { onRemoveIndex(idx) },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Remove from Queue",
+                                            tint = ErrorCoral,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = item.durationLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextMuted
+                                    )
+                                }
                             }
                         }
                     }
@@ -1224,3 +1426,129 @@ private fun formatTrackClock(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
     return "%d:%02d".format(totalSec / 60L, totalSec % 60L)
 }
+
+@Composable
+fun RecentSearchesRow(
+    recentQueries: List<String>,
+    onSelectQuery: (String) -> Unit,
+    onClearHistory: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (recentQueries.isEmpty()) return
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Recent Searches",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = TextPrimary
+            )
+            TextButton(onClick = onClearHistory) {
+                Text("Clear", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(recentQueries) { q ->
+                FilterChip(
+                    selected = false,
+                    onClick = { onSelectQuery(q) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.History,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    label = { Text(q, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MidnightSurfaceElevated,
+                        labelColor = TextPrimary,
+                        iconColor = ElectricCyan
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = false,
+                        borderColor = MidnightBorder
+                    )
+                )
+            }
+        }
+    }
+}
+
+private data class BrowseGenreTile(
+    val title: String,
+    val query: String,
+    val colors: List<Color>
+)
+
+@Composable
+fun BrowseGenresGrid(
+    onSelectGenreQuery: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val genres = remember {
+        listOf(
+            BrowseGenreTile("Bollywood Hits", "Bollywood Top Hindi Hits", listOf(Color(0xFFE13300), Color(0xFFFF7A00))),
+            BrowseGenreTile("Punjabi Fire", "Karan Aujla Diljit Dosanjh", listOf(Color(0xFF1E3264), Color(0xFF0D73EC))),
+            BrowseGenreTile("Bhojpuri Dhamaka", "Pawan Singh Khesari Lal", listOf(Color(0xFF8D1B3D), Color(0xFFE8115B))),
+            BrowseGenreTile("Shaadi & DJ", "Bollywood Wedding DJ Dance", listOf(Color(0xFFBA5D07), Color(0xFFF59B23))),
+            BrowseGenreTile("Meta & Reels", "Trending Instagram Reels Songs", listOf(Color(0xFF7B1FA2), Color(0xFFE040FB))),
+            BrowseGenreTile("Lo-Fi & Chill", "Hindi Lofi Slowed Reverb", listOf(Color(0xFF006450), Color(0xFF1DB954))),
+            BrowseGenreTile("90s Retro Gold", "90s Bollywood Kumar Sanu", listOf(Color(0xFF450AF5), Color(0xFF6480E5))),
+            BrowseGenreTile("Workout Phonk", "Gym Workout High Bass", listOf(Color(0xFFB71C1C), Color(0xFF212121)))
+        )
+    }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "Browse All Vibes",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+            color = TextPrimary
+        )
+        genres.chunked(2).forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                pair.forEach { tile ->
+                    Surface(
+                        onClick = { onSelectGenreQuery(tile.query) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(64.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("browse_genre_${tile.title.lowercase().replace(" ", "_")}")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Brush.linearGradient(tile.colors))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text(
+                                text = tile.title,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

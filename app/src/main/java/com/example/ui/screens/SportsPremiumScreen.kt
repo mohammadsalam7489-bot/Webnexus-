@@ -69,14 +69,20 @@ import com.example.model.MatchStatus
 import com.example.model.SportsCategory
 import com.example.model.SportsDiscipline
 import com.example.model.SportsMatchEntry
+import com.example.ui.components.ChristmasSnowCapRim
 import com.example.ui.components.CompactSportsMatchCard
+import com.example.ui.components.HolidayFairyLightsStrip
 import com.example.ui.components.LivePulseBadge
 import com.example.ui.components.LiveSportsChannelsShelf
 import com.example.ui.components.SectionTitleRow
+import com.example.ui.components.SnowflakeCrestSticker
 import com.example.ui.components.SportsHeroCarousel
 import com.example.ui.components.SportsMatchCenterOverlay
 import com.example.ui.components.UpcomingCompactSlideCard
 import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.TextMuted
@@ -345,135 +351,144 @@ fun SportsPremiumScreen(
         ) {
             // Luxury Editorial Header
             item {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    HolidayFairyLightsStrip(
+                        bulbCount = 20,
+                        stripHeight = 14.dp
+                    )
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        if (showBackButton) {
-                            IconButton(
-                                onClick = onBack,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("sports_back_button")
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-                            }
-                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
                         ) {
-                            com.example.ui.components.LiveNaxoraLogo(
-                                size = 34.dp,
-                                cornerRadius = 9.dp,
-                                primaryAccent = Color(0xFFFF2E4C),
-                                secondaryAccent = ChampagneGold,
-                                contentDescription = "Naxora"
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            if (showBackButton) {
+                                IconButton(
+                                    onClick = onBack,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("sports_back_button")
                                 ) {
-                                    Text(
-                                        text = if (selectedCategory == SportsCategory.UFC) "UFC Fight Night" else "Sports Hub",
-                                        style = MaterialTheme.typography.titleLarge.copy(
-                                            fontWeight = FontWeight.Black,
-                                            fontSize = 18.sp,
-                                            letterSpacing = (-0.3).sp
-                                        ),
-                                        color = TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = if (selectedCategory == SportsCategory.UFC) {
-                                            Color(0x28FF2E4C)
-                                        } else {
-                                            ChampagneGold.copy(alpha = 0.14f)
-                                        },
-                                        border = BorderStroke(
-                                            0.75.dp,
-                                            if (selectedCategory == SportsCategory.UFC) {
-                                                Color(0x88FF2E4C)
-                                            } else {
-                                                ChampagneGold.copy(alpha = 0.55f)
-                                            }
-                                        )
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                com.example.ui.components.LiveNaxoraLogo(
+                                    size = 34.dp,
+                                    cornerRadius = 9.dp,
+                                    primaryAccent = Color(0xFFFF2E4C),
+                                    secondaryAccent = ChampagneGold,
+                                    contentDescription = "Naxora"
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Text(
-                                            text = if (selectedCategory == SportsCategory.UFC) "OCTAGON HD" else "CRICKET HD",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontSize = 8.5.sp,
-                                                letterSpacing = 0.8.sp
+                                            text = if (selectedCategory == SportsCategory.UFC) "UFC Fight Night" else "Sports Hub",
+                                            style = MaterialTheme.typography.titleLarge.copy(
+                                                fontWeight = FontWeight.Black,
+                                                fontSize = 18.sp,
+                                                letterSpacing = (-0.3).sp
                                             ),
+                                            color = TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
                                             color = if (selectedCategory == SportsCategory.UFC) {
-                                                Color(0xFFFF6B81)
+                                                Color(0x28FF2E4C)
                                             } else {
-                                                ChampagneGold
+                                                ChampagneGold.copy(alpha = 0.14f)
                                             },
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+                                            border = BorderStroke(
+                                                0.75.dp,
+                                                if (selectedCategory == SportsCategory.UFC) {
+                                                    Color(0x88FF2E4C)
+                                                } else {
+                                                    ChampagneGold.copy(alpha = 0.55f)
+                                                }
+                                            )
+                                        ) {
+                                            Text(
+                                                text = if (selectedCategory == SportsCategory.UFC) "OCTAGON HD" else "CRICKET HD",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontSize = 8.5.sp,
+                                                    letterSpacing = 0.8.sp
+                                                ),
+                                                color = if (selectedCategory == SportsCategory.UFC) {
+                                                    Color(0xFFFF6B81)
+                                                } else {
+                                                    ChampagneGold
+                                                },
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+                                            )
+                                        }
+                                        LivePulseBadge(
+                                            label = if (liveList.isNotEmpty()) "${liveList.size} LIVE" else "${upcomingList.size} NEXT",
+                                            isLive = liveList.isNotEmpty()
                                         )
                                     }
-                                    LivePulseBadge(
-                                        label = if (liveList.isNotEmpty()) "${liveList.size} LIVE" else "${upcomingList.size} NEXT",
-                                        isLive = liveList.isNotEmpty()
+                                    Text(
+                                        text = when {
+                                            isSyncingLive -> "Syncing live fight card & HD streams…"
+                                            syncFailed -> "Offline • Check connection and tap Sync"
+                                            else -> "Merry Christmas • Live Card & HD Channels • ${sportMatches.size} events"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                        color = if (isSyncedFromWeb && !syncFailed) VerifiedGreen else TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    text = when {
-                                        isSyncingLive -> "Syncing live fight card & HD streams…"
-                                        syncFailed -> "Offline • Check connection and tap Sync"
-                                        else -> "Live Fight Card & HD Channels • ${sportMatches.size} events"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                    color = if (isSyncedFromWeb && !syncFailed) VerifiedGreen else TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
                         }
-                    }
 
-                    Surface(
-                        onClick = { triggerRefresh(true) },
-                        shape = RoundedCornerShape(99.dp),
-                        color = Color(0xFF101218),
-                        border = BorderStroke(0.65.dp, Color.White.copy(alpha = 0.12f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("sports_refresh_live_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        Surface(
+                            onClick = { triggerRefresh(true) },
+                            shape = RoundedCornerShape(99.dp),
+                            color = Color(0xFF101218),
+                            border = BorderStroke(0.85.dp, ChristmasGold.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("sports_refresh_live_btn")
                         ) {
-                            if (isSyncingLive) {
-                                CircularProgressIndicator(
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (isSyncingLive) {
+                                    CircularProgressIndicator(
+                                        color = ChampagneGold,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                } else {
+                                    SnowflakeCrestSticker(size = 13.dp)
+                                }
+                                Text(
+                                    text = "Sync",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = ChampagneGold,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(13.dp)
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
-                            } else {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh live scores", tint = ChampagneGold, modifier = Modifier.size(14.dp))
                             }
-                            Text(
-                                text = "Sync",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = ChampagneGold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
                         }
                     }
                 }
@@ -487,33 +502,48 @@ fun SportsPremiumScreen(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = Color(0xFF101218),
-                    border = BorderStroke(0.65.dp, Color.White.copy(alpha = 0.08f)),
+                    border = BorderStroke(
+                        0.95.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                ChristmasCrimson.copy(alpha = 0.55f),
+                                ChristmasGold.copy(alpha = 0.5f),
+                                ChristmasPine.copy(alpha = 0.55f)
+                            )
+                        )
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        SportSegmentedPill(
-                            selected = selectedCategory == SportsCategory.CRICKET,
-                            title = "Cricket",
-                            countText = "$cricCount",
-                            icon = Icons.Rounded.SportsCricket,
-                            onClick = { selectedCategory = SportsCategory.CRICKET },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("sports_category_cricket")
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        ChristmasSnowCapRim(
+                            height = 4.dp,
+                            modifier = Modifier.align(Alignment.TopCenter)
                         )
-                        SportSegmentedPill(
-                            selected = selectedCategory == SportsCategory.UFC,
-                            title = SportsCategory.UFC.displayName,
-                            countText = "$ufcCount",
-                            icon = Icons.Rounded.SportsMma,
-                            onClick = { selectedCategory = SportsCategory.UFC },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("sports_category_ufc")
-                        )
+                        Row(
+                            modifier = Modifier.padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            SportSegmentedPill(
+                                selected = selectedCategory == SportsCategory.CRICKET,
+                                title = "Cricket",
+                                countText = "$cricCount",
+                                icon = Icons.Rounded.SportsCricket,
+                                onClick = { selectedCategory = SportsCategory.CRICKET },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sports_category_cricket")
+                            )
+                            SportSegmentedPill(
+                                selected = selectedCategory == SportsCategory.UFC,
+                                title = SportsCategory.UFC.displayName,
+                                countText = "$ufcCount",
+                                icon = Icons.Rounded.SportsMma,
+                                onClick = { selectedCategory = SportsCategory.UFC },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sports_category_ufc")
+                            )
+                        }
                     }
                 }
             }
@@ -523,44 +553,61 @@ fun SportsPremiumScreen(
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFF101218),
-                    border = BorderStroke(0.65.dp, Color.White.copy(alpha = 0.08f)),
+                    border = BorderStroke(
+                        0.95.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                ChristmasCrimson.copy(alpha = 0.55f),
+                                ChristmasGold.copy(alpha = 0.5f),
+                                ChristmasPine.copy(alpha = 0.55f)
+                            )
+                        )
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(9.dp))
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (searchQuery.isEmpty()) {
-                                val hint = if (selectedCategory == SportsCategory.CRICKET) {
-                                    "Search teams, series or stadium…"
-                                } else {
-                                    "Search UFC fighters, Hype FC or event…"
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        ChristmasSnowCapRim(
+                            height = 4.dp,
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = null, tint = ChristmasGold, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(9.dp))
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (searchQuery.isEmpty()) {
+                                    val hint = if (selectedCategory == SportsCategory.CRICKET) {
+                                        "Search teams, series or stadium…"
+                                    } else {
+                                        "Search UFC fighters, Hype FC or event…"
+                                    }
+                                    Text(
+                                        text = hint,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                        color = TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                                Text(
-                                    text = hint,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                    color = TextMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary, fontSize = 13.sp),
+                                    cursorBrush = SolidColor(ChampagneGold),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("sports_search_input")
                                 )
                             }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary, fontSize = 13.sp),
-                                cursorBrush = SolidColor(ChampagneGold),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("sports_search_input")
-                            )
-                        }
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = TextSecondary, modifier = Modifier.size(14.dp))
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(24.dp)) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = TextSecondary, modifier = Modifier.size(14.dp))
+                                }
+                            } else {
+                                SnowflakeCrestSticker(size = 15.dp)
                             }
                         }
                     }

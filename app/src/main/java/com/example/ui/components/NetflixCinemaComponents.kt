@@ -71,6 +71,10 @@ import coil.request.ImageRequest
 import com.example.data.local.ContinueWatchingEntry
 import com.example.model.PremiumMediaCategory
 import com.example.model.PremiumMovieEntry
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
+import com.example.ui.theme.ChristmasSnow
 import com.example.ui.theme.CinemaCardSurface
 import com.example.ui.theme.CinemaSurface
 import com.example.ui.theme.MidnightBorder
@@ -94,12 +98,22 @@ fun NetflixShelfSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = TextPrimary,
-            modifier = Modifier.padding(horizontal = 18.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (title.contains("Classic", ignoreCase = true) || title.contains("Coming", ignoreCase = true)) {
+                SnowflakeCrestSticker(size = 17.dp)
+            } else {
+                HollyMistletoeSticker(size = 18.dp)
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary
+            )
+        }
 
         LazyRow(
             contentPadding = PaddingValues(horizontal = 18.dp),
@@ -128,12 +142,18 @@ fun NetflixContinueWatchingShelf(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = "Continue Watching",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = TextPrimary,
-            modifier = Modifier.padding(horizontal = 18.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ChristmasJingleBellsSticker(size = 18.dp)
+            Text(
+                text = "Continue Watching",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary
+            )
+        }
 
         LazyRow(
             contentPadding = PaddingValues(horizontal = 18.dp),
@@ -167,7 +187,16 @@ private fun ContinueWatchingTile(
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = CinemaCardSurface,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(
+                    ChristmasSnow.copy(alpha = 0.45f),
+                    ChristmasCrimson.copy(alpha = 0.45f),
+                    ChristmasGold.copy(alpha = 0.45f)
+                )
+            )
+        ),
         modifier = Modifier
             .width(156.dp)
             .height(104.dp)
@@ -193,6 +222,17 @@ private fun ContinueWatchingTile(
                             colors = listOf(Color(0x33000000), Color(0xCC06080E))
                         )
                     )
+            )
+
+            ChristmasSnowCapRim(
+                height = 4.dp,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+            HollyMistletoeSticker(
+                size = 16.dp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
             )
 
             Surface(
@@ -271,7 +311,16 @@ fun NetflixPosterTile(
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = CinemaCardSurface,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+        border = BorderStroke(
+            1.05.dp,
+            Brush.linearGradient(
+                listOf(
+                    ChristmasSnow.copy(alpha = 0.55f),
+                    ChristmasCrimson.copy(alpha = 0.55f),
+                    ChristmasGold.copy(alpha = 0.48f)
+                )
+            )
+        ),
         modifier = modifier
             .width(118.dp)
             .height(174.dp)
@@ -311,6 +360,19 @@ fun NetflixPosterTile(
                             }
                         )
                     )
+            )
+
+            // Festive snow frost cap + Christmas sticker on every poster image
+            ChristmasSnowCapRim(
+                height = 5.dp,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+            ChristmasCornerSticker(
+                seedKey = movie.id,
+                size = 21.dp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(5.dp)
             )
 
             // Minimal badge: Upcoming date or HD
@@ -419,7 +481,16 @@ fun NetflixUnifiedCatalogRowCard(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = CinemaCardSurface,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(
+                    ChristmasCrimson.copy(alpha = 0.45f),
+                    ChristmasGold.copy(alpha = 0.4f),
+                    ChristmasPine.copy(alpha = 0.4f)
+                )
+            )
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
@@ -456,6 +527,17 @@ fun NetflixUnifiedCatalogRowCard(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+                ChristmasSnowCapRim(
+                    height = 4.dp,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+                ChristmasCornerSticker(
+                    seedKey = movie.id,
+                    size = 16.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(3.dp)
+                )
                 Surface(
                     shape = RoundedCornerShape(4.dp),
                     color = NetflixRed,
@@ -611,6 +693,24 @@ fun NetflixMovieDetailSheet(
                                 colors = listOf(Color(0x22000000), Color(0xF20A0D14))
                             )
                         )
+                )
+                ChristmasSnowCapRim(
+                    height = 6.dp,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+                HolidayFairyLightsStrip(
+                    bulbCount = 18,
+                    stripHeight = 14.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+                SantaHatSticker(
+                    size = 28.dp,
+                    tiltDegrees = -14f,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 12.dp, top = 16.dp)
                 )
                 IconButton(
                     onClick = onDismiss,

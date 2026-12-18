@@ -2,6 +2,8 @@ package com.example
 
 import com.example.data.music.BlendProfileDoc
 import com.example.data.music.ListeningHistoryEntry
+import com.example.data.music.LrcLine
+import com.example.data.music.LrcLyricsParser
 import com.example.data.music.MusicPlaylist
 import com.example.data.music.MusicPlaylistLogic
 import com.example.data.music.MusicTasteLogic
@@ -12,6 +14,9 @@ import com.example.data.music.toFirestoreMap
 import com.example.data.music.trackFromFirestoreMap
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
+import com.example.service.MusicAudioFxLogic
+import com.example.ui.components.RgbPowerMode
+import com.example.ui.components.RgbPowerPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -189,5 +194,141 @@ class MusicPillarsUnitTest {
         assertNotNull(restored)
         assertEquals("track_99", restored!!.id)
         assertEquals("Midnight City", restored.title)
+    }
+
+    @Test
+    fun lrcLyricsParser_parsesSyncedTimestampsActiveLineAndNormalizesTitles() {
+        assertEquals(
+            "Apna Bana Le",
+            LrcLyricsParser.cleanTrackTitleForLyrics("Apna Bana Le (From \"Bhediya\") [Official Video]")
+        )
+        assertEquals(
+            "Tum Hi Ho",
+            LrcLyricsParser.cleanTrackTitleForLyrics("Tum Hi Ho - Slowed & Reverb")
+        )
+        assertEquals(
+            "Arijit Singh",
+            LrcLyricsParser.cleanArtistForLyrics("Arijit Singh, Sachin-Jigar")
+        )
+
+        val rawLrc = """
+            [00:12.50]First chorus line
+            [00:05.20][00:25.00]Repeated hook
+            [01:02.125]Bridge line
+            [00:09.00]
+        """.trimIndent()
+
+        val lines = LrcLyricsParser.parseLrc(rawLrc)
+        assertEquals(4, lines.size)
+        assertEquals(5_200L, lines[0].timestampMs)
+        assertEquals("Repeated hook", lines[0].text)
+        assertEquals(12_500L, lines[1].timestampMs)
+        assertEquals("First chorus line", lines[1].text)
+        assertEquals(25_000L, lines[2].timestampMs)
+        assertEquals(62_125L, lines[3].timestampMs)
+
+        assertEquals(0, LrcLyricsParser.activeLineIndex(lines, 5_100L))
+        assertEquals(1, LrcLyricsParser.activeLineIndex(lines, 13_000L))
+        assertEquals(3, LrcLyricsParser.activeLineIndex(lines, 75_000L))
+        assertEquals(-1, LrcLyricsParser.activeLineIndex(emptyList<LrcLine>(), 1_000L))
+    }
+
+    @Test
+    fun musicAudioFxLogic_clampsCrossfadeScalesMillibelsAndFormatsFrequencies() {
+        assertEquals(0, MusicAudioFxLogic.clampCrossfadeSeconds(-2))
+        assertEquals(3, MusicAudioFxLogic.clampCrossfadeSeconds(2))
+        assertEquals(5, MusicAudioFxLogic.clampCrossfadeSeconds(6))
+        assertEquals(8, MusicAudioFxLogic.clampCrossfadeSeconds(15))
+
+        assertEquals(0.toShort(), MusicAudioFxLogic.permilleToMillibel(0, (-1500).toShort(), 1500.toShort()))
+        assertEquals(1500.toShort(), MusicAudioFxLogic.permilleToMillibel(1000, (-1500).toShort(), 1500.toShort()))
+        assertEquals((-1500).toShort(), MusicAudioFxLogic.permilleToMillibel(-1000, (-1500).toShort(), 1500.toShort()))
+        assertEquals(750.toShort(), MusicAudioFxLogic.permilleToMillibel(500, (-1500).toShort(), 1500.toShort()))
+
+        assertEquals("60Hz", MusicAudioFxLogic.formatBandFreqLabel(60_000))
+        assertEquals("910Hz", MusicAudioFxLogic.formatBandFreqLabel(910_000))
+        assertEquals("3.6kHz", MusicAudioFxLogic.formatBandFreqLabel(3_600_000))
+        assertEquals("14kHz", MusicAudioFxLogic.formatBandFreqLabel(14_000_000))
+
+        assertTrue(MusicAudioFxLogic.presets.size >= 5)
+        assertTrue(MusicAudioFxLogic.presets.all { it.bandPermille.size == 5 })
+    }
+
+    @Test
+    fun rgbPowerPolicy_optimizesFpsBrightnessAndWakeLockAcrossStates() {
+        // 1. Paused state freezes continuous animation and releases keepScreenOn after 90s when unplugged
+        val pausedRecent = RgbPowerPolicy.resolveEffectiveProfile(
+            mode = RgbPowerMode.SMART_AUTO,
+            isPlaying = false,
+            ultraDimMode = false,
+            batteryPercent = 70,
+            isCharging = false,
+            isSystemPowerSave = false,
+            pausedDurationMs = 15_000L
+        )
+        assertFalse(pausedRecent.enableAnimating)
+        assertFalse(pausedRecent.enableAmbientWash)
+        assertTrue(pausedRecent.keepScreenOn)
+
+        val pausedExpired = RgbPowerPolicy.resolveEffectiveProfile(
+            mode = RgbPowerMode.SMART_AUTO,
+            isPlaying = false,
+            ultraDimMode = false,
+            batteryPercent = 70,
+            isCharging = false,
+            isSystemPowerSave = false,
+            pausedDurationMs = 120_000L
+        )
+        assertFalse(pausedExpired.enableAnimating)
+        assertFalse(pausedExpired.keepScreenOn)
+
+        // 2. Normal playing on battery in Smart Auto runs 30fps (~33ms) and moderate OLED brightness
+        val smartBattery = RgbPowerPolicy.resolveEffectiveProfile(
+            mode = RgbPowerMode.SMART_AUTO,
+            isPlaying = true,
+            ultraDimMode = false,
+            batteryPercent = 65,
+            isCharging = false,
+            isSystemPowerSave = false,
+            pausedDurationMs = 0L
+        )
+        assertTrue(smartBattery.enableAnimating)
+        assertEquals(33L, smartBattery.frameIntervalMs)
+        assertTrue(smartBattery.brightness <= 0.35f)
+        assertTrue(smartBattery.enableAmbientWash)
+
+        // 3. Low battery (<=20%) or system battery saver throttles Smart Auto to Eco 20fps (50ms) and drops wash
+        val lowBattery = RgbPowerPolicy.resolveEffectiveProfile(
+            mode = RgbPowerMode.SMART_AUTO,
+            isPlaying = true,
+            ultraDimMode = false,
+            batteryPercent = 18,
+            isCharging = false,
+            isSystemPowerSave = false,
+            pausedDurationMs = 0L
+        )
+        assertEquals(50L, lowBattery.frameIntervalMs)
+        assertFalse(lowBattery.enableAmbientWash)
+        assertFalse(lowBattery.enableCometTrails)
+        assertTrue(lowBattery.brightness <= 0.25f)
+
+        // 4. Charging unlocks smoother frame pacing & Ultra-Dim overrides brightness to 0.06f
+        val chargingProfile = RgbPowerPolicy.resolveEffectiveProfile(
+            mode = RgbPowerMode.SMART_AUTO,
+            isPlaying = true,
+            ultraDimMode = true,
+            batteryPercent = 40,
+            isCharging = true,
+            isSystemPowerSave = false,
+            pausedDurationMs = 0L
+        )
+        assertEquals(22L, chargingProfile.frameIntervalMs)
+        assertEquals(0.06f, chargingProfile.brightness)
+        assertTrue(chargingProfile.keepScreenOn)
+
+        // 5. Mode cycling works cleanly
+        assertEquals(RgbPowerMode.ECO_SAVER, RgbPowerMode.SMART_AUTO.next())
+        assertEquals(RgbPowerMode.MAX_GLOW, RgbPowerMode.ECO_SAVER.next())
+        assertEquals(RgbPowerMode.SMART_AUTO, RgbPowerMode.MAX_GLOW.next())
     }
 }

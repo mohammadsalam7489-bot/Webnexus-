@@ -54,4 +54,11 @@
     <string name="premium_lock_hide_cd">Hide password</string>
     <string name="music_notification_channel_name">Naxora Song Player</string>
     <string name="music_rgb_channel_name">Car RGB Light Show Controls</string>
+    <string name="music_lyrics_label">Lyrics</string>
+    <string name="music_eq_crossfade_label">EQ &amp; Crossfade</string>
+    <string name="music_play_next_label">Play Next</string>
+    <string name="music_song_radio_label">Start Song Radio</string>
+    <string name="music_share_song_label">Share Song</string>
+    <string name="music_browse_genres_title">Browse All Genres</string>
+    <string name="music_followed_artists_title">Followed Artists</string>
 </resources>

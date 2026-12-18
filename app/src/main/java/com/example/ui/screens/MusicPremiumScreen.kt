@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -15,6 +16,9 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -47,14 +51,17 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Podcasts
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -111,11 +118,13 @@ import com.example.data.music.ArtistAlbumSummary
 import com.example.data.music.ArtistProfileBundle
 import com.example.data.music.CloudListState
 import com.example.data.music.DjVoiceSpeaker
+import com.example.data.music.LyricsLookupState
 import com.example.data.music.MusicAiDjService
 import com.example.data.music.MusicCloudViewModel
 import com.example.data.music.MusicEcosystemService
 import com.example.data.music.MusicFirestoreRepository
 import com.example.data.music.MusicLocalPlaylistStore
+import com.example.data.music.MusicLyricsService
 import com.example.data.music.MusicPlaylist
 import com.example.data.music.MusicPlaylistLogic
 import com.example.data.music.MusicTasteEngine
@@ -129,23 +138,36 @@ import com.example.data.network.MusicOnlineSearchService
 import com.example.data.network.MusicOnlineSearchState
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
+import com.example.service.MusicAudioFxController
 import com.example.service.MusicMediaMapper
 import com.example.service.MusicPlaybackService
 import com.example.service.MusicRgbStateHolder
 import com.example.service.MusicSleepTimerManager
+import androidx.compose.ui.graphics.Brush
+import com.example.ui.components.ChristmasFestiveBadgePill
+import com.example.ui.components.ChristmasJingleBellsSticker
+import com.example.ui.components.HolidayFairyLightsStrip
+import com.example.ui.components.SnowflakeCrestSticker
 import com.example.ui.components.music.AddToPlaylistPickerSheet
 import com.example.ui.components.music.AiDjAndWeeklySheet
 import com.example.ui.components.music.AlbumDetailSheet
 import com.example.ui.components.music.ArtistProfileSheet
 import com.example.ui.components.music.CreateOrEditPlaylistDialog
 import com.example.ui.components.music.CustomPlaylistRowCard
+import com.example.ui.components.music.FollowedArtistsRowCard
 import com.example.ui.components.music.ListeningHistorySheet
 import com.example.ui.components.music.MadeForYouSection
+import com.example.ui.components.music.MusicEqualizerSheet
+import com.example.ui.components.music.MusicLyricsSheet
 import com.example.ui.components.music.NaxoraWrappedSheet
 import com.example.ui.components.music.PlaylistDetailSheet
 import com.example.ui.components.music.PlaylistsHubHeaderCard
 import com.example.ui.components.music.PodcastsHeaderAndShowsCard
 import com.example.ui.components.music.SocialJamBlendSheet
+import com.example.ui.components.music.TrackOptionsBottomSheet
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.MidnightBorder
@@ -217,9 +239,16 @@ fun MusicPremiumScreen(
     val firestoreRepo = remember(context, isFirebaseReady) {
         if (isFirebaseReady) MusicFirestoreRepository.create(context) else null
     }
-    val djVoiceSpeaker = remember(context) { DjVoiceSpeaker(context) }
+    val djVoiceSpeaker = remember(context) {
+        DjVoiceSpeaker(context) { speaking ->
+            MusicAudioFxController.setDjSpeakingDuck(speaking)
+        }
+    }
     DisposableEffect(djVoiceSpeaker) {
-        onDispose { djVoiceSpeaker.release() }
+        onDispose {
+            MusicAudioFxController.setDjSpeakingDuck(false)
+            djVoiceSpeaker.release()
+        }
     }
 
     val currentFirebaseUser by remember(isFirebaseReady) {
@@ -263,11 +292,23 @@ fun MusicPremiumScreen(
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var activeDetailPlaylistId by remember { mutableStateOf<String?>(null) }
     var trackForPlaylistPicker by remember { mutableStateOf<MusicTrack?>(null) }
+    var trackForOptionsMenu by remember { mutableStateOf<MusicTrack?>(null) }
     var showHistorySheet by remember { mutableStateOf(false) }
     var showAiDjSheet by remember { mutableStateOf(false) }
+    var autoSpeakDjIntro by remember {
+        mutableStateOf(prefs.getBoolean("ai_dj_auto_speak", true))
+    }
     var aiDjUiState by remember { mutableStateOf<AiDjUiState>(AiDjUiState.Idle) }
     var showWrappedSheet by remember { mutableStateOf(false) }
     var showSocialJamSheet by remember { mutableStateOf(false) }
+    var showLyricsSheet by remember { mutableStateOf(false) }
+    var lyricsLookupState by remember { mutableStateOf<LyricsLookupState>(LyricsLookupState.Idle) }
+    var showEqualizerSheet by remember { mutableStateOf(false) }
+
+    val audioFxState by MusicAudioFxController.state.collectAsStateWithLifecycle()
+    LaunchedEffect(context) {
+        MusicAudioFxController.init(context)
+    }
 
     var activeArtistSheetName by remember { mutableStateOf<String?>(null) }
     var artistProfileBundle by remember { mutableStateOf<ArtistProfileBundle?>(null) }
@@ -283,6 +324,29 @@ fun MusicPremiumScreen(
     var podcastEpisodes by remember { mutableStateOf<List<MusicTrack>>(emptyList()) }
     var isLoadingPodcastShows by remember { mutableStateOf(false) }
     var isLoadingPodcastEpisodes by remember { mutableStateOf(false) }
+    val podcastProgressMap = remember {
+        mutableStateMapOf<String, Long>().apply {
+            putAll(deserializePodcastProgress(prefs.getString("podcast_progress_json", null)))
+        }
+    }
+
+    var recentSearchQueries by remember {
+        mutableStateOf(
+            prefs.getString("recent_searches_csv", "")
+                .orEmpty()
+                .split("||")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+        )
+    }
+    val recordSearchQuery: (String) -> Unit = { q ->
+        val cleaned = q.trim()
+        if (cleaned.length >= 2) {
+            val next = (listOf(cleaned) + recentSearchQueries.filterNot { it.equals(cleaned, ignoreCase = true) }).take(8)
+            recentSearchQueries = next
+            prefs.edit().putString("recent_searches_csv", next.joinToString("||")).apply()
+        }
+    }
 
     LaunchedEffect(isRgbShowActive) {
         if (isRgbShowActive) {
@@ -292,6 +356,9 @@ fun MusicPremiumScreen(
             showAiDjSheet = false
             showWrappedSheet = false
             showSocialJamSheet = false
+            showLyricsSheet = false
+            showEqualizerSheet = false
+            trackForOptionsMenu = null
         }
     }
 
@@ -420,6 +487,7 @@ fun MusicPremiumScreen(
     val triggerOnlineSearch: (String) -> Unit = { queryToRun ->
         val cleaned = queryToRun.trim()
         if (cleaned.length >= 2) {
+            recordSearchQuery(cleaned)
             activeTab = MusicSubTab.ONLINE_SEARCH
             onlineSearchState = MusicOnlineSearchState.Loading(cleaned)
             scope.launch {
@@ -668,6 +736,43 @@ fun MusicPremiumScreen(
         }
     }
 
+    var toastMessage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(playerStatusNote) {
+        val msg = playerStatusNote
+        if (!msg.isNullOrBlank()) {
+            toastMessage = msg
+            delay(2_800L)
+            if (toastMessage == msg) {
+                toastMessage = null
+            }
+        }
+    }
+
+    val loadLyricsForTrack: (MusicTrack) -> Unit = { target ->
+        showLyricsSheet = true
+        lyricsLookupState = LyricsLookupState.Loading(target.title)
+        scope.launch {
+            val res = MusicLyricsService.fetchLyrics(target)
+            if (activePlayerTrack?.id == target.id || showLyricsSheet) {
+                lyricsLookupState = res
+            }
+        }
+    }
+
+    val shareTrackExternally: (MusicTrack) -> Unit = { track ->
+        val shareText = "Listening to \"${track.title}\" by ${track.artist} on Naxora Song!"
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, track.title)
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        runCatching {
+            context.startActivity(Intent.createChooser(intent, "Share Song"))
+        }.onFailure {
+            playerStatusNote = "Unable to open share menu"
+        }
+    }
+
     val syncFromController: (MediaController) -> Unit = { controller ->
         isShuffleEnabled = controller.shuffleModeEnabled
         repeatMode = controller.repeatMode
@@ -720,6 +825,7 @@ fun MusicPremiumScreen(
                             if (mapped != null) {
                                 activePlayerTrack = mapped
                                 recordRecentTrack(mapped)
+                                cloudVm?.syncHostPlayback(mapped, controller.isPlaying, 0L)
                                 if (mapped.mood != MusicMood.ALL) {
                                     activeGroupMood = mapped.mood
                                 }
@@ -730,6 +836,9 @@ fun MusicPremiumScreen(
                                     mapped.isLiveRadio -> "Live Radio"
                                     mapped.previewAudioUrl?.startsWith("content://") == true -> "Offline Audio"
                                     else -> null
+                                }
+                                if (showLyricsSheet) {
+                                    loadLyricsForTrack(mapped)
                                 }
                             }
                         }
@@ -748,6 +857,9 @@ fun MusicPremiumScreen(
 
                         override fun onIsPlayingChanged(isPlaying: Boolean) {
                             isAudioPlaying = isPlaying
+                            activePlayerTrack?.let { cur ->
+                                cloudVm?.syncHostPlayback(cur, isPlaying, controller.currentPosition)
+                            }
                         }
 
                         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -796,6 +908,7 @@ fun MusicPremiumScreen(
     }
 
     LaunchedEffect(isAudioPlaying, activePlayerTrack?.id, mediaController) {
+        var tickCounter = 0
         while (isAudioPlaying) {
             val track = activePlayerTrack
             val controller = mediaController
@@ -812,6 +925,11 @@ fun MusicPremiumScreen(
                     totalDurationMs = dur
                     currentPositionMs = pos.coerceAtMost(dur)
                     playbackProgress = (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+                    tickCounter++
+                    if (track != null && tickCounter % 8 == 0 && (track.id.startsWith("ep_") || track.sourceBadge.contains("Podcast", ignoreCase = true))) {
+                        podcastProgressMap[track.id] = currentPositionMs
+                        prefs.edit().putString("podcast_progress_json", serializePodcastProgress(podcastProgressMap)).apply()
+                    }
                 } catch (_: Exception) {
                 }
             }
@@ -1026,7 +1144,12 @@ fun MusicPremiumScreen(
                         if (mediaItems.isNotEmpty()) {
                             controller.shuffleModeEnabled = isShuffleEnabled
                             controller.repeatMode = repeatMode
-                            controller.setMediaItems(mediaItems, startIndex, 0L)
+                            val savedPodPos = if (updatedTrack.id.startsWith("ep_") || updatedTrack.sourceBadge.contains("Podcast", ignoreCase = true)) {
+                                (podcastProgressMap[updatedTrack.id] ?: 0L).takeIf { it >= 5_000L } ?: 0L
+                            } else {
+                                0L
+                            }
+                            controller.setMediaItems(mediaItems, startIndex, savedPodPos)
                             controller.prepare()
                             controller.play()
 
@@ -1183,6 +1306,41 @@ fun MusicPremiumScreen(
         }
     }
 
+    val playNextInQueue: (MusicTrack) -> Unit = { track ->
+        val controller = mediaController
+        if (controller == null || controller.mediaItemCount == 0) {
+            playTrack(track)
+        } else {
+            val insertIdx = (controller.currentMediaItemIndex + 1).coerceIn(0, controller.mediaItemCount)
+            val rawUrl = track.previewAudioUrl
+            if (!rawUrl.isNullOrBlank() && !rawUrl.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                MusicMediaMapper.toMediaItem(track)?.let { item ->
+                    controller.addMediaItem(insertIdx, item)
+                    playerStatusNote = "Playing next: ${track.title}"
+                }
+            } else {
+                scope.launch {
+                    val resolved = withTimeoutOrNull(3000L) {
+                        if (!rawUrl.isNullOrBlank()) {
+                            MusicOnlineSearchService.resolveFinalStreamUrl(rawUrl, track.isLiveRadio)
+                        } else {
+                            MusicOnlineSearchService.findFirstPlayableFullStream(track.title, track.artist).orEmpty()
+                        }
+                    }.orEmpty()
+                    if (resolved.isNotBlank() && !resolved.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                        MusicMediaMapper.toMediaItem(track, resolved)?.let { item ->
+                            val safeIdx = (controller.currentMediaItemIndex + 1).coerceIn(0, controller.mediaItemCount)
+                            controller.addMediaItem(safeIdx, item)
+                            playerStatusNote = "Playing next: ${track.title}"
+                        }
+                    } else {
+                        playerStatusNote = "Could not queue next: ${track.title}"
+                    }
+                }
+            }
+        }
+    }
+
     val pickPhoneAudioLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -1201,16 +1359,141 @@ fun MusicPremiumScreen(
         }
     }
 
-    val playTracksQueue: (List<MusicTrack>) -> Unit = { tracks ->
-        val valid = tracks.filter { !it.previewAudioUrl.isNullOrBlank() || it.isFullStream }
+    val playTracksQueue: (List<MusicTrack>, Boolean) -> Unit = { rawTracks, shuffle ->
+        val valid = rawTracks.filter { !it.previewAudioUrl.isNullOrBlank() || it.isFullStream }
         if (valid.isNotEmpty()) {
-            playTrack(valid.first())
-            val rest = valid.drop(1).take(20)
-            if (rest.isNotEmpty()) {
-                scope.launch {
-                    delay(450L)
-                    rest.forEach { addToQueue(it) }
+            val ordered = if (shuffle) valid.shuffled() else valid
+            isShuffleEnabled = shuffle
+            mediaController?.shuffleModeEnabled = shuffle
+            scope.launch {
+                val first = ordered.first()
+                val firstUrl = withTimeoutOrNull(3500L) {
+                    val direct = first.previewAudioUrl.orEmpty()
+                    when {
+                        direct.startsWith("content://") || direct.startsWith("file://") -> direct
+                        direct.startsWith(MusicOnlineSearchService.WEBYT_SCHEME) -> {
+                            val r = MusicOnlineSearchService.resolveFinalStreamUrl(direct, first.isLiveRadio)
+                            if (r.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                                MusicOnlineSearchService.findFirstPlayableFullStream(first.title, first.artist).orEmpty()
+                            } else r
+                        }
+                        direct.isNotBlank() -> direct
+                        else -> MusicOnlineSearchService.findFirstPlayableFullStream(first.title, first.artist).orEmpty()
+                    }
+                }.orEmpty()
+
+                if (firstUrl.isBlank()) {
+                    playerStatusNote = "Unable to stream first track. Try again."
+                    return@launch
                 }
+
+                val firstTrackResolved = first.copy(previewAudioUrl = firstUrl, isFullStream = true)
+                val readyItems = ordered.mapNotNull { cand ->
+                    when {
+                        cand.id == first.id -> MusicMediaMapper.toMediaItem(firstTrackResolved, firstUrl)
+                        !cand.previewAudioUrl.isNullOrBlank() && !cand.previewAudioUrl.startsWith(MusicOnlineSearchService.WEBYT_SCHEME) ->
+                            MusicMediaMapper.toMediaItem(cand)
+                        else -> null
+                    }
+                }
+                val controller = mediaController
+                if (controller != null && readyItems.isNotEmpty()) {
+                    ensureNotificationPermissionRequested()
+                    activePlayerTrack = firstTrackResolved
+                    recordRecentTrack(firstTrackResolved)
+                    recordTasteSignal(firstTrackResolved, TasteSignalType.PLAY, firstTrackResolved.durationMillis)
+                    cloudVm?.syncHostPlayback(firstTrackResolved, true, 0L)
+                    controller.shuffleModeEnabled = shuffle
+                    controller.repeatMode = repeatMode
+                    controller.setMediaItems(readyItems, 0, 0L)
+                    controller.prepare()
+                    controller.play()
+                    playerStatusNote = if (shuffle) "Shuffling ${ordered.size} songs" else "Playing ${ordered.size} songs"
+                } else {
+                    playTrack(firstTrackResolved)
+                }
+
+                // Safely resolve and append any remaining non-direct tracks after controller initialized
+                val deferredRest = ordered.drop(1).filter {
+                    it.previewAudioUrl.isNullOrBlank() || it.previewAudioUrl.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)
+                }.take(10)
+                deferredRest.forEach { pending ->
+                    val resolved = withTimeoutOrNull(2500L) {
+                        val raw = pending.previewAudioUrl.orEmpty()
+                        if (raw.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                            MusicOnlineSearchService.resolveFinalStreamUrl(raw, pending.isLiveRadio)
+                        } else {
+                            MusicOnlineSearchService.findFirstPlayableFullStream(pending.title, pending.artist).orEmpty()
+                        }
+                    }.orEmpty()
+                    if (resolved.isNotBlank() && !resolved.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                        MusicMediaMapper.toMediaItem(pending, resolved)?.let { item ->
+                            mediaController?.addMediaItem(item)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val startSongRadio: (MusicTrack) -> Unit = { seed ->
+        playerStatusNote = "Starting ${seed.title} Radio..."
+        scope.launch {
+            val detected = MusicCatalogRepository.detectGroupFromTrackOrQuery(
+                trackTitle = seed.title,
+                trackArtist = seed.artist,
+                trackLanguage = seed.language,
+                trackMood = seed.mood,
+                queryHint = null
+            )
+            activeGroupMood = detected
+            val seedKey = MusicOnlineSearchService.canonicalTrackKey(seed)
+            val upNext = MusicOnlineSearchService.fetchSmartUpNextTracks(
+                seedTrack = seed,
+                detectedMood = detected,
+                excludeCanonicalKeys = setOf(seedKey),
+                page = 0
+            )
+            val radioQueue = (listOf(seed) + upNext).distinctBy { it.id }
+            playTracksQueue(radioQueue, false)
+        }
+    }
+
+    // Real-Time Guest Jam Sync: follow Host playback & room transitions automatically
+    val activeJamRoomState = cloudVm?.activeJamRoom?.collectAsStateWithLifecycle()?.value
+    var lastGuestJamTrackSig by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(
+        activeJamRoomState?.roomCode,
+        activeJamRoomState?.currentTrack?.get("trackId"),
+        activeJamRoomState?.playingState,
+        activeJamRoomState?.status
+    ) {
+        val room = activeJamRoomState ?: return@LaunchedEffect
+        val myUid = currentFirebaseUser?.uid ?: return@LaunchedEffect
+        if (room.hostId == myUid) return@LaunchedEffect
+        if (room.status != "ACTIVE") {
+            playerStatusNote = "Host ended the Live Jam room"
+            return@LaunchedEffect
+        }
+        val remoteTrack = trackFromFirestoreMap(room.currentTrack) ?: return@LaunchedEffect
+        val sig = "${room.roomCode}:${remoteTrack.id}"
+        val controller = mediaController
+        if (lastGuestJamTrackSig != sig || activePlayerTrack?.id != remoteTrack.id) {
+            lastGuestJamTrackSig = sig
+            playTrack(remoteTrack)
+            delay(600L)
+            if (room.positionMs > 3_000L && controller != null && activePlayerTrack?.id == remoteTrack.id) {
+                runCatching { controller.seekTo(room.positionMs) }
+            }
+            if (!room.playingState) {
+                controller?.pause()
+            }
+            playerStatusNote = "Synced with ${room.hostName}'s Jam"
+        } else if (controller != null) {
+            if (room.playingState && !controller.isPlaying) {
+                controller.play()
+            } else if (!room.playingState && controller.isPlaying) {
+                controller.pause()
             }
         }
     }
@@ -1297,11 +1580,17 @@ fun MusicPremiumScreen(
                 .widthIn(max = 860.dp)
                 .fillMaxSize()
         ) {
+            HolidayFairyLightsStrip(
+                bulbCount = 22,
+                stripHeight = 14.dp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
+
             // Spotify Top Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1330,28 +1619,67 @@ fun MusicPremiumScreen(
                     contentDescription = "Naxora Song"
                 )
 
-                Text(
-                    text = "Naxora Song",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                IconButton(
-                    onClick = { showQueueSheet = true },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MidnightSurfaceElevated)
-                        .testTag("music_header_queue_btn")
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                        contentDescription = "Open Queue",
-                        tint = TextPrimary
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Naxora Song",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        ChristmasJingleBellsSticker(size = 18.dp)
+                    }
+                    ChristmasFestiveBadgePill(label = "XMAS MIX")
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = MidnightSurfaceElevated,
+                    border = BorderStroke(0.9.dp, ChristmasGold.copy(alpha = 0.45f))
+                ) {
+                    IconButton(
+                        onClick = { showQueueSheet = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("music_header_queue_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                            contentDescription = "Open Queue",
+                            tint = TextPrimary
+                        )
+                    }
+                }
+
+                val headerEqActive = audioFxState.crossfadeSeconds > 0 || audioFxState.bassBoostStrength > 0
+                Surface(
+                    shape = CircleShape,
+                    color = MidnightSurfaceElevated,
+                    border = BorderStroke(
+                        0.9.dp,
+                        if (headerEqActive) VerifiedGreen.copy(alpha = 0.7f) else ChristmasGold.copy(alpha = 0.45f)
                     )
+                ) {
+                    IconButton(
+                        onClick = { showEqualizerSheet = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("music_header_eq_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Equalizer,
+                            contentDescription = "Equalizer & Crossfade",
+                            tint = if (headerEqActive) VerifiedGreen else ElectricCyan
+                        )
+                    }
                 }
 
                 val headerTimerActive = sleepTimerRemainingSec != null || stopAfterCurrentTrack
@@ -1361,7 +1689,7 @@ fun MusicPremiumScreen(
                     color = if (headerTimerActive) SoftVioletContainer else MidnightSurfaceElevated,
                     border = BorderStroke(
                         1.dp,
-                        if (headerTimerActive) SoftViolet.copy(alpha = 0.7f) else MidnightBorder
+                        if (headerTimerActive) SoftViolet.copy(alpha = 0.7f) else ChristmasGold.copy(alpha = 0.45f)
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -1392,6 +1720,64 @@ fun MusicPremiumScreen(
                 }
             }
 
+            if (activeJamRoomState != null && activeJamRoomState.status == "ACTIVE") {
+                Surface(
+                    onClick = { showSocialJamSheet = true },
+                    shape = RoundedCornerShape(10.dp),
+                    color = VerifiedGreenBg,
+                    border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp)
+                        .minimumInteractiveComponentSize()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Radio, contentDescription = null, tint = VerifiedGreen, modifier = Modifier.size(15.dp))
+                            Text(
+                                text = "LIVE JAM • ${activeJamRoomState.roomCode} (${activeJamRoomState.participantNames.size} listening)",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = VerifiedGreen
+                            )
+                        }
+                        Text("Open", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = !toastMessage.isNullOrBlank(),
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                toastMessage?.let { msg ->
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = OfficialGoldBg,
+                        border = BorderStroke(1.dp, OfficialGold.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .fillMaxWidth()
+                    ) {
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = OfficialGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
             // Main Scrollable Studio Content
             LazyColumn(
                 state = listState,
@@ -1406,7 +1792,16 @@ fun MusicPremiumScreen(
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = MidnightSurfaceElevated,
-                        border = BorderStroke(1.dp, MidnightBorder),
+                        border = BorderStroke(
+                            1.15.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    ChristmasCrimson.copy(alpha = 0.65f),
+                                    ChristmasGold.copy(alpha = 0.65f),
+                                    ChristmasPine.copy(alpha = 0.65f)
+                                )
+                            )
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1416,7 +1811,7 @@ fun MusicPremiumScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = null,
-                                tint = TextSecondary,
+                                tint = ChristmasGold,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -1458,6 +1853,9 @@ fun MusicPremiumScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
+                            } else {
+                                SnowflakeCrestSticker(size = 15.dp)
+                                Spacer(modifier = Modifier.width(6.dp))
                             }
                             Button(
                                 onClick = {
@@ -1526,8 +1924,8 @@ fun MusicPremiumScreen(
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = selected,
-                                    borderColor = MidnightBorder,
-                                    selectedBorderColor = VerifiedGreen.copy(alpha = 0.65f)
+                                    borderColor = ChristmasGold.copy(alpha = 0.25f),
+                                    selectedBorderColor = ChristmasGold.copy(alpha = 0.8f)
                                 ),
                                 modifier = Modifier.testTag("music_tab_${tab.name.lowercase()}")
                             )
@@ -1566,10 +1964,19 @@ fun MusicPremiumScreen(
                             mixes = madeForYouMixes,
                             onPlayMix = { mix ->
                                 if (mix.tracks.isNotEmpty()) {
-                                    playTracksQueue(mix.tracks)
+                                    playTracksQueue(mix.tracks, false)
                                 } else {
                                     val firstQ = mix.queryTerms.firstOrNull() ?: mix.mood.label
-                                    triggerOnlineSearch(firstQ)
+                                    playerStatusNote = "Loading ${mix.title}..."
+                                    scope.launch {
+                                        val res = MusicOnlineSearchService.searchOnlineSongs(firstQ)
+                                        val found = (res as? MusicOnlineSearchState.Results)?.tracks.orEmpty()
+                                        if (found.isNotEmpty()) {
+                                            playTracksQueue(found.take(15), false)
+                                        } else {
+                                            triggerOnlineSearch(firstQ)
+                                        }
+                                    }
                                 }
                             },
                             onOpenAiDj = {
@@ -1725,6 +2132,7 @@ fun MusicPremiumScreen(
                                     onToggleOfflineDownload = { toggleOfflineDownload(track) },
                                     onAddToQueue = { addToQueue(track) },
                                     onAddToPlaylist = { trackForPlaylistPicker = track },
+                                    onMoreOptionsClick = { trackForOptionsMenu = track },
                                     onArtistClick = openArtistSheet
                                 )
                             }
@@ -1789,6 +2197,29 @@ fun MusicPremiumScreen(
 
                         when (val st = onlineSearchState) {
                             is MusicOnlineSearchState.Idle -> {
+                                if (recentSearchQueries.isNotEmpty() && searchQuery.isBlank()) {
+                                    item {
+                                        RecentSearchesRow(
+                                            recentQueries = recentSearchQueries,
+                                            onSelectQuery = { q ->
+                                                searchQuery = q
+                                                triggerOnlineSearch(q)
+                                            },
+                                            onClearHistory = {
+                                                recentSearchQueries = emptyList()
+                                                prefs.edit().remove("recent_searches_csv").apply()
+                                            }
+                                        )
+                                    }
+                                }
+                                item {
+                                    BrowseGenresGrid(
+                                        onSelectGenreQuery = { q ->
+                                            searchQuery = q
+                                            triggerOnlineSearch(q)
+                                        }
+                                    )
+                                }
                                 if (isLoadingTrending && trendingAdFreeTracks.isEmpty()) {
                                     item {
                                         Row(
@@ -1802,11 +2233,17 @@ fun MusicPremiumScreen(
                                     }
                                 } else if (trendingAdFreeTracks.isNotEmpty()) {
                                     item {
-                                        Text(
-                                            text = "Trending Songs",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                            color = TextPrimary
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            ChristmasJingleBellsSticker(size = 18.dp)
+                                            Text(
+                                                text = "Trending Songs",
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                color = TextPrimary
+                                            )
+                                        }
                                     }
                                     items(trendingAdFreeTracks, key = { "trend_${it.id}" }) { track ->
                                         MusicTrackRowCard(
@@ -1822,6 +2259,7 @@ fun MusicPremiumScreen(
                                             onToggleOfflineDownload = { toggleOfflineDownload(track) },
                                             onAddToQueue = { addToQueue(track) },
                                             onAddToPlaylist = { trackForPlaylistPicker = track },
+                                            onMoreOptionsClick = { trackForOptionsMenu = track },
                                             onArtistClick = openArtistSheet
                                         )
                                     }
@@ -1911,6 +2349,7 @@ fun MusicPremiumScreen(
                                         onToggleOfflineDownload = { toggleOfflineDownload(track) },
                                         onAddToQueue = { addToQueue(track) },
                                         onAddToPlaylist = { trackForPlaylistPicker = track },
+                                        onMoreOptionsClick = { trackForOptionsMenu = track },
                                         onArtistClick = openArtistSheet
                                     )
                                 }
@@ -1927,6 +2366,14 @@ fun MusicPremiumScreen(
                                 onCreatePlaylist = { showCreatePlaylistDialog = true },
                                 onOpenHistory = { showHistorySheet = true }
                             )
+                        }
+                        if (followedArtists.isNotEmpty()) {
+                            item {
+                                FollowedArtistsRowCard(
+                                    followedArtists = followedArtists,
+                                    onOpenArtist = openArtistSheet
+                                )
+                            }
                         }
                         if (customPlaylists.isEmpty()) {
                             item {
@@ -1949,7 +2396,7 @@ fun MusicPremiumScreen(
                                 CustomPlaylistRowCard(
                                     playlist = playlist,
                                     onOpen = { activeDetailPlaylistId = playlist.id },
-                                    onPlayAll = { playTracksQueue(playlist.tracks) }
+                                    onPlayAll = { playTracksQueue(playlist.tracks, false) }
                                 )
                             }
                         }
@@ -1963,6 +2410,7 @@ fun MusicPremiumScreen(
                                 shows = podcastShows,
                                 selectedShow = selectedPodcastShow,
                                 episodes = podcastEpisodes,
+                                episodeProgressMsMap = podcastProgressMap,
                                 isLoadingShows = isLoadingPodcastShows,
                                 isLoadingEpisodes = isLoadingPodcastEpisodes,
                                 onSelectCategory = { cat ->
@@ -2153,6 +2601,7 @@ fun MusicPremiumScreen(
                                     onToggleFavorite = { toggleFavorite(track) },
                                     onToggleOfflineDownload = { toggleOfflineDownload(track) },
                                     onAddToQueue = { addToQueue(track) },
+                                    onMoreOptionsClick = { trackForOptionsMenu = track },
                                     onRemoveTrack = {
                                         if (trackIsDownloaded) {
                                             OfflineMusicManager.removeDownloadedTrack(context, track.id)
@@ -2192,6 +2641,33 @@ fun MusicPremiumScreen(
                                 }
                             }
                         } else {
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = { playTracksQueue(visibleFavorites, false) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = VerifiedGreen, contentColor = TextOnAccent),
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Play Liked (${visibleFavorites.size})", fontWeight = FontWeight.Bold)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { playTracksQueue(visibleFavorites, true) },
+                                        border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.65f)),
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle Liked", tint = VerifiedGreen, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Shuffle", color = VerifiedGreen, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
                             items(visibleFavorites, key = { "fav_${it.id}" }) { track ->
                                 MusicTrackRowCard(
                                     track = track,
@@ -2206,6 +2682,7 @@ fun MusicPremiumScreen(
                                     onToggleOfflineDownload = { toggleOfflineDownload(track) },
                                     onAddToQueue = { addToQueue(track) },
                                     onAddToPlaylist = { trackForPlaylistPicker = track },
+                                    onMoreOptionsClick = { trackForOptionsMenu = track },
                                     onArtistClick = openArtistSheet
                                 )
                             }
@@ -2253,7 +2730,9 @@ fun MusicPremiumScreen(
                     onToggleShuffle = toggleShuffle,
                     onCycleRepeatMode = cycleRepeatMode,
                     onOpenSleepTimer = { showSleepTimerDialog = true },
-                    onOpenQueue = { showQueueSheet = true }
+                    onOpenQueue = { showQueueSheet = true },
+                    onOpenLyrics = { loadLyricsForTrack(currentTrack) },
+                    onOpenEqualizer = { showEqualizerSheet = true }
                 )
             }
         }
@@ -2286,6 +2765,7 @@ fun MusicPremiumScreen(
             autoGroupRadioEnabled = autoGroupRadioEnabled,
             activeGroupMood = activeGroupMood,
             playbackSpeed = playbackSpeed,
+            crossfadeSeconds = audioFxState.crossfadeSeconds,
             onToggleShuffle = toggleShuffle,
             onCycleRepeatMode = cycleRepeatMode,
             onOpenSleepTimer = { showSleepTimerDialog = true },
@@ -2295,6 +2775,16 @@ fun MusicPremiumScreen(
                 showFullPlayerSheet = false
                 showQueueSheet = true
             },
+            onOpenLyrics = {
+                showFullPlayerSheet = false
+                loadLyricsForTrack(current)
+            },
+            onOpenEqualizer = {
+                showFullPlayerSheet = false
+                showEqualizerSheet = true
+            },
+            onShareTrack = { shareTrackExternally(current) },
+            onOpenTrackOptions = { trackForOptionsMenu = current },
             onAddToPlaylist = { trackForPlaylistPicker = current },
             onOpenArtist = { artist ->
                 showFullPlayerSheet = false
@@ -2326,6 +2816,43 @@ fun MusicPremiumScreen(
                     controller.play()
                 }
                 showQueueSheet = false
+            },
+            onMoveUpIndex = { idx ->
+                if (controller != null && idx > 0 && idx < controller.mediaItemCount) {
+                    controller.moveMediaItem(idx, idx - 1)
+                }
+            },
+            onRemoveIndex = { idx ->
+                if (controller != null && idx in 0 until controller.mediaItemCount && idx != currentIdx) {
+                    controller.removeMediaItem(idx)
+                    playerStatusNote = "Removed track from queue"
+                }
+            },
+            onClearUpcoming = {
+                if (controller != null && controller.mediaItemCount > 1) {
+                    for (i in controller.mediaItemCount - 1 downTo 0) {
+                        if (i != controller.currentMediaItemIndex) {
+                            controller.removeMediaItem(i)
+                        }
+                    }
+                    playerStatusNote = "Cleared upcoming queue"
+                }
+            },
+            onSaveQueueAsPlaylist = {
+                if (queueTracks.isNotEmpty()) {
+                    val created = localPlaylistStore.createPlaylist(
+                        name = "Queue Mix (${queueTracks.first().title.take(18)})",
+                        description = "Saved from Playing Queue (${queueTracks.size} songs)"
+                    )
+                    var latest: MusicPlaylist? = created
+                    queueTracks.forEach { t ->
+                        latest = localPlaylistStore.addTrack(created.id, t)
+                    }
+                    customPlaylists = localPlaylistStore.loadAll()
+                    latest?.let { cloudVm?.syncLocalPlaylistToCloud(it) }
+                    playerStatusNote = "Saved queue as playlist!"
+                    showQueueSheet = false
+                }
             },
             onDismiss = { showQueueSheet = false }
         )
@@ -2371,7 +2898,8 @@ fun MusicPremiumScreen(
             playlist = activeDetailPlaylist,
             onDismiss = { activeDetailPlaylistId = null },
             onPlayTrack = playTrack,
-            onPlayAll = { playTracksQueue(activeDetailPlaylist.tracks) },
+            onPlayAll = { playTracksQueue(activeDetailPlaylist.tracks, false) },
+            onShuffleAll = { playTracksQueue(activeDetailPlaylist.tracks, true) },
             onMoveTrack = { fromIdx, toIdx ->
                 val updated = localPlaylistStore.moveTrack(activeDetailPlaylist.id, fromIdx, toIdx)
                 customPlaylists = localPlaylistStore.loadAll()
@@ -2432,11 +2960,17 @@ fun MusicPremiumScreen(
     if (showAiDjSheet) {
         AiDjAndWeeklySheet(
             state = aiDjUiState,
+            autoSpeakIntro = autoSpeakDjIntro,
+            onToggleAutoSpeak = { enabled ->
+                autoSpeakDjIntro = enabled
+                prefs.edit().putBoolean("ai_dj_auto_speak", enabled).apply()
+                if (!enabled) djVoiceSpeaker.stop()
+            },
             onGenerateShow = triggerAiDjGeneration,
             onPlayTrack = { track -> playTrack(track) },
             onPlayAllTracks = { tracks ->
                 showAiDjSheet = false
-                playTracksQueue(tracks)
+                playTracksQueue(tracks, false)
             },
             onSpeakLine = { line -> djVoiceSpeaker.speak(line) },
             onDismiss = {
@@ -2478,13 +3012,87 @@ fun MusicPremiumScreen(
             onPlayTrack = { track -> playTrack(track) },
             onPlayTracksQueue = { tracks ->
                 showSocialJamSheet = false
-                playTracksQueue(tracks)
+                playTracksQueue(tracks, false)
             },
             onDismiss = { showSocialJamSheet = false }
         )
     }
 
+    if (showLyricsSheet && activePlayerTrack != null) {
+        val lyricsTrack = activePlayerTrack!!
+        MusicLyricsSheet(
+            track = lyricsTrack,
+            lyricsState = lyricsLookupState,
+            currentPositionMs = currentPositionMs,
+            onSeekToMs = { targetMs ->
+                mediaController?.seekTo(targetMs)
+                currentPositionMs = targetMs
+            },
+            onRetry = { loadLyricsForTrack(lyricsTrack) },
+            onDismiss = { showLyricsSheet = false }
+        )
+    }
 
+    if (showEqualizerSheet) {
+        MusicEqualizerSheet(
+            fxState = audioFxState,
+            onSetEqEnabled = { MusicAudioFxController.setEqEnabled(it) },
+            onSelectPreset = { MusicAudioFxController.selectPreset(it) },
+            onSetBandPermille = { idx, perm -> MusicAudioFxController.setBandPermille(idx, perm) },
+            onSetBassBoost = { MusicAudioFxController.setBassBoost(it) },
+            onSetCrossfadeSeconds = { MusicAudioFxController.setCrossfadeSeconds(it) },
+            onReset = { MusicAudioFxController.resetToFlat() },
+            onDismiss = { showEqualizerSheet = false }
+        )
+    }
+
+    trackForOptionsMenu?.let { optionTrack ->
+        TrackOptionsBottomSheet(
+            track = optionTrack,
+            isDownloaded = isDownloaded(optionTrack.id),
+            onPlayNext = {
+                trackForOptionsMenu = null
+                playNextInQueue(optionTrack)
+            },
+            onAddToQueue = {
+                trackForOptionsMenu = null
+                addToQueue(optionTrack)
+            },
+            onStartSongRadio = {
+                trackForOptionsMenu = null
+                startSongRadio(optionTrack)
+            },
+            onAddToPlaylist = {
+                trackForOptionsMenu = null
+                trackForPlaylistPicker = optionTrack
+            },
+            onToggleOffline = if (optionTrack.isLiveRadio) null else {
+                {
+                    trackForOptionsMenu = null
+                    toggleOfflineDownload(optionTrack)
+                }
+            },
+            onOpenLyrics = {
+                trackForOptionsMenu = null
+                loadLyricsForTrack(optionTrack)
+            },
+            onGoToArtist = {
+                trackForOptionsMenu = null
+                openArtistSheet(optionTrack.artist)
+            },
+            onViewAlbum = if (optionTrack.album.isNotBlank()) {
+                {
+                    trackForOptionsMenu = null
+                    openAlbumSheetFromTrack(optionTrack.album, optionTrack.artist)
+                }
+            } else null,
+            onShareSong = {
+                trackForOptionsMenu = null
+                shareTrackExternally(optionTrack)
+            },
+            onDismiss = { trackForOptionsMenu = null }
+        )
+    }
 
     activeArtistSheetName?.let { artistName ->
         ArtistProfileSheet(
@@ -2498,7 +3106,7 @@ fun MusicPremiumScreen(
             onPlayTrack = { track -> playTrack(track) },
             onPlayAll = { tracks ->
                 activeArtistSheetName = null
-                playTracksQueue(tracks)
+                playTracksQueue(tracks, false)
             },
             onOpenAlbum = { album -> activeAlbumDetail = album },
             onOpenRelatedArtist = { related -> openArtistSheet(related) },
@@ -2512,7 +3120,7 @@ fun MusicPremiumScreen(
             onPlayTrack = { track -> playTrack(track) },
             onPlayAll = { tracks ->
                 activeAlbumDetail = null
-                playTracksQueue(tracks)
+                playTracksQueue(tracks, false)
             },
             onSaveAsPlaylist = { alb ->
                 val created = localPlaylistStore.createPlaylist(
@@ -2530,6 +3138,27 @@ fun MusicPremiumScreen(
             },
             onDismiss = { activeAlbumDetail = null }
         )
+    }
+}
+
+private fun serializePodcastProgress(map: Map<String, Long>): String {
+    val obj = JSONObject()
+    map.entries.take(40).forEach { (k, v) -> obj.put(k, v) }
+    return obj.toString()
+}
+
+private fun deserializePodcastProgress(raw: String?): Map<String, Long> {
+    if (raw.isNullOrBlank()) return emptyMap()
+    return try {
+        val obj = JSONObject(raw)
+        val out = mutableMapOf<String, Long>()
+        obj.keys().forEach { k ->
+            val v = obj.optLong(k, 0L)
+            if (v > 0L) out[k] = v
+        }
+        out
+    } catch (_: Exception) {
+        emptyMap()
     }
 }
 

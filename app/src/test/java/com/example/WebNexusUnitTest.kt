@@ -246,16 +246,16 @@ class WebNexusUnitTest {
     }
 
     @Test
-    fun `premium catalog contains 45 released titles and 5 locked upcoming December 2026 movies`() {
+    fun `premium catalog contains 91 released titles and 4 locked upcoming December 2026 movies`() {
         val allItems = PremiumCatalogData.newReleases
-        assertEquals(50, allItems.size)
+        assertEquals(95, allItems.size)
         assertEquals(allItems.size, allItems.map { it.id }.toSet().size)
         assertTrue(allItems.all { it.features.isNotEmpty() })
 
         val released = allItems.filter { !it.isUpcoming }
         val upcoming = allItems.filter { it.isUpcoming }
-        assertEquals(45, released.size)
-        assertEquals(5, upcoming.size)
+        assertEquals(91, released.size)
+        assertEquals(4, upcoming.size)
         assertTrue(released.all { it.directRedirectUrl.startsWith("https://") })
         assertTrue(released.any { it.isTrending })
 
@@ -287,7 +287,16 @@ class WebNexusUnitTest {
         assertEquals("https://new6.filesdl.top/cloud/bpvYJ5SccP", howToMakeAKilling.directRedirectUrl)
 
         val itlluArjuna = released.first { it.id == "south_itllu_arjuna_2026" }
-        assertEquals("https://new6.filesdl.top/cloud/qgtovwnPTe", itlluArjuna.directRedirectUrl)
+        assertEquals("https://transfer.it/t/BSpXLHo3EJhY", itlluArjuna.directRedirectUrl)
+
+        val dunePartThree = released.first { it.id == "hollywood_dune_part_three_2026" }
+        assertEquals("https://transfer.it/t/gaZ4rX5VGZJA", dunePartThree.directRedirectUrl)
+
+        val sacredJewel = released.first { it.id == "series_sacred_jewel_s01" }
+        assertEquals("https://transfer.it/t/FDPHWS5FBDKA", sacredJewel.directRedirectUrl)
+
+        val minions = released.first { it.id == "hollywood_minions_and_monsters_2026" }
+        assertEquals("https://www.filmyzilla108.com/server/37623/Minions-&-Monsters-(2026)-Hindi-Dubbed-Movie-1080p-HDTC.mkv.html", minions.directRedirectUrl)
 
         val jailer2 = released.first { it.id == "south_jailer_2" }
         assertEquals("https://new8.filesdl.top/drive/ZFIjaAnMBQ?d=1", jailer2.directRedirectUrl)

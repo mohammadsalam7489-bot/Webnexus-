@@ -45,6 +45,14 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.music.MadeForYouMix
 import com.example.data.music.TasteProfileSummary
+import com.example.ui.components.ChristmasCornerSticker
+import com.example.ui.components.ChristmasFestiveBadgePill
+import com.example.ui.components.ChristmasJingleBellsSticker
+import com.example.ui.components.ChristmasSnowCapRim
+import com.example.ui.components.HollyMistletoeSticker
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBorder
@@ -126,7 +134,16 @@ fun MadeForYouSection(
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = MidnightSurfaceElevated,
-            border = BorderStroke(1.dp, MidnightBorder),
+            border = BorderStroke(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        ChristmasCrimson.copy(alpha = 0.55f),
+                        ChristmasGold.copy(alpha = 0.55f),
+                        ChristmasPine.copy(alpha = 0.55f)
+                    )
+                )
+            ),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -169,16 +186,24 @@ fun MadeForYouSection(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                HollyMistletoeSticker(size = 20.dp)
             }
         }
 
         // "Made For You" Mix Cards
         if (mixes.isNotEmpty()) {
-            Text(
-                text = "Made For You",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                color = TextPrimary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChristmasJingleBellsSticker(size = 18.dp)
+                Text(
+                    text = "Made For You",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = TextPrimary
+                )
+                ChristmasFestiveBadgePill(label = "XMAS")
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(mixes, key = { it.id }) { mix ->
                     val accent = Color(mix.accentHex)
@@ -187,7 +212,16 @@ fun MadeForYouSection(
                         onClick = { onPlayMix(mix) },
                         shape = RoundedCornerShape(14.dp),
                         color = MidnightSurfaceElevated,
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                        border = BorderStroke(
+                            1.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    ChristmasGold.copy(alpha = 0.5f),
+                                    accent.copy(alpha = 0.5f),
+                                    ChristmasCrimson.copy(alpha = 0.45f)
+                                )
+                            )
+                        ),
                         modifier = Modifier
                             .width(166.dp)
                             .minimumInteractiveComponentSize()
@@ -221,6 +255,17 @@ fun MadeForYouSection(
                                                 listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))
                                             )
                                         )
+                                )
+                                ChristmasSnowCapRim(
+                                    height = 4.dp,
+                                    modifier = Modifier.align(Alignment.TopCenter)
+                                )
+                                ChristmasCornerSticker(
+                                    seedKey = mix.id,
+                                    size = 18.dp,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(5.dp)
                                 )
                                 Surface(
                                     shape = CircleShape,

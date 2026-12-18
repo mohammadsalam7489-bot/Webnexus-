@@ -51,6 +51,7 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.example.data.network.WebsitePreviewLookupService
 import com.example.model.WebsiteEntry
+import com.example.ui.theme.ChristmasGold
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.MidnightSurface
@@ -182,7 +183,15 @@ private fun LiveWebsiteImageSlide(
             .testTag("hero_slide_card_${site.id}"),
         shape = RoundedCornerShape(16.dp),
         color = MidnightSurface,
-        border = BorderStroke(0.85.dp, accent.copy(alpha = 0.48f))
+        border = BorderStroke(
+            0.95.dp,
+            Brush.linearGradient(
+                listOf(
+                    ChristmasGold.copy(alpha = 0.6f),
+                    accent.copy(alpha = 0.55f)
+                )
+            )
+        )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Real Website Image (OG preview or live website screenshot) with favicon + banner fallback
@@ -222,6 +231,19 @@ private fun LiveWebsiteImageSlide(
                             )
                         )
                     )
+            )
+
+            // Snow top rim & corner sticker
+            ChristmasSnowCapRim(
+                height = 5.dp,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+            ChristmasCornerSticker(
+                seedKey = site.id,
+                size = 20.dp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(9.dp)
             )
 
             // Top-right trust pill

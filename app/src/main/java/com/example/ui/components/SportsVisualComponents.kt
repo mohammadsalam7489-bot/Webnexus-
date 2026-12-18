@@ -67,6 +67,10 @@ import com.example.model.MatchStatus
 import com.example.model.SportsDiscipline
 import com.example.model.SportsMatchEntry
 import com.example.ui.theme.ChampagneGold
+import com.example.ui.theme.ChristmasCrimson
+import com.example.ui.theme.ChristmasGold
+import com.example.ui.theme.ChristmasPine
+import com.example.ui.theme.ChristmasSnow
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -247,8 +251,14 @@ fun SportsHeroCarousel(
                 shape = RoundedCornerShape(22.dp),
                 color = PitchBlackBg,
                 border = BorderStroke(
-                    0.7.dp,
-                    if (isLive) Color(0x66FF2E4C) else Color.White.copy(alpha = 0.08f)
+                    1.15.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            ChristmasCrimson.copy(alpha = if (isLive) 0.9f else 0.65f),
+                            ChristmasGold.copy(alpha = 0.7f),
+                            ChristmasPine.copy(alpha = 0.65f)
+                        )
+                    )
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -363,6 +373,11 @@ fun SportsHeroCarousel(
                                 )
                         )
 
+                        ChristmasSnowCapRim(
+                            height = 5.dp,
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
+
                         // Top Corner Platform & Status Chips
                         Row(
                             modifier = Modifier
@@ -372,27 +387,39 @@ fun SportsHeroCarousel(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            LivePulseBadge(
-                                label = dateOrCountdown,
-                                isLive = isLive,
-                                isReplay = !isLive && hasDirectPlayable
-                            )
-
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (platform.isFree) DaznGold else Color(0xCC161922)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = platform.badge,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 10.sp
-                                    ),
-                                    color = if (platform.isFree) PitchBlackBg else Color.White,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
+                                SantaHatSticker(size = 20.dp, tiltDegrees = -14f)
+                                LivePulseBadge(
+                                    label = dateOrCountdown,
+                                    isLive = isLive,
+                                    isReplay = !isLive && hasDirectPlayable
                                 )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                HollyMistletoeSticker(size = 18.dp)
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (platform.isFree) DaznGold else Color(0xCC161922)
+                                ) {
+                                    Text(
+                                        text = platform.badge,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 10.sp
+                                        ),
+                                        color = if (platform.isFree) PitchBlackBg else Color.White,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -571,8 +598,14 @@ fun CompactSportsMatchCard(
         shape = RoundedCornerShape(16.dp),
         color = DaznSurface,
         border = BorderStroke(
-            0.65.dp,
-            if (isLive) Color(0x66FF2E4C) else Color.White.copy(alpha = 0.07f)
+            0.9.dp,
+            Brush.linearGradient(
+                listOf(
+                    ChristmasCrimson.copy(alpha = if (isLive) 0.85f else 0.42f),
+                    ChristmasGold.copy(alpha = 0.45f),
+                    ChristmasPine.copy(alpha = 0.42f)
+                )
+            )
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -591,6 +624,11 @@ fun CompactSportsMatchCard(
                 )
             }
 
+            ChristmasSnowCapRim(
+                height = 4.dp,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+
             Column(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -605,6 +643,7 @@ fun CompactSportsMatchCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     ) {
+                        ChristmasCornerSticker(seedKey = match.id, size = 15.dp)
                         Icon(disciplineIcon(match.discipline), contentDescription = null, tint = DaznGold, modifier = Modifier.size(14.dp))
                         Text(
                             text = match.competition,
