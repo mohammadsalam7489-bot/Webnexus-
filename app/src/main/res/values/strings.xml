@@ -61,4 +61,6 @@
     <string name="music_share_song_label">Share Song</string>
     <string name="music_browse_genres_title">Browse All Genres</string>
     <string name="music_followed_artists_title">Followed Artists</string>
+    <string name="ff_music_button">FF MUSIC</string>
+    <string name="ff_music_mode_title">FF Music Mode</string>
 </resources>

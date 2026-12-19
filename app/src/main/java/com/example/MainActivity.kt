@@ -106,6 +106,12 @@ import com.example.analytics.AnalyticsTracker
 import com.example.data.network.AppUpdateInfo
 import com.example.data.network.LiveOtaPatchService
 import com.example.data.network.MusicOnlineSearchService
+import com.example.ffmusic.FfMonitorService
+import com.example.ffmusic.FfMusicPreferencesStore
+import com.example.ffmusic.FfMusicRuntimeBus
+import com.example.ffmusic.FfMusicSettingsScreen
+import com.example.ffmusic.FfPermissionHelper
+import com.example.ffmusic.FfPreferencesState
 import com.example.model.CinemaPlayerLaunchData
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
@@ -157,6 +163,7 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     private var openMusicStudioNonce by mutableIntStateOf(0)
     private var openRgbShowNonce by mutableIntStateOf(0)
+    private var openFfMusicNonce by mutableIntStateOf(0)
     private var pendingSharedText by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -176,6 +183,7 @@ class MainActivity : ComponentActivity() {
                 WebNexusAppRoot(
                     openMusicStudioNonce = openMusicStudioNonce,
                     openRgbShowNonce = openRgbShowNonce,
+                    openFfMusicNonce = openFfMusicNonce,
                     incomingSharedText = pendingSharedText,
                     onConsumeIncomingSharedText = { pendingSharedText = null }
                 )
@@ -197,6 +205,11 @@ class MainActivity : ComponentActivity() {
         val wantsOpenRgb = intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_RGB_SHOW, false)
 
         val isRgbLaunch = wantsCustomizer || hasSetRgb || wantsToggleRgb || wantsOpenRgb
+
+        if (intent.getBooleanExtra(FfMusicRuntimeBus.EXTRA_OPEN_FF_MUSIC_SETTINGS, false)) {
+            intent.removeExtra(FfMusicRuntimeBus.EXTRA_OPEN_FF_MUSIC_SETTINGS)
+            openFfMusicNonce++
+        }
 
         if (intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO, false)) {
             intent.removeExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO)
@@ -302,6 +315,7 @@ fun WebNexusAppRoot(
     viewModel: WebNexusViewModel = viewModel(),
     openMusicStudioNonce: Int = 0,
     openRgbShowNonce: Int = 0,
+    openFfMusicNonce: Int = 0,
     incomingSharedText: String? = null,
     onConsumeIncomingSharedText: () -> Unit = {}
 ) {
@@ -344,10 +358,30 @@ fun WebNexusAppRoot(
     val rgbConfigVersion by MusicRgbStateHolder.configVersion.collectAsStateWithLifecycle()
     var rgbMediaController by remember { mutableStateOf<MediaController?>(null) }
 
+    val ffPrefs by FfMusicPreferencesStore.observe(context).collectAsStateWithLifecycle(
+        initialValue = FfPreferencesState()
+    )
+    var showFfMusicScreen by rememberSaveable { mutableStateOf(false) }
+
     var activeTab by rememberSaveable { mutableStateOf(AppTab.DISCOVER) }
     var activeCinemaPlayerData by remember { mutableStateOf<CinemaPlayerLaunchData?>(null) }
     var splashFinished by rememberSaveable { mutableStateOf(false) }
     var revealProgress by remember { mutableFloatStateOf(if (splashFinished) 1f else 0f) }
+
+    LaunchedEffect(ffPrefs.enabled) {
+        if (ffPrefs.enabled && FfPermissionHelper.hasUsageStatsPermission(context)) {
+            FfMonitorService.startSafely(context)
+        }
+    }
+
+    LaunchedEffect(openFfMusicNonce) {
+        if (openFfMusicNonce > 0) {
+            splashFinished = true
+            revealProgress = 1f
+            activeCinemaPlayerData = null
+            showFfMusicScreen = true
+        }
+    }
 
     DisposableEffect(isRgbShowActive) {
         if (!isRgbShowActive) {
@@ -526,13 +560,14 @@ fun WebNexusAppRoot(
         }
     }
 
-    if (activeTab != AppTab.DISCOVER && !isRgbShowActive && !isShowingResults && !isShowingDirectory && !isShowingTools) {
+    if (activeTab != AppTab.DISCOVER && !isRgbShowActive && !showFfMusicScreen && !isShowingResults && !isShowingDirectory && !isShowingTools) {
         BackHandler {
             activeTab = AppTab.DISCOVER
         }
     }
 
     val showNavigationChrome = !isRgbShowActive &&
+        !showFfMusicScreen &&
         !isShowingResults && !isShowingDirectory && !isShowingTools &&
         activeCinemaPlayerData == null
 
@@ -682,7 +717,9 @@ fun WebNexusAppRoot(
                                             viewModel.openToolsOverlay(toolTab)
                                         },
                                         onOpenWebsite = openWebsiteInBrowser,
-                                        onShowDetails = viewModel::openWebsiteDetails
+                                        onShowDetails = viewModel::openWebsiteDetails,
+                                        isFfMusicEnabled = ffPrefs.enabled,
+                                        onOpenFfMusic = { showFfMusicScreen = true }
                                     )
 
                                     AppTab.PREMIUM -> PremiumScreen(
@@ -724,7 +761,9 @@ fun WebNexusAppRoot(
                                                 }
                                             }
                                         },
-                                        onBack = { activeTab = AppTab.DISCOVER }
+                                        onBack = { activeTab = AppTab.DISCOVER },
+                                        isFfMusicEnabled = ffPrefs.enabled,
+                                        onOpenFfMusic = { showFfMusicScreen = true }
                                     )
 
                                     AppTab.SPORTS_PREMIUM -> SportsPremiumScreen(
@@ -948,6 +987,12 @@ fun WebNexusAppRoot(
                     MusicRgbStateHolder.setActive(false)
                     AnalyticsTracker.logRgbShowToggle(context, false, loadedRgbConfig.edition.id)
                 }
+            )
+        }
+
+        if (showFfMusicScreen) {
+            FfMusicSettingsScreen(
+                onBack = { showFfMusicScreen = false }
             )
         }
 

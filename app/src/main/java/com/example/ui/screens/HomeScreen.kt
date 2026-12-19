@@ -80,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ffmusic.FfMusicTopButton
 import com.example.data.local.CatalogSeedData
 import com.example.data.network.AppUpdateInfo
 import com.example.data.network.AppUpdateState
@@ -151,6 +152,8 @@ fun HomeScreen(
     onOpenTools: (DeviceToolTab) -> Unit = {},
     onOpenWebsite: (WebsiteEntry) -> Unit = {},
     onShowDetails: (WebsiteEntry) -> Unit = {},
+    isFfMusicEnabled: Boolean = false,
+    onOpenFfMusic: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -289,6 +292,29 @@ fun HomeScreen(
                                 )
                             }
                         }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FfMusicTopButton(
+                            isEnabled = isFfMusicEnabled,
+                            onClick = onOpenFfMusic
+                        )
+                        Text(
+                            text = if (isFfMusicEnabled) {
+                                "Active • Auto-detects Free Fire"
+                            } else {
+                                "Gaming music mode • 50 tracks"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = if (isFfMusicEnabled) VerifiedGreen else TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }

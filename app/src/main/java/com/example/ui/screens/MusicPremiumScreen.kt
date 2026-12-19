@@ -105,6 +105,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -152,6 +153,7 @@ import com.example.ui.components.music.AddToPlaylistPickerSheet
 import com.example.ui.components.music.AiDjAndWeeklySheet
 import com.example.ui.components.music.AlbumDetailSheet
 import com.example.ui.components.music.ArtistProfileSheet
+import com.example.ffmusic.FfMusicTopButton
 import com.example.ui.components.music.CreateOrEditPlaylistDialog
 import com.example.ui.components.music.CustomPlaylistRowCard
 import com.example.ui.components.music.FollowedArtistsRowCard
@@ -209,6 +211,8 @@ fun MusicPremiumScreen(
     showBackButton: Boolean = true,
     onOpenUrl: (String) -> Unit,
     onBack: () -> Unit,
+    isFfMusicEnabled: Boolean = false,
+    onOpenFfMusic: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isRgbShowActive by MusicRgbStateHolder.isRgbShowActive.collectAsStateWithLifecycle()
@@ -1718,6 +1722,31 @@ fun MusicPremiumScreen(
                         )
                     }
                 }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FfMusicTopButton(
+                    isEnabled = isFfMusicEnabled,
+                    onClick = onOpenFfMusic
+                )
+                Text(
+                    text = if (isFfMusicEnabled) {
+                        "FF Mode ON • Separate 50-track player"
+                    } else {
+                        "Dedicated Free Fire gaming library"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = if (isFfMusicEnabled) VerifiedGreen else TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
             }
 
             if (activeJamRoomState != null && activeJamRoomState.status == "ACTIVE") {
