@@ -139,6 +139,12 @@ interface FfTrackDao {
 
     @Query("SELECT COUNT(*) FROM ff_tracks")
     suspend fun count(): Int
+
+    @Query("SELECT COALESCE(MAX(number), 50) FROM ff_tracks")
+    suspend fun maxNumber(): Int
+
+    @Query("DELETE FROM ff_tracks WHERE id = :trackId AND id LIKE 'ff_custom_%'")
+    suspend fun deleteCustomTrack(trackId: String)
 }
 
 @Database(
@@ -200,6 +206,36 @@ abstract class FfMusicDatabase : RoomDatabase() {
         suspend fun getLibrary(context: Context): List<FfMusicTrack> {
             val dao = ensureSeeded(context)
             return dao.getAll().map { it.toDomain() }
+        }
+
+        /**
+         * Saves a user-searched online phonk permanently into `naxora_ff_music_db`
+         * so it appears right alongside the 50 gaming tracks inside Free Fire.
+         */
+        suspend fun saveOnlineCandidate(
+            context: Context,
+            candidate: FfOnlineCandidate
+        ): FfMusicTrack {
+            val dao = ensureSeeded(context)
+            val customId = FfOnlineMusicResolver.buildCustomTrackId(candidate)
+            val existing = dao.getById(customId)
+            val number = existing?.number ?: (dao.maxNumber() + 1)
+            val entity = FfTrackEntity(
+                id = customId,
+                number = number,
+                title = candidate.title.trim(),
+                artist = candidate.artist.trim(),
+                categoryId = FfMusicCategory.MORE_GAMING_BEATS.id,
+                artworkUrl = candidate.artworkUrl,
+                streamUrl = candidate.streamUrl,
+                localAudioUri = null,
+                sourceLabel = candidate.sourceLabel,
+                durationMs = candidate.durationMs,
+                isVerified = true,
+                lastResolvedAtMs = System.currentTimeMillis()
+            )
+            dao.upsert(entity)
+            return entity.toDomain()
         }
     }
 }

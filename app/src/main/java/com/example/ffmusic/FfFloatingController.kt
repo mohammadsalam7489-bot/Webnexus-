@@ -8,15 +8,20 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import coil.imageLoader
@@ -45,6 +50,8 @@ class FfFloatingController(
         fun onHideRequested()
         fun onPositionSaved(xFraction: Float, yFraction: Float)
         fun onExpandedChanged(expanded: Boolean)
+        fun onSearchOnline(query: String)
+        fun onPlayOnlineCandidate(candidate: FfOnlineCandidate, saveToDb: Boolean)
     }
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -61,13 +68,23 @@ class FfFloatingController(
     private var playPauseBtn: TextView? = null
     private var volumeSeekBar: SeekBar? = null
     private var volumePercentText: TextView? = null
+    private var searchBtn: TextView? = null
+    private var searchSection: LinearLayout? = null
+    private var searchInput: EditText? = null
+    private var searchStatusText: TextView? = null
+    private var searchScrollView: ScrollView? = null
+    private var searchResultsContainer: LinearLayout? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var currentPrefs: FfPreferencesState = FfPreferencesState()
     private var currentSnapshot: FfPlaybackSnapshot = FfPlaybackSnapshot()
     private var isExpanded = false
+    private var isSearchOpen = false
+    private var isOverlayFocusable = false
     private var isAttached = false
     private var lastLoadedArtUrl: String? = null
     private var isUserDraggingVolume = false
+    private var lastScreenW = 0
+    private var lastScreenH = 0
 
     fun showOrUpdate(prefs: FfPreferencesState, snapshot: FfPlaybackSnapshot) {
         currentPrefs = prefs
@@ -77,8 +94,16 @@ class FfFloatingController(
             hide()
             return
         }
-        if (!isAttached) {
+        val containerDetached = rootContainer == null || rootContainer?.parent == null
+        if (!isAttached || containerDetached) {
+            if (isAttached) hide()
             attachOverlay(prefs)
+        }
+        val dm = context.resources.displayMetrics
+        if (dm.widthPixels != lastScreenW || dm.heightPixels != lastScreenH) {
+            lastScreenW = dm.widthPixels
+            lastScreenH = dm.heightPixels
+            repositionFromSavedFractions(prefs)
         }
         applyStyling(prefs)
         renderSnapshot(snapshot)
@@ -86,12 +111,64 @@ class FfFloatingController(
 
     fun hide() {
         if (!isAttached) return
+        setFocusableForSearch(false)
+        isSearchOpen = false
         runCatching {
             rootContainer?.let { windowManager.removeView(it) }
         }
         rootContainer = null
         isAttached = false
         lastLoadedArtUrl = null
+    }
+
+    fun showSearchResults(
+        query: String,
+        results: List<FfOnlineCandidate>,
+        isLoading: Boolean,
+        errorMsg: String?
+    ) {
+        val status = searchStatusText ?: return
+        val container = searchResultsContainer ?: return
+        val scroll = searchScrollView ?: return
+
+        container.removeAllViews()
+        when {
+            isLoading -> {
+                status.visibility = View.VISIBLE
+                status.setTextColor(Color.parseColor("#38BDF8"))
+                status.text = "Searching \"$query\" online…"
+                scroll.visibility = View.GONE
+            }
+            !errorMsg.isNullOrBlank() -> {
+                status.visibility = View.VISIBLE
+                status.setTextColor(Color.parseColor("#F87171"))
+                status.text = errorMsg
+                scroll.visibility = View.GONE
+            }
+            results.isEmpty() -> {
+                status.visibility = View.VISIBLE
+                status.setTextColor(Color.parseColor("#A8B3CE"))
+                status.text = "No online phonks found for \"$query\"."
+                scroll.visibility = View.GONE
+            }
+            else -> {
+                val display = results.take(8)
+                status.visibility = View.VISIBLE
+                status.setTextColor(Color.parseColor("#4ADE80"))
+                status.text = "${display.size} online hits — tap Play or + Save"
+                scroll.visibility = View.VISIBLE
+                val accent = currentPrefs.iconAccent.colorHex.toInt()
+                display.forEach { cand ->
+                    container.addView(buildSearchResultRow(cand, accent))
+                }
+                val rowH = dp(42)
+                val targetH = (display.size * rowH).coerceAtMost(dp(135))
+                scroll.layoutParams = (scroll.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                    height = targetH
+                } ?: LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, targetH)
+            }
+        }
+        clampWithinScreen()
     }
 
     fun isVisible(): Boolean = isAttached
@@ -101,6 +178,8 @@ class FfFloatingController(
         val dm = context.resources.displayMetrics
         val screenW = dm.widthPixels.coerceAtLeast(320)
         val screenH = dm.heightPixels.coerceAtLeast(480)
+        lastScreenW = screenW
+        lastScreenH = screenH
         val iconPx = dp(prefs.iconSize.sizeDp)
 
         val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -218,7 +297,12 @@ class FfFloatingController(
         }
         headerRow.addView(spacer)
 
+        val sBtn = makeTinyHeaderButton("🔍", "Search Online Phonk") {
+            toggleSearchDrawer(!isSearchOpen)
+        }
+        searchBtn = sBtn
         val customizeBtn = makeTinyHeaderButton("⚙", "Customize Floating Icon") {
+            setFocusableForSearch(false)
             openFfSettings()
         }
         val hideBtn = makeTinyHeaderButton("Hide", "Hide Floating Icon") {
@@ -227,12 +311,19 @@ class FfFloatingController(
         val collapseBtn = makeTinyHeaderButton("−", "Collapse Player") {
             toggleExpanded(false)
         }
+        headerRow.addView(sBtn)
         headerRow.addView(customizeBtn)
         headerRow.addView(hideBtn)
         headerRow.addView(collapseBtn)
         card.addView(headerRow)
 
         attachDragAndTapListener(headerRow, params, screenW, screenH, onTap = null)
+
+        // Collapsible inline online phonk search section
+        val sSection = buildSearchSection()
+        sSection.visibility = if (isSearchOpen) View.VISIBLE else View.GONE
+        searchSection = sSection
+        card.addView(sSection)
 
         // Track info row
         val infoRow = LinearLayout(context).apply {
@@ -378,20 +469,267 @@ class FfFloatingController(
 
     private fun toggleExpanded(expand: Boolean) {
         isExpanded = expand
+        if (!expand) {
+            isSearchOpen = false
+            searchSection?.visibility = View.GONE
+            setFocusableForSearch(false)
+        }
         bubbleView?.visibility = if (expand) View.GONE else View.VISIBLE
         panelView?.visibility = if (expand) View.VISIBLE else View.GONE
         clampWithinScreen()
         callbacks.onExpandedChanged(expand)
     }
 
+    private fun toggleSearchDrawer(open: Boolean) {
+        isSearchOpen = open
+        searchSection?.visibility = if (open) View.VISIBLE else View.GONE
+        if (open) {
+            searchInput?.let { input ->
+                setFocusableForSearch(true)
+                input.post {
+                    if (isSearchOpen && isAttached) {
+                        input.requestFocus()
+                        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                        imm?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+                    }
+                }
+            }
+        } else {
+            setFocusableForSearch(false)
+        }
+        clampWithinScreen()
+    }
+
+    private fun submitOverlaySearch() {
+        val query = searchInput?.text?.toString()?.trim().orEmpty()
+        setFocusableForSearch(false)
+        if (query.length < 2) {
+            searchStatusText?.apply {
+                visibility = View.VISIBLE
+                setTextColor(Color.parseColor("#FBBF24"))
+                text = "Type at least 2 letters to search."
+            }
+            return
+        }
+        callbacks.onSearchOnline(query)
+    }
+
+    private fun setFocusableForSearch(focusable: Boolean) {
+        val params = layoutParams ?: return
+        val root = rootContainer ?: return
+        val input = searchInput
+        if (!focusable) {
+            input?.clearFocus()
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            input?.windowToken?.let { imm?.hideSoftInputFromWindow(it, 0) }
+        }
+        if (isOverlayFocusable == focusable) return
+        isOverlayFocusable = focusable
+        if (focusable) {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+        } else {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        }
+        runCatching { windowManager.updateViewLayout(root, params) }
+    }
+
+    private fun buildSearchSection(): LinearLayout {
+        val section = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(4))
+        }
+
+        val inputRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val edit = EditText(context).apply {
+            hint = "Search any phonk…"
+            setHintTextColor(Color.parseColor("#6B7A99"))
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor("#11192B"))
+                setStroke(dp(1), Color.parseColor("#2A3B5E"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                if (!isOverlayFocusable) {
+                    setFocusableForSearch(true)
+                    post {
+                        requestFocus()
+                        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                        imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+                    }
+                }
+            }
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                    submitOverlaySearch()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        searchInput = edit
+
+        val goBtn = makeTinyHeaderButton("Go", "Search Online") {
+            submitOverlaySearch()
+        }
+        val closeBtn = makeTinyHeaderButton("×", "Close Search") {
+            toggleSearchDrawer(false)
+        }
+        inputRow.addView(edit)
+        inputRow.addView(goBtn)
+        inputRow.addView(closeBtn)
+        section.addView(inputRow)
+
+        val status = TextView(context).apply {
+            text = "Type a phonk name & tap Go"
+            setTextColor(Color.parseColor("#A8B3CE"))
+            textSize = 9.5f
+            setPadding(dp(2), dp(4), dp(2), dp(2))
+        }
+        searchStatusText = status
+        section.addView(status)
+
+        val resultsContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        searchResultsContainer = resultsContainer
+
+        val scroll = ScrollView(context).apply {
+            visibility = View.GONE
+            isVerticalScrollBarEnabled = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(120)
+            ).apply {
+                topMargin = dp(2)
+            }
+            addView(resultsContainer)
+        }
+        searchScrollView = scroll
+        section.addView(scroll)
+
+        return section
+    }
+
+    private fun buildSearchResultRow(cand: FfOnlineCandidate, accentColor: Int): LinearLayout {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(5), dp(4), dp(5))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(7).toFloat()
+                setColor(Color.parseColor("#131C31"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(4)
+            }
+            setOnClickListener {
+                setFocusableForSearch(false)
+                callbacks.onPlayOnlineCandidate(cand, saveToDb = false)
+            }
+        }
+
+        val infoCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val tView = TextView(context).apply {
+            text = cand.title
+            setTextColor(Color.WHITE)
+            textSize = 11f
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val sub = buildString {
+            append(cand.artist.ifBlank { "Online Artist" })
+            append(" • ")
+            append(cand.sourceLabel)
+        }
+        val aView = TextView(context).apply {
+            text = sub
+            setTextColor(Color.parseColor("#8FA0C0"))
+            textSize = 9f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        infoCol.addView(tView)
+        infoCol.addView(aView)
+        row.addView(infoCol)
+
+        val saveBtn = TextView(context).apply {
+            text = "+"
+            setTextColor(Color.BLACK)
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            contentDescription = "Save and play ${cand.title}"
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(accentColor)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                marginStart = dp(6)
+            }
+            setOnClickListener {
+                setFocusableForSearch(false)
+                callbacks.onPlayOnlineCandidate(cand, saveToDb = true)
+            }
+        }
+        row.addView(saveBtn)
+        return row
+    }
+
+    private fun repositionFromSavedFractions(prefs: FfPreferencesState) {
+        val params = layoutParams ?: return
+        val root = rootContainer ?: return
+        val dm = context.resources.displayMetrics
+        val screenW = dm.widthPixels.coerceAtLeast(320)
+        val screenH = dm.heightPixels.coerceAtLeast(480)
+        val iconPx = dp(prefs.iconSize.sizeDp)
+        val approxW = if (isExpanded) dp(248).coerceAtMost((screenW * 0.78f).roundToInt()) else iconPx
+        val approxH = when {
+            !isExpanded -> iconPx
+            isSearchOpen -> dp(350).coerceAtMost((screenH * 0.85f).roundToInt())
+            else -> dp(215)
+        }
+        params.x = (prefs.iconPosXFraction * (screenW - iconPx)).roundToInt()
+            .coerceIn(0, (screenW - approxW).coerceAtLeast(0))
+        params.y = (prefs.iconPosYFraction * (screenH - iconPx)).roundToInt()
+            .coerceIn(dp(16), (screenH - approxH - dp(16)).coerceAtLeast(dp(16)))
+        runCatching { windowManager.updateViewLayout(root, params) }
+    }
+
     private fun clampWithinScreen() {
         val params = layoutParams ?: return
         val root = rootContainer ?: return
         val dm = context.resources.displayMetrics
-        val approxW = if (isExpanded) dp(250) else dp(currentPrefs.iconSize.sizeDp)
-        val approxH = if (isExpanded) dp(220) else dp(currentPrefs.iconSize.sizeDp)
-        params.x = params.x.coerceIn(0, (dm.widthPixels - approxW).coerceAtLeast(0))
-        params.y = params.y.coerceIn(dp(20), (dm.heightPixels - approxH - dp(20)).coerceAtLeast(dp(20)))
+        val screenW = dm.widthPixels.coerceAtLeast(320)
+        val screenH = dm.heightPixels.coerceAtLeast(480)
+        val approxW = if (isExpanded) dp(248).coerceAtMost((screenW * 0.78f).roundToInt()) else dp(currentPrefs.iconSize.sizeDp)
+        val approxH = when {
+            !isExpanded -> dp(currentPrefs.iconSize.sizeDp)
+            isSearchOpen -> dp(350).coerceAtMost((screenH * 0.85f).roundToInt())
+            else -> dp(215)
+        }
+        params.x = params.x.coerceIn(0, (screenW - approxW).coerceAtLeast(0))
+        params.y = params.y.coerceIn(dp(16), (screenH - approxH - dp(16)).coerceAtLeast(dp(16)))
         runCatching { windowManager.updateViewLayout(root, params) }
     }
 
@@ -510,15 +848,18 @@ class FfFloatingController(
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    val dm = context.resources.displayMetrics
+                    val liveW = dm.widthPixels.coerceAtLeast(320)
+                    val liveH = dm.heightPixels.coerceAtLeast(480)
                     val dx = (event.rawX - touchX).roundToInt()
                     val dy = (event.rawY - touchY).roundToInt()
                     if (abs(dx) > dp(6) || abs(dy) > dp(6)) {
                         moved = true
                     }
-                    val maxX = (screenW - view.width.coerceAtLeast(dp(44))).coerceAtLeast(0)
-                    val maxY = (screenH - view.height.coerceAtLeast(dp(44)) - dp(16)).coerceAtLeast(dp(20))
+                    val maxX = (liveW - view.width.coerceAtLeast(dp(44))).coerceAtLeast(0)
+                    val maxY = (liveH - view.height.coerceAtLeast(dp(44)) - dp(12)).coerceAtLeast(dp(16))
                     params.x = (initialX + dx).coerceIn(0, maxX)
-                    params.y = (initialY + dy).coerceIn(dp(20), maxY)
+                    params.y = (initialY + dy).coerceIn(dp(16), maxY)
                     rootContainer?.let { runCatching { windowManager.updateViewLayout(it, params) } }
                     true
                 }
@@ -526,8 +867,11 @@ class FfFloatingController(
                     if (!moved && onTap != null) {
                         onTap()
                     } else if (moved) {
-                        val usableW = (screenW - dp(currentPrefs.iconSize.sizeDp)).coerceAtLeast(1)
-                        val usableH = (screenH - dp(currentPrefs.iconSize.sizeDp)).coerceAtLeast(1)
+                        val dm = context.resources.displayMetrics
+                        val liveW = dm.widthPixels.coerceAtLeast(320)
+                        val liveH = dm.heightPixels.coerceAtLeast(480)
+                        val usableW = (liveW - dp(currentPrefs.iconSize.sizeDp)).coerceAtLeast(1)
+                        val usableH = (liveH - dp(currentPrefs.iconSize.sizeDp)).coerceAtLeast(1)
                         callbacks.onPositionSaved(
                             xFraction = (params.x.toFloat() / usableW.toFloat()).coerceIn(0f, 1f),
                             yFraction = (params.y.toFloat() / usableH.toFloat()).coerceIn(0.06f, 0.88f)

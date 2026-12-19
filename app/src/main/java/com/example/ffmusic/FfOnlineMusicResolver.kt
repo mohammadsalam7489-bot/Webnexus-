@@ -237,6 +237,87 @@ object FfOnlineMusicResolver {
         )
     }
 
+    /**
+     * Live internet search strictly for FF Music Mode (works both inside the floating
+     * Free Fire overlay and in the FF Music settings page).
+     * Searches Audius + Saavn community mirrors + Internet Archive without vocal-only filtering.
+     */
+    suspend fun searchOnlinePhonks(
+        query: String,
+        limit: Int = 10
+    ): List<FfOnlineCandidate> = withContext(Dispatchers.IO) {
+        val cleaned = query.replace(Regex("\\s+"), " ").trim()
+        if (cleaned.length < 2) return@withContext emptyList()
+
+        coroutineScope {
+            val audiusDeferred = async {
+                withTimeoutOrNull(5_500L) { searchAudius(cleaned, cleaned) }.orEmpty()
+            }
+            val saavnDeferred = async {
+                withTimeoutOrNull(5_500L) { searchSaavn(cleaned, cleaned) }.orEmpty()
+            }
+            val archiveDeferred = async {
+                withTimeoutOrNull(4_500L) { searchArchive(cleaned) }.orEmpty()
+            }
+
+            val combined = audiusDeferred.await() + saavnDeferred.await() + archiveDeferred.await()
+            rankSearchResults(cleaned, combined, limit = limit)
+        }
+    }
+
+    /**
+     * Pure JVM-testable deduplicator & ranker for live phonk search results.
+     * Drops invalid/non-HTTPS/YouTube URLs and boosts exact/partial title matches.
+     */
+    fun rankSearchResults(
+        query: String,
+        candidates: List<FfOnlineCandidate>,
+        limit: Int = 10
+    ): List<FfOnlineCandidate> {
+        val normQuery = FfAudioMatcher.normalizeForMatch(query)
+        val queryTokens = normQuery.split(" ").filter { it.length >= 2 && it !in STOP_WORDS }.toSet()
+        if (candidates.isEmpty()) return emptyList()
+
+        val seenKeys = mutableSetOf<String>()
+        return candidates
+            .asSequence()
+            .filter { FfAudioMatcher.isAllowedStreamUrl(it.streamUrl) && it.title.isNotBlank() }
+            .filter { cand ->
+                val key = "${FfAudioMatcher.normalizeForMatch(cand.title)}|${FfAudioMatcher.normalizeForMatch(cand.artist)}"
+                seenKeys.add(key)
+            }
+            .map { cand ->
+                val normTitle = FfAudioMatcher.normalizeForMatch(cand.title)
+                val normArtist = FfAudioMatcher.normalizeForMatch(cand.artist)
+                val combined = "$normTitle $normArtist"
+                var score = 0
+                when {
+                    normQuery.isNotBlank() && normTitle == normQuery -> score += 100
+                    normQuery.isNotBlank() && normTitle.contains(normQuery) -> score += 75
+                    normQuery.isNotBlank() && combined.contains(normQuery) -> score += 55
+                    queryTokens.isNotEmpty() -> {
+                        val hits = queryTokens.count { combined.contains(it) }
+                        score += ((hits.toFloat() / queryTokens.size.toFloat()) * 50f).toInt()
+                    }
+                }
+                if (cand.sourceLabel == "Audius") score += 12
+                if (cand.durationMs in 45_000L..420_000L) score += 10
+                else if (cand.durationMs in 1L..29_999L) score -= 35
+                if (!cand.artworkUrl.isNullOrBlank()) score += 5
+                cand to score
+            }
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .take(limit)
+            .toList()
+    }
+
+    fun buildCustomTrackId(candidate: FfOnlineCandidate): String {
+        val key = "${FfAudioMatcher.normalizeForMatch(candidate.title)}_${FfAudioMatcher.normalizeForMatch(candidate.artist)}"
+        val hash = key.hashCode().toUInt().toString(16)
+        return "ff_custom_$hash"
+    }
+
     private suspend fun findBestOnlineCandidate(title: String, artist: String): FfOnlineCandidate? = coroutineScope {
         val cleanTitle = title.replace("–", " ").replace("-", " ").replace(Regex("\\s+"), " ").trim()
         val fullQuery = if (artist.isNotBlank()) "$cleanTitle ${artist.substringBefore(",")}" else cleanTitle

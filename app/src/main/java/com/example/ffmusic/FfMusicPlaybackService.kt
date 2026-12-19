@@ -52,11 +52,13 @@ class FfMusicPlaybackService : Service(), FfFloatingController.Callbacks {
     private var progressJob: Job? = null
     private var resolveJob: Job? = null
     private var prewarmJob: Job? = null
+    private var searchJob: Job? = null
 
     private var currentPrefs = FfPreferencesState()
     private var fullLibrary: List<FfMusicTrack> = FfMusicCatalog.candidateTracks
     private var currentTrackIndex = 0
     private var currentTrackId: String? = null
+    private var activeOnlineTrack: FfMusicTrack? = null
     private var isResolvingOnline = false
     private var isSessionActive = false
     private var isOverlayExpanded = false
@@ -114,7 +116,7 @@ class FfMusicPlaybackService : Service(), FfFloatingController.Callbacks {
 
                     override fun onPlayerError(error: PlaybackException) {
                         val failedId = currentTrackId
-                        if (failedId != null && refreshedOnceTrackIds.add(failedId)) {
+                        if (activeOnlineTrack == null && failedId != null && refreshedOnceTrackIds.add(failedId)) {
                             val track = fullLibrary.firstOrNull { it.id == failedId }
                             if (track != null && track.localAudioUri.isNullOrBlank()) {
                                 statusMessage = "Refreshing online stream…"
@@ -179,8 +181,13 @@ class FfMusicPlaybackService : Service(), FfFloatingController.Callbacks {
 
         progressJob = scope.launch {
             while (isActive) {
-                if (isSessionActive && exoPlayer?.isPlaying == true) {
-                    publishStateAndRefreshUi(includeNotification = false)
+                if (isSessionActive) {
+                    val includePos = exoPlayer?.isPlaying == true
+                    if (includePos) {
+                        publishStateAndRefreshUi(includeNotification = false)
+                    } else {
+                        floatingController?.showOrUpdate(currentPrefs, buildCurrentSnapshot())
+                    }
                 }
                 delay(750L)
             }
@@ -226,6 +233,29 @@ class FfMusicPlaybackService : Service(), FfFloatingController.Callbacks {
                     if (isSessionActive) publishStateAndRefreshUi()
                 }
             }
+            ACTION_PLAY_ONLINE_CANDIDATE -> {
+                val title = intent.getStringExtra(EXTRA_ONLINE_TITLE).orEmpty()
+                val artist = intent.getStringExtra(EXTRA_ONLINE_ARTIST).orEmpty()
+                val streamUrl = intent.getStringExtra(EXTRA_ONLINE_STREAM_URL).orEmpty()
+                val artworkUrl = intent.getStringExtra(EXTRA_ONLINE_ARTWORK_URL)
+                val durationMs = intent.getLongExtra(EXTRA_ONLINE_DURATION_MS, 0L)
+                val sourceLabel = intent.getStringExtra(EXTRA_ONLINE_SOURCE_LABEL).orEmpty().ifBlank { "Online" }
+                val saveToDb = intent.getBooleanExtra(EXTRA_ONLINE_SAVE_TO_DB, false)
+                if (title.isNotBlank() && FfAudioMatcher.isAllowedStreamUrl(streamUrl)) {
+                    cancelDetectedNotification()
+                    onPlayOnlineCandidate(
+                        candidate = FfOnlineCandidate(
+                            title = title,
+                            artist = artist,
+                            streamUrl = streamUrl,
+                            artworkUrl = artworkUrl,
+                            durationMs = durationMs,
+                            sourceLabel = sourceLabel
+                        ),
+                        saveToDb = saveToDb
+                    )
+                }
+            }
             ACTION_STOP_FF_SESSION -> stopFfSession()
         }
         return START_STICKY
@@ -233,9 +263,15 @@ class FfMusicPlaybackService : Service(), FfFloatingController.Callbacks {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Keep active FF gaming playback alive when Naxora is swiped from Recents
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         resolveJob?.cancel()
         prewarmJob?.cancel()
+        searchJob?.cancel()
         progressJob?.cancel()
         floatingController?.hide()
         floatingController = null
@@ -273,6 +309,7 @@ class FfMusicPlaybackService : Service(), FfFloatingController.Callbacks {
         if (list.isEmpty()) return
         val safeIdx = ((index % list.size) + list.size) % list.size
         val target = list[safeIdx]
+        activeOnlineTrack = null
         currentTrackIndex = safeIdx
         currentTrackId = target.id
 
@@ -446,9 +483,104 @@ class FfMusicPlaybackService : Service(), FfFloatingController.Callbacks {
         publishStateAndRefreshUi(includeNotification = false)
     }
 
+    override fun onSearchOnline(query: String) {
+        val cleaned = query.trim()
+        if (cleaned.length < 2) return
+        searchJob?.cancel()
+        floatingController?.showSearchResults(cleaned, emptyList(), isLoading = true, errorMsg = null)
+        searchJob = scope.launch {
+            val hits = runCatching {
+                FfOnlineMusicResolver.searchOnlinePhonks(cleaned, limit = 10)
+            }.getOrElse {
+                floatingController?.showSearchResults(
+                    query = cleaned,
+                    results = emptyList(),
+                    isLoading = false,
+                    errorMsg = "Network error — check internet"
+                )
+                return@launch
+            }
+            floatingController?.showSearchResults(
+                query = cleaned,
+                results = hits,
+                isLoading = false,
+                errorMsg = null
+            )
+        }
+    }
+
+    override fun onPlayOnlineCandidate(candidate: FfOnlineCandidate, saveToDb: Boolean) {
+        if (!FfAudioMatcher.isAllowedStreamUrl(candidate.streamUrl)) {
+            statusMessage = "Stream link not playable"
+            publishStateAndRefreshUi()
+            return
+        }
+        resolveJob?.cancel()
+        scope.launch {
+            val prefs = FfMusicPreferencesStore.getSnapshot(applicationContext)
+            currentPrefs = prefs
+            isSessionActive = true
+            consecutiveFailures = 0
+            if (prefs.isIconHidden) {
+                FfMusicPreferencesStore.setIconHidden(applicationContext, false)
+            }
+
+            val trackToPlay = if (saveToDb) {
+                val saved = FfMusicDatabase.saveOnlineCandidate(applicationContext, candidate)
+                fullLibrary = FfMusicDatabase.getLibrary(applicationContext)
+                currentTrackIndex = fullLibrary.indexOfFirst { it.id == saved.id }.coerceAtLeast(0)
+                activeOnlineTrack = null
+                currentTrackId = saved.id
+                statusMessage = "Saved to FF DB!"
+                saved
+            } else {
+                val temp = FfMusicTrack(
+                    id = FfOnlineMusicResolver.buildCustomTrackId(candidate),
+                    number = 0,
+                    title = candidate.title.trim(),
+                    artist = candidate.artist.trim(),
+                    category = FfMusicCategory.MORE_GAMING_BEATS,
+                    albumArtworkUrl = candidate.artworkUrl,
+                    licensedStreamUrl = candidate.streamUrl,
+                    isVerified = true,
+                    durationMillis = candidate.durationMs,
+                    sourceLabel = candidate.sourceLabel
+                )
+                activeOnlineTrack = temp
+                currentTrackId = temp.id
+                statusMessage = "Playing from ${candidate.sourceLabel}"
+                temp
+            }
+
+            val player = exoPlayer ?: return@launch
+            val metaBuilder = MediaMetadata.Builder()
+                .setTitle(trackToPlay.title)
+                .setArtist(trackToPlay.displayArtist)
+                .setAlbumTitle("FF Mode • ${candidate.sourceLabel}")
+                .setIsPlayable(true)
+            trackToPlay.albumArtworkUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }?.let { art ->
+                metaBuilder.setArtworkUri(Uri.parse(art))
+            }
+            val item = MediaItem.Builder()
+                .setMediaId(trackToPlay.id)
+                .setUri(candidate.streamUrl)
+                .setMediaMetadata(metaBuilder.build())
+                .build()
+
+            isResolvingOnline = false
+            player.setMediaItem(item)
+            player.volume = currentPrefs.musicVolume.coerceIn(0f, 1f)
+            player.prepare()
+            player.play()
+            publishStateAndRefreshUi()
+        }
+    }
+
     private fun stopFfSession() {
         resolveJob?.cancel()
         prewarmJob?.cancel()
+        searchJob?.cancel()
+        activeOnlineTrack = null
         isSessionActive = false
         isResolvingOnline = false
         exoPlayer?.pause()
@@ -470,7 +602,8 @@ class FfMusicPlaybackService : Service(), FfFloatingController.Callbacks {
 
     private fun buildCurrentSnapshot(): FfPlaybackSnapshot {
         val player = exoPlayer
-        val activeTrack = currentTrackId?.let { id -> fullLibrary.firstOrNull { it.id == id } }
+        val activeTrack = activeOnlineTrack?.takeIf { it.id == currentTrackId }
+            ?: currentTrackId?.let { id -> fullLibrary.firstOrNull { it.id == id } }
             ?: fullLibrary.getOrNull(currentTrackIndex)
         val dur = player?.duration?.takeIf { it > 0L } ?: activeTrack?.durationMillis ?: 0L
         val pos = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
@@ -596,8 +729,16 @@ class FfMusicPlaybackService : Service(), FfFloatingController.Callbacks {
         const val ACTION_HIDE_ICON = "com.example.ffmusic.ACTION_HIDE_ICON"
         const val ACTION_SHOW_ICON = "com.example.ffmusic.ACTION_SHOW_ICON"
         const val ACTION_STOP_FF_SESSION = "com.example.ffmusic.ACTION_STOP_FF_SESSION"
+        const val ACTION_PLAY_ONLINE_CANDIDATE = "com.example.ffmusic.ACTION_PLAY_ONLINE_CANDIDATE"
         const val EXTRA_TRACK_ID = "extra_ff_track_id"
         const val EXTRA_PREVIEW_OVERLAY_ONLY = "extra_ff_preview_overlay_only"
+        const val EXTRA_ONLINE_TITLE = "extra_ff_online_title"
+        const val EXTRA_ONLINE_ARTIST = "extra_ff_online_artist"
+        const val EXTRA_ONLINE_STREAM_URL = "extra_ff_online_stream_url"
+        const val EXTRA_ONLINE_ARTWORK_URL = "extra_ff_online_artwork_url"
+        const val EXTRA_ONLINE_DURATION_MS = "extra_ff_online_duration_ms"
+        const val EXTRA_ONLINE_SOURCE_LABEL = "extra_ff_online_source_label"
+        const val EXTRA_ONLINE_SAVE_TO_DB = "extra_ff_online_save_to_db"
 
         private const val MAX_CONSECUTIVE_FAILURES = 5
 
@@ -618,6 +759,26 @@ class FfMusicPlaybackService : Service(), FfFloatingController.Callbacks {
                     action = ACTION_START_FF_MUSIC
                     trackId?.let { putExtra(EXTRA_TRACK_ID, it) }
                     putExtra(EXTRA_PREVIEW_OVERLAY_ONLY, previewOverlayOnly)
+                }
+                ContextCompat.startForegroundService(context, intent)
+            }
+        }
+
+        fun startOnlineCandidate(
+            context: Context,
+            candidate: FfOnlineCandidate,
+            saveToDb: Boolean = false
+        ) {
+            runCatching {
+                val intent = Intent(context, FfMusicPlaybackService::class.java).apply {
+                    action = ACTION_PLAY_ONLINE_CANDIDATE
+                    putExtra(EXTRA_ONLINE_TITLE, candidate.title)
+                    putExtra(EXTRA_ONLINE_ARTIST, candidate.artist)
+                    putExtra(EXTRA_ONLINE_STREAM_URL, candidate.streamUrl)
+                    candidate.artworkUrl?.let { putExtra(EXTRA_ONLINE_ARTWORK_URL, it) }
+                    putExtra(EXTRA_ONLINE_DURATION_MS, candidate.durationMs)
+                    putExtra(EXTRA_ONLINE_SOURCE_LABEL, candidate.sourceLabel)
+                    putExtra(EXTRA_ONLINE_SAVE_TO_DB, saveToDb)
                 }
                 ContextCompat.startForegroundService(context, intent)
             }

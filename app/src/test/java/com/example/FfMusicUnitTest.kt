@@ -264,4 +264,161 @@ class FfMusicUnitTest {
         assertTrue("Short ringtone must score negative, got $ringtone", ringtone < 0)
         assertTrue("Slowed candidate should outrank non-slowed ($slowedHit vs $nonSlowedHit)", slowedHit > nonSlowedHit)
     }
+
+    @Test
+    fun foregroundTracker_preservesFreeFireAcrossOemGameToolsAndSilentGameplay() {
+        val tracker = com.example.ffmusic.FfForegroundTracker("com.aistudio.webnexus.qvxkrm")
+        val sm = com.example.ffmusic.FfDetectionStateMachine(closeGraceMs = 8_000L)
+
+        // 1. Free Fire launches
+        tracker.onResumed("com.dts.freefiremax", 1_000L)
+        assertEquals(
+            FfDetectionEvent.ShowDetectedNotification("com.dts.freefiremax"),
+            sm.onForegroundPackage(true, tracker.resolveActivePackage(), 1_200L)
+        )
+
+        // 2. Game Turbo / Keyboard / SystemUI / Play Billing pop over Free Fire -> IGNORED!
+        tracker.onResumed("com.oplus.games", 5_000L)
+        tracker.onResumed("com.coloros.gamespace", 6_000L)
+        tracker.onResumed("com.google.android.inputmethod.latin", 7_000L)
+        tracker.onResumed("com.miui.securitycenter", 8_000L)
+        tracker.onResumed("com.android.vending", 9_000L)
+        assertEquals("com.dts.freefiremax", tracker.resolveActivePackage())
+        assertEquals(
+            FfDetectionEvent.NoOp,
+            sm.onForegroundPackage(true, tracker.resolveActivePackage(), 60_000L)
+        )
+        assertTrue(sm.isCurrentlyInFreeFire)
+
+        // 3. Free Fire actually stops -> enters 8s grace window, then exits cleanly
+        tracker.onStopped("com.dts.freefiremax", 70_000L)
+        assertEquals(
+            com.example.ffmusic.FfForegroundTracker.STOPPED_SENTINEL,
+            tracker.resolveActivePackage()
+        )
+        assertEquals(
+            FfDetectionEvent.NoOp,
+            sm.onForegroundPackage(true, tracker.resolveActivePackage(), 70_500L)
+        )
+        assertEquals(
+            FfDetectionEvent.NoOp,
+            sm.onForegroundPackage(true, tracker.resolveActivePackage(), 75_000L)
+        )
+        assertEquals(
+            FfDetectionEvent.StopSessionAndPause,
+            sm.onForegroundPackage(true, tracker.resolveActivePackage(), 79_000L)
+        )
+        assertFalse(sm.isCurrentlyInFreeFire)
+    }
+
+    @Test
+    fun detectionStateMachine_ignoresGameSpaceAndStopsOnRealAppSwitch() {
+        val sm = FfDetectionStateMachine(closeGraceMs = 8_000L)
+        assertEquals(
+            FfDetectionEvent.ShowDetectedNotification("com.dts.freefireth"),
+            sm.onForegroundPackage(true, "com.dts.freefireth", 1_000L)
+        )
+        assertEquals(
+            FfDetectionEvent.NoOp,
+            sm.onForegroundPackage(true, "com.samsung.android.game.gametools", 20_000L)
+        )
+        assertEquals(
+            FfDetectionEvent.NoOp,
+            sm.onForegroundPackage(true, "com.vivo.gamecube", 25_000L)
+        )
+        assertTrue(sm.isCurrentlyInFreeFire)
+
+        // User switches to WhatsApp -> stops cleanly after 8s grace
+        assertEquals(
+            FfDetectionEvent.NoOp,
+            sm.onForegroundPackage(true, "com.whatsapp", 30_000L)
+        )
+        assertEquals(
+            FfDetectionEvent.StopSessionAndPause,
+            sm.onForegroundPackage(true, "com.whatsapp", 38_500L)
+        )
+        assertFalse(sm.isCurrentlyInFreeFire)
+    }
+
+    @Test
+    fun onlineResolver_rankSearchResultsFiltersDeduplicatesAndRanksExactMatch() {
+        val candidates = listOf(
+            com.example.ffmusic.FfOnlineCandidate(
+                title = "Murder In My Mind",
+                artist = "Kordhell",
+                streamUrl = "http://insecure.example/track.mp3",
+                artworkUrl = null,
+                durationMs = 150_000L,
+                sourceLabel = "Audius"
+            ),
+            com.example.ffmusic.FfOnlineCandidate(
+                title = "Murder In My Mind",
+                artist = "Kordhell",
+                streamUrl = "https://www.youtube.com/watch?v=blocked",
+                artworkUrl = null,
+                durationMs = 150_000L,
+                sourceLabel = "Web"
+            ),
+            com.example.ffmusic.FfOnlineCandidate(
+                title = "Murder In My Mind (Remix Edit)",
+                artist = "DJ Test",
+                streamUrl = "https://cdn.example/remix.mp3",
+                artworkUrl = null,
+                durationMs = 180_000L,
+                sourceLabel = "Saavn"
+            ),
+            com.example.ffmusic.FfOnlineCandidate(
+                title = "Murder In My Mind",
+                artist = "Kordhell",
+                streamUrl = "https://cdn.example/exact.mp3",
+                artworkUrl = "https://cdn.example/art.jpg",
+                durationMs = 145_000L,
+                sourceLabel = "Audius"
+            ),
+            com.example.ffmusic.FfOnlineCandidate(
+                title = "Murder In My Mind",
+                artist = "Kordhell",
+                streamUrl = "https://cdn.example/dup.mp3",
+                artworkUrl = null,
+                durationMs = 145_000L,
+                sourceLabel = "Archive"
+            ),
+            com.example.ffmusic.FfOnlineCandidate(
+                title = "Random Track 3",
+                artist = "Other",
+                streamUrl = "https://cdn.example/other.mp3",
+                artworkUrl = null,
+                durationMs = 120_000L,
+                sourceLabel = "Archive"
+            )
+        )
+
+        val ranked = com.example.ffmusic.FfOnlineMusicResolver.rankSearchResults(
+            query = "murder in my mind",
+            candidates = candidates,
+            limit = 2
+        )
+
+        assertEquals(2, ranked.size)
+        assertEquals("https://cdn.example/exact.mp3", ranked[0].streamUrl)
+        assertEquals("https://cdn.example/remix.mp3", ranked[1].streamUrl)
+    }
+
+    @Test
+    fun onlineResolver_buildCustomTrackIdIsDeterministicAndPrefixed() {
+        val a = com.example.ffmusic.FfOnlineCandidate(
+            title = "NO BATIDÃO",
+            artist = "ZXKAI",
+            streamUrl = "https://cdn.example/a.mp3",
+            artworkUrl = null,
+            durationMs = 140_000L,
+            sourceLabel = "Audius"
+        )
+        val b = a.copy(title = "no batidao", streamUrl = "https://cdn.example/b.mp3")
+        val idA = com.example.ffmusic.FfOnlineMusicResolver.buildCustomTrackId(a)
+        val idB = com.example.ffmusic.FfOnlineMusicResolver.buildCustomTrackId(b)
+
+        assertTrue("Custom track ID must start with ff_custom_, got $idA", idA.startsWith("ff_custom_"))
+        assertEquals(idA, idB)
+    }
 }

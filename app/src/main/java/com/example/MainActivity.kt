@@ -98,6 +98,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -195,6 +196,18 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleLaunchIntentExtras(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (FfPermissionHelper.hasUsageStatsPermission(applicationContext)) {
+            lifecycleScope.launch {
+                val enabled = runCatching { FfMusicPreferencesStore.getSnapshot(applicationContext).enabled }.getOrDefault(false)
+                if (enabled) {
+                    FfMonitorService.startSafely(applicationContext)
+                }
+            }
+        }
     }
 
     private fun handleLaunchIntentExtras(intent: Intent?) {

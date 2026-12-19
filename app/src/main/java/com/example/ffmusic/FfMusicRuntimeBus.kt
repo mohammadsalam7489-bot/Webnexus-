@@ -24,6 +24,7 @@ object FfMusicRuntimeBus {
     const val NOTIF_PLAYBACK_ID = 7103
 
     const val ACTION_NOT_NOW = "com.example.ffmusic.ACTION_NOT_NOW"
+    const val ACTION_RESTART_MONITOR = "com.example.ffmusic.ACTION_RESTART_MONITOR"
     const val EXTRA_OPEN_FF_MUSIC_SETTINGS = "extra_open_ff_music_settings"
 
     private val _snapshot = MutableStateFlow(FfPlaybackSnapshot())

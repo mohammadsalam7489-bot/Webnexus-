@@ -33,8 +33,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Layers
@@ -146,11 +148,20 @@ fun FfMusicSettingsScreen(
     var bannerFeedback by remember { mutableStateOf<String?>(null) }
     var editingTrack by remember { mutableStateOf<FfMusicTrack?>(null) }
     var singlePickTargetTrackId by remember { mutableStateOf<String?>(null) }
+    var onlineSearchQuery by rememberSaveable { mutableStateOf("") }
+    var onlineSearchResults by remember { mutableStateOf<List<FfOnlineCandidate>>(emptyList()) }
+    var isSearchingOnline by remember { mutableStateOf(false) }
+    var onlineSearchError by remember { mutableStateOf<String?>(null) }
+    var onlineSearchDone by remember { mutableStateOf(false) }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, prefs.enabled) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                permStatus = FfPermissionHelper.checkStatus(context)
+                val updated = FfPermissionHelper.checkStatus(context)
+                permStatus = updated
+                if (prefs.enabled && updated.hasUsageAccess) {
+                    FfMonitorService.startSafely(context)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -212,6 +223,8 @@ fun FfMusicSettingsScreen(
     }
 
     val readyCount = remember(dbLibrary) { dbLibrary.count { it.isPlayable } }
+    val savedTrackIds = remember(dbLibrary) { dbLibrary.map { it.id }.toSet() }
+    val totalCount = dbLibrary.size.coerceAtLeast(1)
     val filteredTracks = remember(dbLibrary, selectedCategory, searchQuery) {
         val q = searchQuery.trim().lowercase()
         dbLibrary.filter { track ->
@@ -227,12 +240,14 @@ fun FfMusicSettingsScreen(
     val modeStatusLabel = when {
         !prefs.enabled -> "OFF"
         !permStatus.hasUsageAccess -> "SETUP NEEDED"
+        !runtime.monitorServiceRunning -> "STOPPED"
         runtime.freeFireDetected -> "FREE FIRE ACTIVE"
-        else -> "ARMED • READY"
+        else -> "ARMED • LIVE"
     }
     val modeStatusColor = when {
         !prefs.enabled -> TextMuted
         !permStatus.hasUsageAccess -> UnverifiedAmber
+        !runtime.monitorServiceRunning -> ErrorCoral
         runtime.freeFireDetected -> VerifiedGreen
         else -> ElectricCyan
     }
@@ -280,7 +295,7 @@ fun FfMusicSettingsScreen(
                         maxLines = 1
                     )
                     Text(
-                        text = "Personal 50-Track Free Fire Player",
+                        text = "Personal ${dbLibrary.size}-Track Free Fire Player",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
                         maxLines = 1,
@@ -420,6 +435,52 @@ fun FfMusicSettingsScreen(
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = if (permStatus.installedFreeFirePackages.isEmpty()) TextMuted else VerifiedGreen
                             )
+
+                            if (prefs.enabled && permStatus.hasUsageAccess) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (runtime.monitorServiceRunning) VerifiedGreen.copy(alpha = 0.11f) else ErrorCoral.copy(alpha = 0.14f),
+                                    border = BorderStroke(
+                                        0.8.dp,
+                                        if (runtime.monitorServiceRunning) VerifiedGreen.copy(alpha = 0.45f) else ErrorCoral.copy(alpha = 0.5f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = if (runtime.monitorServiceRunning) {
+                                                "Detector running live in background (survives app close)."
+                                            } else {
+                                                "Detector stopped by Android. Tap Restart to re-arm."
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (runtime.monitorServiceRunning) VerifiedGreen else ErrorCoral,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        OutlinedButton(
+                                            onClick = {
+                                                FfMonitorService.startSafely(context)
+                                                bannerFeedback = "FF auto-detector restarted live."
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("ff_restart_detector_btn")
+                                        ) {
+                                            Text("Restart", fontSize = 11.sp, maxLines = 1)
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = "Tip (Realme/Oppo/Vivo/Xiaomi): Battery = Unrestricted & enable Autostart/Lock in Recents so Android never kills Free Fire detection.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted
+                                )
+                            }
 
                             Button(
                                 onClick = {
@@ -636,20 +697,20 @@ fun FfMusicSettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "FF Music Database (50 Songs)",
+                                    text = "FF Music Database (${dbLibrary.size} Songs)",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                                     color = TextPrimary
                                 )
                                 Text(
-                                    text = "$readyCount / 50 Cached",
+                                    text = "$readyCount / ${dbLibrary.size} Cached",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = if (readyCount > 0) VerifiedGreen else ElectricCyan
                                 )
                             }
                             LinearProgressIndicator(
                                 progress = {
-                                    if (isSyncingOnline) (syncDoneCount / 50f).coerceIn(0f, 1f)
-                                    else (readyCount / 50f).coerceIn(0f, 1f)
+                                    if (isSyncingOnline) (syncDoneCount / totalCount.toFloat()).coerceIn(0f, 1f)
+                                    else (readyCount / totalCount.toFloat()).coerceIn(0f, 1f)
                                 },
                                 color = if (isSyncingOnline) ElectricCyan else VerifiedGreen,
                                 trackColor = MidnightBg,
@@ -659,7 +720,7 @@ fun FfMusicSettingsScreen(
                                     .clip(RoundedCornerShape(99.dp))
                             )
                             Text(
-                                text = "Separate database (`naxora_ff_music_db`) only for Free Fire. Press Play on any song to stream it online immediately, or tap Load All Online to cache all 50 streams at once.",
+                                text = "Separate database (`naxora_ff_music_db`) only for Free Fire. Press Play on any song, tap Load All Online, or search ANY phonk from the internet below to play & save it.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary
                             )
@@ -710,7 +771,7 @@ fun FfMusicSettingsScreen(
                                     }
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (isSyncingOnline) "$syncDoneCount/50 ($syncReadyCount)" else "Load All Online",
+                                        text = if (isSyncingOnline) "$syncDoneCount/${dbLibrary.size} ($syncReadyCount)" else "Load All Online",
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
                                     )
@@ -730,10 +791,179 @@ fun FfMusicSettingsScreen(
                                 }
                             }
 
+                            // Search ANY Online Phonk panel
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MidnightBg,
+                                border = BorderStroke(0.9.dp, ElectricCyan.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Search Any Online Phonk",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = ElectricCyan
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = onlineSearchQuery,
+                                            onValueChange = { onlineSearchQuery = it },
+                                            placeholder = { Text("e.g. Murder in My Mind", fontSize = 12.sp) },
+                                            singleLine = true,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedBorderColor = ElectricCyan,
+                                                unfocusedBorderColor = MidnightBorder
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("ff_online_search_input")
+                                        )
+                                        Button(
+                                            onClick = {
+                                                val q = onlineSearchQuery.trim()
+                                                if (q.length < 2 || isSearchingOnline) return@Button
+                                                isSearchingOnline = true
+                                                onlineSearchError = null
+                                                onlineSearchDone = false
+                                                scope.launch {
+                                                    val hits = runCatching {
+                                                        FfOnlineMusicResolver.searchOnlinePhonks(q, limit = 8)
+                                                    }.getOrElse {
+                                                        onlineSearchError = "Network error — check internet connection."
+                                                        emptyList()
+                                                    }
+                                                    onlineSearchResults = hits
+                                                    isSearchingOnline = false
+                                                    onlineSearchDone = true
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = ElectricCyan,
+                                                contentColor = TextOnAccent
+                                            ),
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("ff_online_search_btn")
+                                        ) {
+                                            if (isSearchingOnline) {
+                                                CircularProgressIndicator(
+                                                    color = TextOnAccent,
+                                                    strokeWidth = 2.dp,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            } else {
+                                                Icon(Icons.Rounded.Search, contentDescription = "Search online", modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                    }
+
+                                    onlineSearchError?.let { err ->
+                                        Text(
+                                            text = err,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ErrorCoral
+                                        )
+                                    }
+
+                                    if (onlineSearchDone && onlineSearchError == null && onlineSearchResults.isEmpty()) {
+                                        Text(
+                                            text = "No matching online phonks found. Try another keyword.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextMuted
+                                        )
+                                    }
+
+                                    onlineSearchResults.forEach { cand ->
+                                        val candidateId = remember(cand) {
+                                            FfOnlineMusicResolver.buildCustomTrackId(cand)
+                                        }
+                                        val alreadySaved = candidateId in savedTrackIds
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MidnightSurface,
+                                            border = BorderStroke(0.6.dp, MidnightBorder),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = cand.title,
+                                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = TextPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    val durTxt = if (cand.durationMs > 0L) {
+                                                        val sec = cand.durationMs / 1000L
+                                                        " • ${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+                                                    } else ""
+                                                    Text(
+                                                        text = "${cand.artist.ifBlank { "Online Artist" }} • ${cand.sourceLabel}$durTxt",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                        color = TextSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        FfMusicPlaybackService.startOnlineCandidate(context, cand, saveToDb = false)
+                                                        bannerFeedback = "Streaming \"${cand.title}\" from ${cand.sourceLabel}."
+                                                    },
+                                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.PlayArrow,
+                                                        contentDescription = "Play ${cand.title}",
+                                                        tint = ElectricCyan,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        scope.launch {
+                                                            FfMusicDatabase.saveOnlineCandidate(context, cand)
+                                                            bannerFeedback = "Saved \"${cand.title}\" into your FF DB!"
+                                                        }
+                                                    },
+                                                    enabled = !alreadySaved,
+                                                    shape = RoundedCornerShape(9.dp),
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                                ) {
+                                                    if (!alreadySaved) {
+                                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                    }
+                                                    Text(
+                                                        text = if (alreadySaved) "Saved" else "Save",
+                                                        fontSize = 10.5.sp,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
-                                placeholder = { Text("Search 50 FF tracks or #number…") },
+                                placeholder = { Text("Filter saved FF tracks or #number…") },
                                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextSecondary) },
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -752,7 +982,7 @@ fun FfMusicSettingsScreen(
                                 FilterChip(
                                     selected = selectedCategory == null,
                                     onClick = { selectedCategory = null },
-                                    label = { Text("All (50)") },
+                                    label = { Text("All (${dbLibrary.size})") },
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 )
                                 FfMusicCategory.entries.forEach { cat ->
@@ -839,14 +1069,56 @@ fun FfMusicSettingsScreen(
                                     track.isPlayable -> ElectricCyan
                                     else -> TextMuted
                                 }
-                                Text(
-                                    text = badgeText,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 10.sp
-                                    ),
-                                    color = badgeColor
-                                )
+                                val isCustomTrack = track.id.startsWith("ff_custom_")
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = badgeText,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 10.sp
+                                        ),
+                                        color = badgeColor
+                                    )
+                                    if (isCustomTrack) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = SoftViolet.copy(alpha = 0.2f),
+                                            border = BorderStroke(0.6.dp, SoftViolet.copy(alpha = 0.6f))
+                                        ) {
+                                            Text(
+                                                text = "Custom",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 9.sp
+                                                ),
+                                                color = SoftViolet,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (track.id.startsWith("ff_custom_")) {
+                                IconButton(
+                                    onClick = {
+                                        scope.launch {
+                                            FfMusicDatabase.ensureSeeded(context).deleteCustomTrack(track.id)
+                                            bannerFeedback = "Removed \"${track.title}\" from FF DB."
+                                        }
+                                    },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Delete custom track ${track.title}",
+                                        tint = ErrorCoral,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
 
                             IconButton(

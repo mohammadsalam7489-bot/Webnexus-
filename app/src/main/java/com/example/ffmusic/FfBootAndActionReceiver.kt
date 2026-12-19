@@ -9,8 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * Restores FF Mode detection service on phone restart / app update when Android permits
- * background foreground-service start, and cleanly handles the "NOT NOW" notification button.
+ * Restores FF Mode detection service on phone restart, app update, or task-removal alarm
+ * when enabled & Usage Access is granted, and handles the "NOT NOW" notification action.
  */
 class FfBootAndActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -22,6 +22,7 @@ class FfBootAndActionReceiver : BroadcastReceiver() {
                         .cancel(FfMusicRuntimeBus.NOTIF_DETECTED_ID)
                 }
             }
+            FfMusicRuntimeBus.ACTION_RESTART_MONITOR,
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             "android.intent.action.QUICKBOOT_POWERON" -> {

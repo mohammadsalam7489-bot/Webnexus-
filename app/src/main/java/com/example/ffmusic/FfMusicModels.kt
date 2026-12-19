@@ -123,7 +123,8 @@ data class FfPlaybackSnapshot(
     val linkedTrackCount: Int = 0,
     val totalTrackCount: Int = 50,
     val freeFireDetected: Boolean = false,
-    val detectedPackage: String? = null
+    val detectedPackage: String? = null,
+    val monitorServiceRunning: Boolean = false
 )
 
 sealed interface FfDetectionEvent {
@@ -138,7 +139,7 @@ sealed interface FfDetectionEvent {
  * and enforces a close grace window so quick glances do not kill gaming audio.
  */
 class FfDetectionStateMachine(
-    private val closeGraceMs: Long = 3_500L
+    private val closeGraceMs: Long = 8_000L
 ) {
     private var inFreeFireSession = false
     private var activePackage: String? = null
@@ -201,8 +202,10 @@ class FfDetectionStateMachine(
     }
 
     private fun isIgnoredTransientPackage(pkg: String, ownPackageName: String): Boolean {
-        if (pkg == ownPackageName) return true
-        return pkg in TRANSIENT_SYSTEM_PACKAGES
+        val lower = pkg.lowercase(Locale.ROOT)
+        if (lower == ownPackageName.lowercase(Locale.ROOT)) return true
+        if (lower in TRANSIENT_SYSTEM_PACKAGES) return true
+        return TRANSIENT_PACKAGE_PREFIXES.any { lower.startsWith(it) }
     }
 
     companion object {
@@ -212,8 +215,101 @@ class FfDetectionStateMachine(
             "com.google.android.permissioncontroller",
             "android",
             "com.android.settings.intelligence",
-            "com.google.android.gms"
+            "com.google.android.gms",
+            "com.android.vending",
+            "com.android.captiveportallogin",
+            "com.google.android.webview",
+            "com.android.webview",
+            "com.android.providers.media.module",
+            "com.google.android.providers.media.module",
+            "com.android.incallui",
+            "com.google.android.dialer"
         )
+
+        private val TRANSIENT_PACKAGE_PREFIXES = listOf(
+            "com.google.android.inputmethod",
+            "com.touchtype.swiftkey",
+            "com.samsung.android.honeyboard",
+            "com.oplus.games",
+            "com.coloros.gamespace",
+            "com.coloros.floatassistant",
+            "com.heytap.game",
+            "com.miui.securitycenter",
+            "com.xiaomi.joyose",
+            "com.miui.freeform",
+            "com.samsung.android.game.",
+            "com.vivo.gamecube",
+            "com.vivo.gamemode",
+            "com.vivo.assistant",
+            "com.iqoo.engineermode",
+            "com.transsion.game",
+            "com.oneplus.gamespace",
+            "com.asus.game"
+        )
+
+        fun isIgnoredPackage(pkg: String?, ownPackageName: String): Boolean {
+            if (pkg.isNullOrBlank()) return true
+            val lower = pkg.trim().lowercase(Locale.ROOT)
+            if (lower == ownPackageName.lowercase(Locale.ROOT)) return true
+            if (lower in TRANSIENT_SYSTEM_PACKAGES) return true
+            return TRANSIENT_PACKAGE_PREFIXES.any { lower.startsWith(it) }
+        }
+    }
+}
+
+/**
+ * Pure JVM-testable tracker that processes Android UsageEvents transitions accurately.
+ * Prevents background/system/helper packages from falsely ending an active Free Fire session
+ * when Free Fire has been open longer than the polling lookback window.
+ */
+class FfForegroundTracker(
+    private val ownPackageName: String = "com.aistudio.webnexus.qvxkrm"
+) {
+    private var resumedPackage: String? = null
+    private var lastResumedTimeMs: Long = 0L
+    private var freeFireStoppedAtMs: Long? = null
+
+    val currentPackage: String? get() = resumedPackage
+
+    fun reset() {
+        resumedPackage = null
+        lastResumedTimeMs = 0L
+        freeFireStoppedAtMs = null
+    }
+
+    fun onResumed(packageName: String?, timestampMs: Long) {
+        val pkg = packageName?.trim().orEmpty()
+        if (pkg.isBlank() || FfDetectionStateMachine.isIgnoredPackage(pkg, ownPackageName)) return
+        if (timestampMs >= lastResumedTimeMs) {
+            resumedPackage = pkg
+            lastResumedTimeMs = timestampMs
+            if (FfDetectionLogic.isFreeFirePackage(pkg)) {
+                freeFireStoppedAtMs = null
+            }
+        }
+    }
+
+    fun onStopped(packageName: String?, timestampMs: Long) {
+        val pkg = packageName?.trim().orEmpty()
+        if (FfDetectionLogic.isFreeFirePackage(pkg) && timestampMs >= lastResumedTimeMs) {
+            freeFireStoppedAtMs = timestampMs
+            if (resumedPackage == pkg) {
+                resumedPackage = null
+            }
+        }
+    }
+
+    /**
+     * Returns the package considered currently in foreground.
+     * If Free Fire was explicitly stopped and no replacement app resumed yet, returns `"__ff_stopped__"`
+     * so the state machine can start its close grace countdown cleanly.
+     */
+    fun resolveActivePackage(): String? {
+        return resumedPackage ?: if (freeFireStoppedAtMs != null) STOPPED_SENTINEL else null
+    }
+
+    companion object {
+        const val STOPPED_SENTINEL = "__ff_stopped__"
     }
 }
 
