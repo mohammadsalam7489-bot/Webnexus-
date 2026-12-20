@@ -199,7 +199,7 @@ class MusicFirestoreRepository(
             return Result.failure(e)
         }
         val cleanCode = shareCode.trim().uppercase().replace(Regex("[^A-Z0-9_\\-]"), "")
-            .ifBlank { "NX${uid.take(4).uppercase()}" }
+            .ifBlank { "NX${uid.take(6).uppercase()}" }
             .take(16)
         val path = "blend_profiles/$cleanCode"
         return try {
@@ -213,6 +213,10 @@ class MusicFirestoreRepository(
             val totalMins = summary.totalMinutes.toLong().coerceIn(0L, 1_000_000L)
 
             if (existing.exists()) {
+                val existingOwner = existing.getString("ownerId")
+                if (!existingOwner.isNullOrBlank() && existingOwner != uid) {
+                    return Result.failure(IllegalStateException("Blend code \"$cleanCode\" is already claimed. Try a custom code."))
+                }
                 val updateData = hashMapOf<String, Any>(
                     "displayName" to cleanName,
                     "topMoods" to topMoodStrings,

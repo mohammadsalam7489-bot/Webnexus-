@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,8 +20,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -69,21 +73,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
 import com.example.service.MusicSleepTimerManager
-import com.example.ui.components.ChristmasSnowCapRim
-import com.example.ui.components.HolidayFairyLightsStrip
-import com.example.ui.components.HollyMistletoeSticker
-import com.example.ui.components.SantaHatSticker
-import com.example.ui.theme.ChristmasCrimson
-import com.example.ui.theme.ChristmasGold
-import com.example.ui.theme.ChristmasPine
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
-import com.example.ui.theme.ErrorCoral
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.MidnightBorder
 import com.example.ui.theme.MidnightSurface
@@ -158,27 +155,23 @@ fun MusicFullPlayerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            accentColor.copy(alpha = 0.28f),
+                            accentColor.copy(alpha = 0.34f),
                             MidnightSurface,
                             MidnightBg
                         )
                     )
                 )
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(horizontal = 24.dp, vertical = 14.dp)
                 .navigationBarsPadding()
                 .testTag("music_full_player_sheet"),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            HolidayFairyLightsStrip(
-                bulbCount = 18,
-                stripHeight = 13.dp
-            )
-
-            // Top Sheet Controls
+            // Top Sheet Controls (Spotify Header)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -196,15 +189,19 @@ fun MusicFullPlayerSheet(
                     )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    HollyMistletoeSticker(size = 16.dp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = activeGroupMood?.label?.uppercase() ?: "NOW PLAYING",
+                        text = "PLAYING FROM NAXORA",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 1.sp
+                        ),
+                        color = TextSecondary
+                    )
+                    Text(
+                        text = activeGroupMood?.label ?: "Your Mix",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = ChristmasGold
+                        color = TextPrimary
                     )
                 }
 
@@ -238,21 +235,14 @@ fun MusicFullPlayerSheet(
                 }
             }
 
-            // Large HD Studio Artwork with Christmas frame & stickers
+            // Authentic Spotify Centered 316dp Square Album Artwork
             Surface(
-                shape = RoundedCornerShape(28.dp),
-                border = BorderStroke(
-                    1.6.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            ChristmasCrimson.copy(alpha = 0.85f),
-                            ChristmasGold.copy(alpha = 0.85f),
-                            ChristmasPine.copy(alpha = 0.85f)
-                        )
-                    )
-                ),
-                shadowElevation = 20.dp,
-                modifier = Modifier.size(256.dp)
+                shape = RoundedCornerShape(10.dp),
+                shadowElevation = 18.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 316.dp)
+                    .aspectRatio(1f)
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (!track.artworkUrl.isNullOrBlank()) {
@@ -281,44 +271,29 @@ fun MusicFullPlayerSheet(
                             )
                         }
                     }
-
-                    ChristmasSnowCapRim(
-                        height = 6.dp,
-                        modifier = Modifier.align(Alignment.TopCenter)
-                    )
-                    SantaHatSticker(
-                        size = 28.dp,
-                        tiltDegrees = -14f,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(10.dp)
-                    )
-                    HollyMistletoeSticker(
-                        size = 24.dp,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(10.dp)
-                    )
                 }
             }
 
-            // Title, Artist, Favorite Row
+            // Title, Artist, Favorite Row (Spotify Proportions)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 22.sp
+                        ),
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${track.artist} • ${track.album}",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
                         color = if (onOpenArtist != null && !track.isLiveRadio) ElectricCyan else TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -334,28 +309,22 @@ fun MusicFullPlayerSheet(
                 }
 
                 if (onAddToPlaylist != null && !track.isLiveRadio) {
-                    IconButton(
-                        onClick = onAddToPlaylist,
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
+                    IconButton(onClick = onAddToPlaylist) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
                             contentDescription = "Add to Playlist",
                             tint = ElectricCyan,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
 
                 if (onToggleOfflineDownload != null && !track.isLiveRadio) {
-                    IconButton(
-                        onClick = onToggleOfflineDownload,
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
+                    IconButton(onClick = onToggleOfflineDownload) {
                         if (isDownloading) {
                             CircularProgressIndicator(
                                 color = VerifiedGreen,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.dp
                             )
                         } else {
@@ -363,21 +332,18 @@ fun MusicFullPlayerSheet(
                                 imageVector = if (isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                                 contentDescription = if (isDownloaded) "Downloaded Offline" else "Save to Offline Vault",
                                 tint = if (isDownloaded) VerifiedGreen else TextSecondary,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
                 }
 
-                IconButton(
-                    onClick = onToggleFavorite,
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
+                IconButton(onClick = onToggleFavorite) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDescription = if (isFavorite) "Remove Favorite" else "Save Favorite",
-                        tint = if (isFavorite) ErrorCoral else TextSecondary,
-                        modifier = Modifier.size(28.dp)
+                        tint = if (isFavorite) VerifiedGreen else TextSecondary,
+                        modifier = Modifier.size(26.dp)
                     )
                 }
             }
@@ -467,9 +433,9 @@ fun MusicFullPlayerSheet(
                     onClick = onTogglePlayPause,
                     shape = CircleShape,
                     color = if (track.isFullStream) VerifiedGreen else ElectricCyan,
-                    shadowElevation = 12.dp,
+                    shadowElevation = 10.dp,
                     modifier = Modifier
-                        .size(70.dp)
+                        .size(64.dp)
                         .minimumInteractiveComponentSize()
                         .testTag("full_player_play_pause_btn")
                 ) {
@@ -477,7 +443,7 @@ fun MusicFullPlayerSheet(
                         if (isBuffering) {
                             CircularProgressIndicator(
                                 color = TextOnAccent,
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(26.dp),
                                 strokeWidth = 3.dp
                             )
                         } else {
@@ -485,7 +451,7 @@ fun MusicFullPlayerSheet(
                                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = if (isPlaying) "Pause" else "Play",
                                 tint = TextOnAccent,
-                                modifier = Modifier.size(38.dp)
+                                modifier = Modifier.size(34.dp)
                             )
                         }
                     }

@@ -103,7 +103,10 @@ data class ArtistProfileBundle(
     val bioTagline: String,
     val topTracks: List<MusicTrack>,
     val albums: List<ArtistAlbumSummary>,
-    val relatedArtists: List<String>
+    val relatedArtists: List<String>,
+    val artworkUrl: String? = null,
+    val fansLabel: String? = null,
+    val biography: String? = null
 )
 
 data class PodcastShow(

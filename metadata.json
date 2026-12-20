@@ -1,6 +1,6 @@
 {
-  "name": "Naxora",
-  "description": "All-in-one smart discovery, movies, original music with car RGB light show, and live UFC sports hub.",
+  "name": "Naxora Music",
+  "description": "Dedicated Naxora Music streaming player with AI DJ, synced lyrics, podcasts, offline audio, social jam & blend, and car RGB light show.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

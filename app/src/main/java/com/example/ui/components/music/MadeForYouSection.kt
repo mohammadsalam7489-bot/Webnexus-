@@ -2,15 +2,14 @@ package com.example.ui.components.music
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,17 +41,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.music.MadeForYouMix
 import com.example.data.music.TasteProfileSummary
-import com.example.ui.components.ChristmasCornerSticker
-import com.example.ui.components.ChristmasFestiveBadgePill
-import com.example.ui.components.ChristmasJingleBellsSticker
-import com.example.ui.components.ChristmasSnowCapRim
-import com.example.ui.components.HollyMistletoeSticker
-import com.example.ui.theme.ChristmasCrimson
-import com.example.ui.theme.ChristmasGold
-import com.example.ui.theme.ChristmasPine
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBorder
@@ -68,6 +60,7 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.VerifiedGreenBg
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun MadeForYouSection(
     summary: TasteProfileSummary,
@@ -79,229 +72,78 @@ fun MadeForYouSection(
     onOpenSocialJam: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (mixes.isEmpty()) return
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 4 Spotify-experience quick launch pills (AI DJ, Wrapped, Playlists, Social Jam/Blend)
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 2.dp)
-        ) {
-            item {
-                ExperienceActionPill(
-                    label = "AI DJ & Weekly",
-                    icon = Icons.Rounded.AutoAwesome,
-                    accentColor = ElectricCyan,
-                    bgColor = ElectricCyanContainer,
-                    onClick = onOpenAiDj,
-                    testTag = "music_open_ai_dj_btn"
-                )
-            }
-            item {
-                ExperienceActionPill(
-                    label = "Naxora Wrapped",
-                    icon = Icons.Rounded.Celebration,
-                    accentColor = OfficialGold,
-                    bgColor = OfficialGoldBg,
-                    onClick = onOpenWrapped,
-                    testTag = "music_open_wrapped_btn"
-                )
-            }
-            item {
-                ExperienceActionPill(
-                    label = "Jam & Blend",
-                    icon = Icons.Rounded.Groups,
-                    accentColor = SoftViolet,
-                    bgColor = SoftVioletContainer,
-                    onClick = onOpenSocialJam,
-                    testTag = "music_open_social_jam_btn"
-                )
-            }
-            item {
-                ExperienceActionPill(
-                    label = "Playlists",
-                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                    accentColor = VerifiedGreen,
-                    bgColor = VerifiedGreenBg,
-                    onClick = onOpenPlaylists,
-                    testTag = "music_open_playlists_btn"
-                )
-            }
-        }
-
-        // Listener Taste Aura Strip
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MidnightSurfaceElevated,
-            border = BorderStroke(
-                1.dp,
-                Brush.linearGradient(
-                    listOf(
-                        ChristmasCrimson.copy(alpha = 0.55f),
-                        ChristmasGold.copy(alpha = 0.55f),
-                        ChristmasPine.copy(alpha = 0.55f)
-                    )
-                )
+        Text(
+            text = "Recommended Stations",
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 21.sp
             ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = VerifiedGreenBg
+            color = Color.White
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(mixes, key = { it.id }) { mix ->
+                val accent = Color(mix.accentHex)
+                val coverArt = mix.tracks.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl
+                Column(
+                    modifier = Modifier
+                        .width(152.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { onPlayMix(mix) }
+                        .testTag("made_for_you_card_${mix.id}"),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.GraphicEq,
-                        contentDescription = null,
-                        tint = VerifiedGreen,
+                    Box(
                         modifier = Modifier
-                            .padding(10.dp)
-                            .size(20.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = summary.auraTitle,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (summary.totalPlays > 0) {
-                            "${summary.totalMinutes} mins • ${summary.preferredBpm} BPM sweet spot"
-                        } else {
-                            summary.auraSubtitle
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                HollyMistletoeSticker(size = 20.dp)
-            }
-        }
-
-        // "Made For You" Mix Cards
-        if (mixes.isNotEmpty()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ChristmasJingleBellsSticker(size = 18.dp)
-                Text(
-                    text = "Made For You",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = TextPrimary
-                )
-                ChristmasFestiveBadgePill(label = "XMAS")
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(mixes, key = { it.id }) { mix ->
-                    val accent = Color(mix.accentHex)
-                    val coverArt = mix.tracks.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl
-                    Surface(
-                        onClick = { onPlayMix(mix) },
-                        shape = RoundedCornerShape(14.dp),
-                        color = MidnightSurfaceElevated,
-                        border = BorderStroke(
-                            1.dp,
-                            Brush.linearGradient(
-                                listOf(
-                                    ChristmasGold.copy(alpha = 0.5f),
-                                    accent.copy(alpha = 0.5f),
-                                    ChristmasCrimson.copy(alpha = 0.45f)
+                            .size(152.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(accent.copy(alpha = 0.72f), Color(0xFF1F1F1F))
                                 )
-                            )
-                        ),
-                        modifier = Modifier
-                            .width(166.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("made_for_you_card_${mix.id}")
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(112.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(accent.copy(alpha = 0.45f), MidnightSurface)
-                                        )
-                                    )
-                            ) {
-                                if (!coverArt.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = coverArt,
-                                        contentDescription = mix.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))
-                                            )
-                                        )
-                                )
-                                ChristmasSnowCapRim(
-                                    height = 4.dp,
-                                    modifier = Modifier.align(Alignment.TopCenter)
-                                )
-                                ChristmasCornerSticker(
-                                    seedKey = mix.id,
-                                    size = 18.dp,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(5.dp)
-                                )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = accent,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(8.dp)
-                                        .size(34.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PlayArrow,
-                                            contentDescription = "Play ${mix.title}",
-                                            tint = TextOnAccent,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = mix.title,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        if (!coverArt.isNullOrBlank()) {
+                            AsyncImage(
+                                model = coverArt,
+                                contentDescription = mix.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
                             )
-                            Text(
-                                text = mix.subtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = mix.title,
+                                tint = Color.White,
+                                modifier = Modifier.size(44.dp)
                             )
                         }
                     }
+                    Text(
+                        text = mix.title,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = mix.subtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp
+                        ),
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -321,25 +163,28 @@ private fun ExperienceActionPill(
         onClick = onClick,
         shape = RoundedCornerShape(999.dp),
         color = bgColor,
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.6f)),
+        border = BorderStroke(0.9.dp, accentColor.copy(alpha = 0.55f)),
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = accentColor,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                ),
                 color = TextPrimary,
                 maxLines = 1
             )

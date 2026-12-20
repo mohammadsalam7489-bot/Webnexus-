@@ -57,29 +57,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.model.MusicTrack
-import com.example.ui.components.ChristmasCornerSticker
-import com.example.ui.components.ChristmasJingleBellsSticker
-import com.example.ui.components.ChristmasSnowCapRim
-import com.example.ui.components.HolidayFairyLightsStrip
-import com.example.ui.components.SantaHatSticker
-import com.example.ui.theme.ChristmasCrimson
-import com.example.ui.theme.ChristmasGold
-import com.example.ui.theme.ChristmasPine
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBorder
 import com.example.ui.theme.MidnightSurface
 import com.example.ui.theme.MidnightSurfaceElevated
 import com.example.ui.theme.OfficialGold
-import com.example.ui.theme.OfficialGoldBg
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextOnAccent
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
-import com.example.ui.theme.VerifiedGreenBg
 import kotlinx.coroutines.delay
 import kotlin.math.absoluteValue
 
@@ -104,35 +94,31 @@ fun TrendingReelsCarousel(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                ChristmasJingleBellsSticker(size = 18.dp)
-                Icon(
-                    imageVector = Icons.Rounded.Whatshot,
-                    contentDescription = null,
-                    tint = VerifiedGreen,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = "Trending Now",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = TextPrimary
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.Whatshot,
+                contentDescription = null,
+                tint = VerifiedGreen,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = "Trending now",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 20.sp
+                ),
+                color = TextPrimary
+            )
         }
 
         if (isLoading && tracks.isEmpty()) {
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MidnightSurfaceElevated,
-                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.35f)),
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0xFF1F1F1F),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp)
+                    .height(176.dp)
             ) {
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -140,7 +126,7 @@ fun TrendingReelsCarousel(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     CircularProgressIndicator(
-                        color = ElectricCyan,
+                        color = VerifiedGreen,
                         modifier = Modifier.size(28.dp),
                         strokeWidth = 2.5.dp
                     )
@@ -224,25 +210,11 @@ fun TrendingReelsCarousel(
             val accentColor = Color(track.accentHex)
 
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(
-                    width = if (isThisActive) 2.dp else 1.2.dp,
-                    brush = Brush.linearGradient(
-                        if (isThisActive) {
-                            listOf(ChristmasGold, ElectricCyan, ChristmasCrimson)
-                        } else {
-                            listOf(
-                                ChristmasCrimson.copy(alpha = 0.65f),
-                                ChristmasGold.copy(alpha = 0.6f),
-                                ChristmasPine.copy(alpha = 0.65f)
-                            )
-                        }
-                    )
-                ),
-                shadowElevation = 10.dp,
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0xFF1F1F1F),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(226.dp)
+                    .height(180.dp)
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
@@ -274,76 +246,47 @@ fun TrendingReelsCarousel(
                                 imageVector = Icons.Rounded.MusicNote,
                                 contentDescription = null,
                                 tint = TextPrimary.copy(alpha = 0.5f),
-                                modifier = Modifier.size(64.dp)
+                                modifier = Modifier.size(56.dp)
                             )
                         }
                     }
 
-                    // Rich Cinematic Dark Scrim for Perfect Text Readability
+                    // Rich Cinematic Dark Scrim for Clean Readability
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
                                     colorStops = arrayOf(
-                                        0.0f to Color(0xAA05070E),
-                                        0.35f to Color(0x2805070E),
-                                        0.70f to Color(0xC805070E),
-                                        1.0f to Color(0xF505070E)
+                                        0.0f to Color(0x8805070E),
+                                        0.38f to Color(0x2005070E),
+                                        0.70f to Color(0xC005070E),
+                                        1.0f to Color(0xF205070E)
                                     )
                                 )
                             )
                     )
 
-                    ChristmasSnowCapRim(
-                        height = 5.dp,
-                        modifier = Modifier.align(Alignment.TopCenter)
-                    )
-                    HolidayFairyLightsStrip(
-                        bulbCount = 16,
-                        stripHeight = 12.dp,
+                    // Minimal Top Tag Pill
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xCC0A0F1F),
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(horizontal = 12.dp, vertical = 2.dp)
-                    )
-
-                    // Minimal Top Tag Pill with Santa Hat + Christmas sticker
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, end = 14.dp, top = 16.dp)
-                            .align(Alignment.TopCenter),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .align(Alignment.TopStart)
+                            .padding(start = 12.dp, top = 12.dp)
                     ) {
                         Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            SantaHatSticker(size = 20.dp, tiltDegrees = -14f)
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = Color(0xCC0A0F1F)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    LiveEqualizerMiniPulse(active = isThisPlaying)
-                                    Text(
-                                        text = track.viralBadge ?: track.mood.label,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White
-                                    )
-                                }
-                            }
+                            LiveEqualizerMiniPulse(active = isThisPlaying)
+                            Text(
+                                text = track.viralBadge ?: track.mood.label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White
+                            )
                         }
-
-                        ChristmasCornerSticker(
-                            seedKey = track.id,
-                            size = 21.dp
-                        )
                     }
 
                     // Bottom Metadata & Direct Play Control
@@ -423,7 +366,7 @@ fun TrendingReelsCarousel(
                         label = "dot_w"
                     )
                     val dotColor by animateColorAsState(
-                        targetValue = if (isSelected) ElectricCyan else TextMuted.copy(alpha = 0.45f),
+                        targetValue = if (isSelected) VerifiedGreen else TextMuted.copy(alpha = 0.45f),
                         animationSpec = tween(250),
                         label = "dot_c"
                     )

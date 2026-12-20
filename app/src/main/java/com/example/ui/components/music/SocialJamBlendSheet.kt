@@ -90,6 +90,7 @@ fun SocialJamBlendSheet(
     tasteSummary: TasteProfileSummary,
     seedTracks: List<MusicTrack>,
     activePlayerTrack: MusicTrack?,
+    initialTab: Int = 0,
     onPlayTrack: (MusicTrack) -> Unit,
     onPlayTracksQueue: (List<MusicTrack>) -> Unit,
     onDismiss: () -> Unit
@@ -150,6 +151,7 @@ fun SocialJamBlendSheet(
                     tasteSummary = tasteSummary,
                     seedTracks = seedTracks,
                     activePlayerTrack = activePlayerTrack,
+                    initialTab = initialTab,
                     onPlayTrack = onPlayTrack,
                     onPlayTracksQueue = onPlayTracksQueue
                 )
@@ -166,10 +168,11 @@ private fun SocialSignedInContent(
     tasteSummary: TasteProfileSummary,
     seedTracks: List<MusicTrack>,
     activePlayerTrack: MusicTrack?,
+    initialTab: Int = 0,
     onPlayTrack: (MusicTrack) -> Unit,
     onPlayTracksQueue: (List<MusicTrack>) -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Jam, 1 = Blend, 2 = Collab
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) } // 0 = Jam, 1 = Blend, 2 = Collab
     val displayName = currentUser.displayName?.takeIf { it.isNotBlank() }
         ?: currentUser.email?.substringBefore("@")
         ?: "Listener"

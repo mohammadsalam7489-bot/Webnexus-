@@ -105,7 +105,12 @@ object OfflineMusicManager {
         if (existing != null) {
             val fileExists = try {
                 val uri = existing.previewAudioUrl.orEmpty()
-                if (uri.startsWith("file:")) File(URI(uri)).exists() else true
+                if (uri.startsWith("file:")) {
+                    val f = File(URI(uri))
+                    f.exists() && f.length() > 1024L
+                } else {
+                    true
+                }
             } catch (_: Exception) {
                 false
             }
@@ -116,13 +121,18 @@ object OfflineMusicManager {
         }
 
         _downloadingIds.value = _downloadingIds.value + cleanId
-        onStatus("Resolving 320kbps audio...")
+        onStatus("Resolving full audio stream...")
         try {
             var streamUrl = track.previewAudioUrl.orEmpty()
             if (streamUrl.startsWith("webyt://") || streamUrl.isBlank()) {
                 val resolved = MusicOnlineSearchService.resolveFinalStreamUrl(track.previewAudioUrl.orEmpty())
                 if (!resolved.isNullOrBlank()) {
                     streamUrl = resolved
+                }
+            }
+            if (!track.isFullStream && !track.isLiveRadio) {
+                MusicOnlineSearchService.findFirstPlayableFullStream(track.title, track.artist)?.let { full ->
+                    streamUrl = full
                 }
             }
 
@@ -144,7 +154,7 @@ object OfflineMusicManager {
 
             val request = Request.Builder()
                 .url(streamUrl)
-                .header("User-Agent", "WebNexusMusic/2026 (Android; OfflineVault)")
+                .header("User-Agent", "NaxoraMusic/1.0 (Android; OfflineVault)")
                 .build()
 
             client.newCall(request).execute().use { response ->
@@ -177,6 +187,14 @@ object OfflineMusicManager {
             onStatus("Saved to Offline Vault!")
             Result.success(offlineTrack)
         } catch (e: Exception) {
+            runCatching {
+                val safeId = cleanId.replace(Regex("[^a-zA-Z0-9_]"), "_").take(48)
+                getOfflineDirectory(context).listFiles()?.forEach { f ->
+                    if (f.name.startsWith("offline_${safeId}.") && f.length() < 1024L) {
+                        f.delete()
+                    }
+                }
+            }
             Result.failure(e)
         } finally {
             _downloadingIds.value = _downloadingIds.value - cleanId

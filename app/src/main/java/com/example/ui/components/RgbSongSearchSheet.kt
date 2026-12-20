@@ -359,7 +359,7 @@ fun RgbSongSearchSheet(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "Searching \"$searchQuery\" in 320kbps full streams...",
+                            text = "Searching \"$searchQuery\"...",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFA0AEC0)
                         )

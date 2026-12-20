@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.music.ListeningHistoryEntry
 import com.example.data.music.MusicPlaylist
@@ -164,43 +165,59 @@ fun FollowedArtistsRowCard(
     modifier: Modifier = Modifier
 ) {
     if (followedArtists.isEmpty()) return
+    val sorted = followedArtists.toList().sorted()
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(
-            text = "Followed Artists (${followedArtists.size})",
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-            color = TextPrimary
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(followedArtists.toList().sorted()) { artist ->
-                Surface(
-                    onClick = { onOpenArtist(artist) },
-                    shape = RoundedCornerShape(999.dp),
-                    color = MidnightSurfaceElevated,
-                    border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.5f)),
-                    modifier = Modifier.minimumInteractiveComponentSize()
+        sorted.forEach { artist ->
+            val initial = artist.trim().firstOrNull()?.uppercase() ?: "A"
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onOpenArtist(artist) }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF282828), Color(0xFF1A3A2E))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Person,
-                            contentDescription = null,
-                            tint = VerifiedGreen,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = artist,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = initial,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = Color.White
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = artist,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.5.sp
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Artist",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -216,77 +233,76 @@ fun CustomPlaylistRowCard(
 ) {
     val accent = Color(playlist.coverColorHex)
     val thumbUrl = playlist.tracks.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl
-    Surface(
-        onClick = onOpen,
-        shape = RoundedCornerShape(14.dp),
-        color = MidnightSurfaceElevated,
-        border = BorderStroke(1.dp, MidnightBorder),
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .testTag("playlist_row_${playlist.id}")
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onOpen)
+            .padding(vertical = 6.dp)
+            .testTag("playlist_row_${playlist.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .size(64.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.65f), Color(0xFF282828)))),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.55f), MidnightSurface))),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!thumbUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = thumbUrl,
-                        contentDescription = playlist.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(56.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = playlist.name,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            if (!thumbUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = thumbUrl,
+                    contentDescription = playlist.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(64.dp)
                 )
-                Text(
-                    text = buildString {
-                        append("${playlist.tracks.size} songs")
-                        if (playlist.description.isNotBlank()) {
-                            append(" • ")
-                            append(playlist.description)
-                        }
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp)
                 )
             }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = playlist.name,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.5.sp
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = buildString {
+                    append("Playlist • ${playlist.tracks.size} songs")
+                    if (playlist.description.isNotBlank()) {
+                        append(" • ")
+                        append(playlist.description)
+                    }
+                },
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (playlist.tracks.isNotEmpty()) {
             IconButton(
                 onClick = onPlayAll,
-                enabled = playlist.tracks.isNotEmpty(),
                 modifier = Modifier.minimumInteractiveComponentSize()
             ) {
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = "Play ${playlist.name}",
-                    tint = if (playlist.tracks.isNotEmpty()) VerifiedGreen else TextMuted
+                    tint = VerifiedGreen
                 )
             }
         }

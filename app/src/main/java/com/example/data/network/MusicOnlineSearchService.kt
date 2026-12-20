@@ -1,5 +1,6 @@
 package com.example.data.network
 
+import com.example.BuildConfig
 import com.example.data.local.MusicCatalogRepository
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
@@ -85,6 +86,36 @@ object MusicOnlineSearchService {
 
     private val resolvedYtStreamCache = ConcurrentHashMap<String, Pair<String, Long>>()
     private val searchResultCache = ConcurrentHashMap<String, Pair<List<MusicTrack>, Long>>()
+    private val upgradedStreamCache = ConcurrentHashMap<String, Pair<String, Long>>()
+    private val hostCooldownUntilMs = ConcurrentHashMap<String, Long>()
+    private val hostSuccessBonus = ConcurrentHashMap<String, Long>()
+
+    private fun orderedHealthyHosts(hosts: List<String>): List<String> {
+        val now = System.currentTimeMillis()
+        return hosts.sortedByDescending { host ->
+            val cooldown = hostCooldownUntilMs[host] ?: 0L
+            if (cooldown > now) -1_000_000L else (hostSuccessBonus[host] ?: 0L)
+        }
+    }
+
+    private fun markHostSuccess(host: String) {
+        hostCooldownUntilMs.remove(host)
+        hostSuccessBonus[host] = System.currentTimeMillis()
+    }
+
+    private fun markHostFailure(host: String) {
+        hostCooldownUntilMs[host] = System.currentTimeMillis() + 90_000L
+    }
+
+    fun registerStreamUpgrade(originalPreviewUrl: String, fullStreamUrl: String) {
+        if (originalPreviewUrl.isBlank() || fullStreamUrl.isBlank() || originalPreviewUrl == fullStreamUrl) return
+        upgradedStreamCache[originalPreviewUrl] = fullStreamUrl to System.currentTimeMillis()
+    }
+
+    fun lookupUpgradedStreamUrl(rawUrl: String): String? {
+        val entry = upgradedStreamCache[rawUrl] ?: return null
+        return if (System.currentTimeMillis() - entry.second < YT_CACHE_TTL_MS) entry.first else null
+    }
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -358,6 +389,55 @@ object MusicOnlineSearchService {
         }
     }
 
+    /**
+     * Gaming & Phonk search path used by Free Fire Music Mode and high-energy voice requests:
+     * searches JioSaavn, YT Music Audio, and Audius full streams without blocking phonk/EDM beats,
+     * while still excluding 30s previews, AI clones, and live radio.
+     */
+    suspend fun searchGamingTracks(query: String, limit: Int = 20): List<MusicTrack> = withContext(Dispatchers.IO) {
+        val cleaned = cleanMusicQuery(query)
+        if (cleaned.length < 2) return@withContext emptyList()
+        val encoded = URLEncoder.encode(cleaned, "UTF-8")
+
+        coroutineScope {
+            val saavnDeferred = async {
+                searchSaavnSongsConcurrently(cleaned, limit = limit)
+                    .filter { !it.isLiveRadio && it.isFullStream && !it.previewAudioUrl.isNullOrBlank() }
+            }
+            val ytDeferred = async {
+                withTimeoutOrNull(2500L) {
+                    searchYoutubeAudioTracksConcurrently(cleaned, limit = limit)
+                        .filter {
+                            !it.isLiveRadio &&
+                                it.isFullStream &&
+                                !it.previewAudioUrl.isNullOrBlank() &&
+                                (it.durationMillis == 0L || it.durationMillis >= 60_000L)
+                        }
+                }.orEmpty()
+            }
+            val audiusDeferred = async {
+                withTimeoutOrNull(2400L) {
+                    val host = resolveAudiusHost()
+                    fetchAudiusEndpoint(
+                        "$host/v1/tracks/search?query=$encoded&app_name=NaxoraMusic&limit=$limit",
+                        host
+                    ).filter { !it.isLiveRadio && it.isFullStream && !it.previewAudioUrl.isNullOrBlank() }
+                }.orEmpty()
+            }
+
+            deduplicateTracks(
+                tracks = interleaveSearchResults(
+                    query = cleaned,
+                    saavnSongs = saavnDeferred.await(),
+                    ytSongs = ytDeferred.await(),
+                    audiusSongs = audiusDeferred.await(),
+                    archiveSongs = emptyList()
+                ),
+                preserveVariantTags = true
+            ).take(limit)
+        }
+    }
+
     internal fun canonicalTrackKey(track: MusicTrack, preserveVariantTags: Boolean = false): String {
         if (track.isLiveRadio) return "radio_${track.id}"
         var cleanedTitle = track.title.lowercase()
@@ -477,18 +557,28 @@ object MusicOnlineSearchService {
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
         if (encoded.isBlank()) return emptyList()
 
-        val tasks = SAAVN_HOSTS.map { host ->
+        val privateBase = BuildConfig.NAXORA_RESOLVER_URL.trim().removeSuffix("/")
+        val prioritizedHosts = buildList {
+            if (privateBase.startsWith("https://")) add(privateBase)
+            addAll(orderedHealthyHosts(SAAVN_HOSTS))
+        }
+
+        val tasks = prioritizedHosts.map { host ->
             suspend {
-                val urls = listOf(
-                    "$host/api/search/songs?query=$encoded&limit=$limit",
-                    "$host/search/songs?query=$encoded&limit=$limit"
-                )
+                val urls = if (host == privateBase) {
+                    listOf("$host/saavn/search?query=$encoded&limit=$limit")
+                } else {
+                    listOf(
+                        "$host/api/search/songs?query=$encoded&limit=$limit",
+                        "$host/search/songs?query=$encoded&limit=$limit"
+                    )
+                }
                 var found: List<MusicTrack> = emptyList()
                 for (url in urls) {
                     try {
                         val req = Request.Builder()
                             .url(url)
-                            .header("User-Agent", "WebNexusMusic/1.0")
+                            .header("User-Agent", "NaxoraMusic/1.0")
                             .build()
                         val parsed = client.newCall(req).execute().use { resp ->
                             if (!resp.isSuccessful) return@use emptyList()
@@ -497,10 +587,12 @@ object MusicOnlineSearchService {
                             parseSaavnSongsJson(body)
                         }
                         if (parsed.isNotEmpty()) {
+                            markHostSuccess(host)
                             found = parsed
                             break
                         }
                     } catch (_: Exception) {
+                        markHostFailure(host)
                     }
                 }
                 found
@@ -515,7 +607,7 @@ object MusicOnlineSearchService {
         return try {
             val req = Request.Builder()
                 .url("https://itunes.apple.com/search?term=$encoded&country=$country&media=music&entity=song&limit=$limit")
-                .header("User-Agent", "WebNexusMusic/1.0")
+                .header("User-Agent", "NaxoraMusic/1.0")
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return emptyList()
@@ -541,7 +633,7 @@ object MusicOnlineSearchService {
                 try {
                     val req = Request.Builder()
                         .url(url)
-                        .header("User-Agent", "WebNexusMusic/1.0")
+                        .header("User-Agent", "NaxoraMusic/1.0")
                         .build()
                     val parsed = client.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) return@use emptyList()
@@ -696,7 +788,7 @@ object MusicOnlineSearchService {
                     try {
                         val req = Request.Builder()
                             .url(url)
-                            .header("User-Agent", "WebNexusMusic/1.0")
+                            .header("User-Agent", "NaxoraMusic/1.0")
                             .build()
                         val parsed = client.newCall(req).execute().use { resp ->
                             if (!resp.isSuccessful) return@use emptyList()
@@ -720,7 +812,7 @@ object MusicOnlineSearchService {
                 try {
                     val req = Request.Builder()
                         .url("$host/api/v1/search?q=$encoded&type=video")
-                        .header("User-Agent", "WebNexusMusic/1.0")
+                        .header("User-Agent", "NaxoraMusic/1.0")
                         .build()
                     client.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) return@use emptyList()
@@ -750,7 +842,7 @@ object MusicOnlineSearchService {
                 try {
                     val req = Request.Builder()
                         .url(url)
-                        .header("User-Agent", "WebNexusMusic/1.0")
+                        .header("User-Agent", "NaxoraMusic/1.0")
                         .build()
                     val parsed = client.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) return@use emptyList()
@@ -769,7 +861,7 @@ object MusicOnlineSearchService {
             try {
                 val req = Request.Builder()
                     .url("$host/api/v1/search?q=$encoded&type=video")
-                    .header("User-Agent", "WebNexusMusic/1.0")
+                    .header("User-Agent", "NaxoraMusic/1.0")
                     .build()
                 val parsed = client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use emptyList()
@@ -928,7 +1020,7 @@ object MusicOnlineSearchService {
             try {
                 val req = Request.Builder()
                     .url("$host/streams/$cleanId")
-                    .header("User-Agent", "WebNexusMusic/1.0")
+                    .header("User-Agent", "NaxoraMusic/1.0")
                     .build()
                 val streamUrl = client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use null
@@ -949,7 +1041,7 @@ object MusicOnlineSearchService {
             try {
                 val req = Request.Builder()
                     .url("$host/api/v1/videos/$cleanId")
-                    .header("User-Agent", "WebNexusMusic/1.0")
+                    .header("User-Agent", "NaxoraMusic/1.0")
                     .build()
                 val streamUrl = client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use null
@@ -1037,7 +1129,7 @@ object MusicOnlineSearchService {
             try {
                 val req = Request.Builder()
                     .url("$host$pathSuffix")
-                    .header("User-Agent", "WebNexusMusic/1.0")
+                    .header("User-Agent", "NaxoraMusic/1.0")
                     .build()
                 val parsed = client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use null
@@ -1050,7 +1142,7 @@ object MusicOnlineSearchService {
                     val tagPath = "/json/stations/bytag/$encoded?hidebroken=true&order=clickcount&reverse=true&limit=$limit"
                     val tagReq = Request.Builder()
                         .url("$host$tagPath")
-                        .header("User-Agent", "WebNexusMusic/1.0")
+                        .header("User-Agent", "NaxoraMusic/1.0")
                         .build()
                     val byTagFallback = client.newCall(tagReq).execute().use { resp ->
                         if (!resp.isSuccessful) emptyList()
@@ -1222,12 +1314,13 @@ object MusicOnlineSearchService {
             return@withContext cached.first
         }
 
-        val tasks = PIPED_HOSTS.map { host ->
-            suspend {
+        val privateBase = BuildConfig.NAXORA_RESOLVER_URL.trim().removeSuffix("/")
+        val privateTask = if (privateBase.startsWith("https://")) {
+            listOf(suspend {
                 try {
                     val req = Request.Builder()
-                        .url("$host/streams/$videoId")
-                        .header("User-Agent", "WebNexusMusic/1.0")
+                        .url("$privateBase/yt/streams/$videoId")
+                        .header("User-Agent", "NaxoraMusic/1.0")
                         .build()
                     val url = client.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) null
@@ -1237,20 +1330,48 @@ object MusicOnlineSearchService {
                 } catch (_: Exception) {
                     emptyList()
                 }
+            })
+        } else {
+            emptyList()
+        }
+
+        val tasks = privateTask + orderedHealthyHosts(PIPED_HOSTS).map { host ->
+            suspend {
+                try {
+                    val req = Request.Builder()
+                        .url("$host/streams/$videoId")
+                        .header("User-Agent", "NaxoraMusic/1.0")
+                        .build()
+                    val url = client.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) null
+                        else parsePipedAudioStreamsJson(resp.body?.string().orEmpty())
+                    }
+                    if (!url.isNullOrBlank()) {
+                        markHostSuccess(host)
+                        listOf(url)
+                    } else emptyList()
+                } catch (_: Exception) {
+                    markHostFailure(host)
+                    emptyList()
+                }
             }
-        } + INVIDIOUS_HOSTS.map { host ->
+        } + orderedHealthyHosts(INVIDIOUS_HOSTS).map { host ->
             suspend {
                 try {
                     val req = Request.Builder()
                         .url("$host/api/v1/videos/$videoId")
-                        .header("User-Agent", "WebNexusMusic/1.0")
+                        .header("User-Agent", "NaxoraMusic/1.0")
                         .build()
                     val url = client.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) null
                         else parseInvidiousAudioStreamsJson(resp.body?.string().orEmpty())
                     }
-                    if (!url.isNullOrBlank()) listOf(url) else emptyList()
+                    if (!url.isNullOrBlank()) {
+                        markHostSuccess(host)
+                        listOf(url)
+                    } else emptyList()
                 } catch (_: Exception) {
+                    markHostFailure(host)
                     emptyList()
                 }
             }
@@ -1266,16 +1387,29 @@ object MusicOnlineSearchService {
     }
 
     /**
-     * Background pre-warmer for upcoming `webyt://` tracks in the playback queue
-     * so pressing Next starts playing instantaneously.
+     * Background pre-warmer for upcoming tracks in the playback queue:
+     * 1) Pre-resolves `webyt://` YouTube streams so Next starts instantaneously.
+     * 2) Upgrades any non-full (30s preview) upcoming track to a full stream via [registerStreamUpgrade].
      */
     suspend fun prewarmTrackStreams(tracks: List<MusicTrack>) = withContext(Dispatchers.IO) {
         tracks.asSequence()
-            .mapNotNull { it.previewAudioUrl }
-            .filter { it.startsWith(WEBYT_SCHEME) }
-            .take(2)
-            .forEach { raw ->
-                runCatching { resolveFinalStreamUrl(raw, false) }
+            .take(3)
+            .forEach { track ->
+                val raw = track.previewAudioUrl.orEmpty()
+                when {
+                    raw.startsWith(WEBYT_SCHEME) -> {
+                        runCatching { resolveFinalStreamUrl(raw, false) }
+                    }
+                    !track.isFullStream && !track.isLiveRadio && raw.startsWith("http") -> {
+                        runCatching {
+                            if (lookupUpgradedStreamUrl(raw) == null) {
+                                findFirstPlayableFullStream(track.title, track.artist)?.let { fullUrl ->
+                                    registerStreamUpgrade(raw, fullUrl)
+                                }
+                            }
+                        }
+                    }
+                }
             }
     }
 
@@ -1284,7 +1418,7 @@ object MusicOnlineSearchService {
         return try {
             val req = Request.Builder()
                 .url("https://api.audius.co")
-                .header("User-Agent", "WebNexusMusic/1.0")
+                .header("User-Agent", "NaxoraMusic/1.0")
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return FALLBACK_AUDIUS_HOST
@@ -1308,7 +1442,7 @@ object MusicOnlineSearchService {
         return try {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "WebNexusMusic/1.0")
+                .header("User-Agent", "NaxoraMusic/1.0")
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return emptyList()
@@ -1331,7 +1465,7 @@ object MusicOnlineSearchService {
                 "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=year&rows=${maxDocs + 3}&output=json"
             val req = Request.Builder()
                 .url(searchUrl)
-                .header("User-Agent", "WebNexusMusic/1.0")
+                .header("User-Agent", "NaxoraMusic/1.0")
                 .build()
             val docs = client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use emptyList()
@@ -1353,7 +1487,7 @@ object MusicOnlineSearchService {
         return try {
             val req = Request.Builder()
                 .url("https://archive.org/metadata/${doc.identifier}/files")
-                .header("User-Agent", "WebNexusMusic/1.0")
+                .header("User-Agent", "NaxoraMusic/1.0")
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return null

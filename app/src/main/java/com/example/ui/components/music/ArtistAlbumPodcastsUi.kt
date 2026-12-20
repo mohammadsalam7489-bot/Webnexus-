@@ -100,18 +100,32 @@ fun ArtistProfileSheet(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (!bundle?.artworkUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = bundle?.artworkUrl,
+                        contentDescription = "$artistName portrait",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = artistName,
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = TextPrimary
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = bundle?.bioTagline ?: "Loading artist catalog...",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Button(
@@ -136,13 +150,30 @@ fun ArtistProfileSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     CircularProgressIndicator(color = VerifiedGreen, modifier = Modifier.size(20.dp))
-                    Text("Loading ${artistName}'s tracks & albums...", color = TextSecondary)
+                    Text("Loading ${artistName}'s tracks & bio...", color = TextSecondary)
                 }
             } else if (bundle != null) {
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 460.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (!bundle.biography.isNullOrBlank()) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MidnightSurfaceElevated,
+                                border = BorderStroke(1.dp, MidnightBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = bundle.biography,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        }
+                    }
                     if (bundle.topTracks.isNotEmpty()) {
                         item {
                             Button(

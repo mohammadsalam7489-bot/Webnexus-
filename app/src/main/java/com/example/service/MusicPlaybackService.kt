@@ -27,9 +27,16 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -53,119 +60,157 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.io.File
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * Foreground Media3 [MediaSessionService] that keeps WebNexus Music playing when
- * the app is backgrounded or screen-locked, and exposes Spotify-style system
- * notification bar & lock screen controls plus a live [RGB] On/Off toggle button
- * and a reliable Companion RGB control notification.
+ * Foreground Media3 [MediaSessionService] powering Naxora Music with:
+ * - Persistent 150 MB disk [SimpleCache] so queued/replayed songs start with near-zero buffering.
+ * - True Dual-Deck (A + B) Equal-Power DJ Overlap Crossfade (`3s` / `5s` / `8s`) while preserving
+ *   full queue, system notification, lock screen controls, and Hardware EQ re-attachment.
+ * - Voice-assistant & AI DJ smooth audio ducking + Companion RGB notification controls.
  */
+@OptIn(UnstableApi::class)
 class MusicPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var lastRgbNotificationFingerprint: String? = null
 
-    @OptIn(UnstableApi::class)
+    private var streamCache: SimpleCache? = null
+    private lateinit var deckA: ExoPlayer
+    private lateinit var deckB: ExoPlayer
+    private lateinit var activeDeck: ExoPlayer
+    private lateinit var standbyDeck: ExoPlayer
+    private var activeDeckListener: Player.Listener? = null
+
+    private var crossfadeActive: Boolean = false
+    private var crossfadeStartWallMs: Long = 0L
+    private var crossfadeDurationMs: Long = 0L
+    private var crossfadeOutgoingMediaId: String? = null
+
+    private val musicAudioAttributes = AudioAttributes.Builder()
+        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        .setUsage(C.USAGE_MEDIA)
+        .build()
+
     override fun onCreate() {
         super.onCreate()
         ensureRgbCompanionChannel()
         MusicAudioFxController.init(this)
 
+        val cacheDir = File(cacheDir, STREAM_CACHE_DIR).apply { mkdirs() }
+        streamCache = runCatching {
+            SimpleCache(
+                cacheDir,
+                LeastRecentlyUsedCacheEvictor(MAX_STREAM_CACHE_BYTES),
+                StandaloneDatabaseProvider(this)
+            )
+        }.getOrNull()
+
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("WebNexusMusic/1.0")
+            .setUserAgent("NaxoraMusic/1.0")
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(6_000)
             .setReadTimeoutMs(8_000)
 
-        val baseDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
-        val resolvingDataSourceFactory = ResolvingDataSource.Factory(baseDataSourceFactory) { dataSpec ->
+        val directDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
+        val cachedHttpFactory = streamCache?.let { cache ->
+            CacheDataSource.Factory()
+                .setCache(cache)
+                .setUpstreamDataSourceFactory(httpDataSourceFactory)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        }
+
+        // Route progressive HTTP audio streams through SimpleCache while keeping local files & HLS direct
+        val smartCacheRoutingFactory = DataSource.Factory {
+            val direct = directDataSourceFactory.createDataSource()
+            val cached = cachedHttpFactory?.createDataSource()
+            object : DataSource {
+                private var delegate: DataSource = direct
+
+                override fun addTransferListener(transferListener: TransferListener) {
+                    direct.addTransferListener(transferListener)
+                    cached?.addTransferListener(transferListener)
+                }
+
+                override fun open(dataSpec: DataSpec): Long {
+                    val uriStr = dataSpec.uri.toString().lowercase()
+                    val isHttp = uriStr.startsWith("http://") || uriStr.startsWith("https://")
+                    val isLiveOrPlaylist = uriStr.contains(".m3u8") || uriStr.contains(".pls") ||
+                        uriStr.contains("radio") || uriStr.contains("stream?")
+                    delegate = if (isHttp && !isLiveOrPlaylist && cached != null) cached else direct
+                    return delegate.open(dataSpec)
+                }
+
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                    delegate.read(buffer, offset, length)
+
+                override fun getUri(): Uri? = delegate.uri
+
+                override fun getResponseHeaders(): Map<String, List<String>> = delegate.responseHeaders
+
+                override fun close() {
+                    delegate.close()
+                }
+            }
+        }
+
+        val resolvingDataSourceFactory = ResolvingDataSource.Factory(smartCacheRoutingFactory) { dataSpec ->
             val rawUri = dataSpec.uri.toString()
-            if (rawUri.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
-                val videoId = rawUri.removePrefix(MusicOnlineSearchService.WEBYT_SCHEME)
+            val upgraded = MusicOnlineSearchService.lookupUpgradedStreamUrl(rawUri)
+            val candidateUri = upgraded ?: rawUri
+            if (candidateUri.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                val videoId = candidateUri.removePrefix(MusicOnlineSearchService.WEBYT_SCHEME)
                 val resolved = MusicOnlineSearchService.resolveWebYtStreamUrlBlocking(videoId)
                 if (!resolved.isNullOrBlank() && (resolved.startsWith("https://") || resolved.startsWith("http://"))) {
                     dataSpec.withUri(Uri.parse(resolved))
                 } else {
                     dataSpec
                 }
+            } else if (candidateUri != rawUri && (candidateUri.startsWith("https://") || candidateUri.startsWith("http://"))) {
+                dataSpec.withUri(Uri.parse(candidateUri))
             } else {
                 dataSpec
             }
         }
 
-        val snappyLoadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                /* minBufferMs = */ 15_000,
-                /* maxBufferMs = */ 45_000,
-                /* bufferForPlaybackMs = */ 900,
-                /* bufferForPlaybackAfterRebufferMs = */ 1_800
-            )
-            .build()
+        fun buildDeckPlayer(handleFocus: Boolean): ExoPlayer {
+            val snappyLoadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    /* minBufferMs = */ 15_000,
+                    /* maxBufferMs = */ 45_000,
+                    /* bufferForPlaybackMs = */ 900,
+                    /* bufferForPlaybackAfterRebufferMs = */ 1_800
+                )
+                .build()
 
-        val player = ExoPlayer.Builder(this)
-            .setLoadControl(snappyLoadControl)
-            .setMediaSourceFactory(
-                DefaultMediaSourceFactory(this).setDataSourceFactory(resolvingDataSourceFactory)
-            )
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .setUsage(C.USAGE_MEDIA)
-                    .build(),
-                /* handleAudioFocus = */ true
-            )
-            .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
-            .build()
-            .apply {
-                repeatMode = Player.REPEAT_MODE_OFF
-                addListener(object : Player.Listener {
-                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-                            MusicSleepTimerManager.consumeStopAfterCurrentTrackIfArmed()
-                        }
-                        syncPlaybackSnapshot(this@apply)
-                        updateRgbCompanionNotification()
-                    }
+            return ExoPlayer.Builder(this)
+                .setLoadControl(snappyLoadControl)
+                .setMediaSourceFactory(
+                    DefaultMediaSourceFactory(this).setDataSourceFactory(resolvingDataSourceFactory)
+                )
+                .setAudioAttributes(musicAudioAttributes, /* handleAudioFocus = */ handleFocus)
+                .setHandleAudioBecomingNoisy(handleFocus)
+                .setWakeMode(C.WAKE_MODE_NETWORK)
+                .build()
+                .apply {
+                    repeatMode = Player.REPEAT_MODE_OFF
+                }
+        }
 
-                    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-                        syncPlaybackSnapshot(this@apply)
-                        updateRgbCompanionNotification()
-                    }
+        deckA = buildDeckPlayer(handleFocus = true)
+        deckB = buildDeckPlayer(handleFocus = false)
+        activeDeck = deckA
+        standbyDeck = deckB
 
-                    override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        syncPlaybackSnapshot(this@apply)
-                        updateRgbCompanionNotification()
-                    }
-
-                    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                        syncPlaybackSnapshot(this@apply)
-                        updateRgbCompanionNotification()
-                    }
-
-                    override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                        MusicAudioFxController.attachToAudioSession(this@MusicPlaybackService, audioSessionId)
-                    }
-
-                    override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (playbackState == Player.STATE_READY) {
-                            MusicAudioFxController.attachToAudioSession(
-                                this@MusicPlaybackService,
-                                this@apply.audioSessionId
-                            )
-                        }
-                        if (playbackState == Player.STATE_ENDED) {
-                            MusicSleepTimerManager.consumeStopAfterCurrentTrackIfArmed()
-                        }
-                        syncPlaybackSnapshot(this@apply)
-                        updateRgbCompanionNotification()
-                    }
-                })
-            }
-
+        attachActiveDeckListener(activeDeck)
         MusicSleepTimerManager.attachPauseCallback {
-            player.pause()
+            cancelActiveCrossfade(restoreActiveVolume = true)
+            activeDeck.pause()
         }
 
         val rgbCommand = SessionCommand(CUSTOM_COMMAND_RGB_SHOW, Bundle.EMPTY)
@@ -221,7 +266,7 @@ class MusicPlaybackService : MediaSessionService() {
         }
 
         val sessionContext = createCarConnectionSafeContext(this)
-        mediaSession = MediaSession.Builder(sessionContext, player)
+        mediaSession = MediaSession.Builder(sessionContext, activeDeck)
             .setSessionActivity(
                 if (MusicRgbStateHolder.isRgbShowActive.value) {
                     buildOpenRgbPendingIntent()
@@ -249,59 +294,218 @@ class MusicPlaybackService : MediaSessionService() {
                 updateRgbCompanionNotification()
             }
         }
-        // Power-aware Smooth Crossfade + AI DJ ducking volume envelope
+
+        // Dual-Deck Equal-Power DJ Crossfade + AI DJ / Voice Assistant Ducking loop
         serviceScope.launch {
-            var lastAppliedVolume = -1f
+            var lastAppliedActiveVolume = -1f
             while (true) {
-                val activePlayer = mediaSession?.player
                 val duckFactor = MusicAudioFxController.djDuckFactor.value
                 val crossfadeSec = MusicAudioFxController.state.value.crossfadeSeconds
-                var fadeEnvelope = 1.0f
-                var nextDelayMs = 1_000L
+                var nextDelayMs = if (duckFactor < 0.99f) 180L else 750L
 
-                if (activePlayer != null && activePlayer.isPlaying) {
-                    val isDucking = duckFactor < 0.99f
-                    if (crossfadeSec > 0) {
-                        val item = activePlayer.currentMediaItem
-                        val isLive = MusicMediaMapper.fromMediaItem(item)?.isLiveRadio == true
-                        val hasNext = activePlayer.hasNextMediaItem()
-                        if (!isLive && hasNext) {
+                val current = activeDeck
+                if (current.isPlaying) {
+                    if (crossfadeActive) {
+                        val elapsed = (System.currentTimeMillis() - crossfadeStartWallMs).coerceAtLeast(0L)
+                        val durMs = crossfadeDurationMs.coerceAtLeast(1_000L)
+                        val progress = (elapsed.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
+                        val remainingOnOutgoing = if (current.duration > 0L) {
+                            (current.duration - current.currentPosition).coerceAtLeast(0L)
+                        } else {
+                            Long.MAX_VALUE
+                        }
+
+                        if (progress >= 0.98f || remainingOnOutgoing <= 120L || current.playbackState == Player.STATE_ENDED) {
+                            completeCrossfadeHandover(duckFactor)
+                            lastAppliedActiveVolume = -1f
+                            nextDelayMs = 250L
+                        } else {
+                            // Equal-power sin/cos DJ crossfade curve keeps total perceived loudness flat
+                            val angle = progress * (PI / 2.0)
+                            val outVol = (cos(angle).toFloat() * duckFactor).coerceIn(0.0f, 1.0f)
+                            val inVol = (sin(angle).toFloat() * duckFactor).coerceIn(0.0f, 1.0f)
+                            current.volume = outVol
+                            standbyDeck.volume = inVol
+                            lastAppliedActiveVolume = outVol
+                            nextDelayMs = 60L
+                        }
+                    } else {
+                        val isLive = MusicMediaMapper.fromMediaItem(current.currentMediaItem)?.isLiveRadio == true
+                        val nextIdx = current.nextMediaItemIndex
+                        if (crossfadeSec > 0 && !isLive && nextIdx != C.INDEX_UNSET) {
                             val fadeMs = crossfadeSec * 1000L
-                            val pos = activePlayer.currentPosition.coerceAtLeast(0L)
-                            val dur = activePlayer.duration
-                            if (dur > fadeMs * 2 && pos >= 0L) {
+                            val dur = current.duration
+                            val pos = current.currentPosition.coerceAtLeast(0L)
+                            val currentId = current.currentMediaItem?.mediaId
+                            if (dur > fadeMs * 2 + 2_000L && pos >= 0L) {
                                 val remaining = dur - pos
-                                if (remaining in 0L..fadeMs) {
-                                    fadeEnvelope = (remaining.toFloat() / fadeMs.toFloat()).coerceIn(0.12f, 1.0f)
-                                    nextDelayMs = 180L
-                                } else if (pos < 1_200L) {
-                                    fadeEnvelope = (pos.toFloat() / 1_200f).coerceIn(0.35f, 1.0f)
-                                    nextDelayMs = 180L
+                                if (remaining in 150L..fadeMs && currentId != crossfadeOutgoingMediaId) {
+                                    beginDualDeckCrossfade(nextIdx = nextIdx, fadeMs = fadeMs, outgoingId = currentId)
+                                    nextDelayMs = 60L
                                 } else if (remaining <= fadeMs + 2_500L) {
-                                    nextDelayMs = 250L
-                                } else {
-                                    nextDelayMs = 900L
+                                    nextDelayMs = 150L
                                 }
                             }
                         }
-                    }
-                    if (isDucking) {
-                        nextDelayMs = minOf(nextDelayMs, 220L)
-                    }
-                    val targetVolume = (fadeEnvelope * duckFactor).coerceIn(0.05f, 1.0f)
-                    if (kotlin.math.abs(targetVolume - lastAppliedVolume) > 0.01f) {
-                        activePlayer.volume = targetVolume
-                        lastAppliedVolume = targetVolume
+
+                        if (!crossfadeActive) {
+                            val targetVolume = duckFactor.coerceIn(0.05f, 1.0f)
+                            if (abs(targetVolume - lastAppliedActiveVolume) > 0.01f) {
+                                current.volume = targetVolume
+                                lastAppliedActiveVolume = targetVolume
+                            }
+                        }
                     }
                 } else {
-                    if (activePlayer != null && kotlin.math.abs(1.0f - lastAppliedVolume) > 0.01f) {
-                        activePlayer.volume = 1.0f
-                        lastAppliedVolume = 1.0f
+                    if (crossfadeActive) {
+                        cancelActiveCrossfade(restoreActiveVolume = true)
                     }
-                    nextDelayMs = 1_200L
+                    val targetVolume = duckFactor.coerceIn(0.05f, 1.0f)
+                    if (abs(targetVolume - lastAppliedActiveVolume) > 0.01f) {
+                        current.volume = targetVolume
+                        lastAppliedActiveVolume = targetVolume
+                    }
+                    nextDelayMs = 900L
                 }
+
                 delay(nextDelayMs)
             }
+        }
+    }
+
+    private fun attachActiveDeckListener(target: ExoPlayer) {
+        activeDeckListener?.let { prevListener ->
+            runCatching { deckA.removeListener(prevListener) }
+            runCatching { deckB.removeListener(prevListener) }
+        }
+        val listener = object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    cancelActiveCrossfade(restoreActiveVolume = true)
+                } else {
+                    MusicSleepTimerManager.consumeStopAfterCurrentTrackIfArmed()
+                }
+                syncPlaybackSnapshot(target)
+                updateRgbCompanionNotification()
+            }
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+                    cancelActiveCrossfade(restoreActiveVolume = true)
+                }
+                syncPlaybackSnapshot(target)
+                updateRgbCompanionNotification()
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!isPlaying && crossfadeActive) {
+                    cancelActiveCrossfade(restoreActiveVolume = true)
+                }
+                syncPlaybackSnapshot(target)
+                updateRgbCompanionNotification()
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && crossfadeActive) {
+                    cancelActiveCrossfade(restoreActiveVolume = true)
+                }
+                syncPlaybackSnapshot(target)
+                updateRgbCompanionNotification()
+            }
+
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                if (target === activeDeck) {
+                    MusicAudioFxController.attachToAudioSession(this@MusicPlaybackService, audioSessionId)
+                }
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY && target === activeDeck) {
+                    MusicAudioFxController.attachToAudioSession(
+                        this@MusicPlaybackService,
+                        target.audioSessionId
+                    )
+                }
+                if (playbackState == Player.STATE_ENDED && target === activeDeck) {
+                    if (crossfadeActive) {
+                        completeCrossfadeHandover(MusicAudioFxController.djDuckFactor.value)
+                    } else {
+                        MusicSleepTimerManager.consumeStopAfterCurrentTrackIfArmed()
+                    }
+                }
+                syncPlaybackSnapshot(target)
+                updateRgbCompanionNotification()
+            }
+        }
+        activeDeckListener = listener
+        target.addListener(listener)
+    }
+
+    private fun beginDualDeckCrossfade(nextIdx: Int, fadeMs: Long, outgoingId: String?) {
+        val current = activeDeck
+        val incoming = standbyDeck
+        val count = current.mediaItemCount
+        if (nextIdx !in 0 until count) return
+
+        val queueItems = (0 until count).map { idx -> current.getMediaItemAt(idx) }
+        val nextItemTrack = MusicMediaMapper.fromMediaItem(queueItems[nextIdx])
+        if (nextItemTrack?.isLiveRadio == true) return
+
+        crossfadeActive = true
+        crossfadeStartWallMs = System.currentTimeMillis()
+        crossfadeDurationMs = fadeMs
+        crossfadeOutgoingMediaId = outgoingId
+
+        incoming.setAudioAttributes(musicAudioAttributes, /* handleAudioFocus = */ false)
+        incoming.setHandleAudioBecomingNoisy(false)
+        incoming.shuffleModeEnabled = current.shuffleModeEnabled
+        incoming.repeatMode = current.repeatMode
+        incoming.playbackParameters = current.playbackParameters
+        incoming.volume = 0f
+        incoming.setMediaItems(queueItems, nextIdx, 0L)
+        incoming.prepare()
+        incoming.play()
+    }
+
+    private fun completeCrossfadeHandover(duckFactor: Float) {
+        if (!crossfadeActive) return
+        val outgoing = activeDeck
+        val incoming = standbyDeck
+
+        crossfadeActive = false
+        crossfadeOutgoingMediaId = null
+
+        outgoing.volume = 0f
+        outgoing.pause()
+        outgoing.clearMediaItems()
+        outgoing.setAudioAttributes(musicAudioAttributes, /* handleAudioFocus = */ false)
+        outgoing.setHandleAudioBecomingNoisy(false)
+
+        incoming.setAudioAttributes(musicAudioAttributes, /* handleAudioFocus = */ true)
+        incoming.setHandleAudioBecomingNoisy(true)
+        incoming.volume = duckFactor.coerceIn(0.05f, 1.0f)
+
+        activeDeck = incoming
+        standbyDeck = outgoing
+        attachActiveDeckListener(activeDeck)
+        mediaSession?.setPlayer(activeDeck)
+        MusicAudioFxController.attachToAudioSession(this, activeDeck.audioSessionId)
+        MusicSleepTimerManager.consumeStopAfterCurrentTrackIfArmed()
+        syncPlaybackSnapshot(activeDeck)
+        updateRgbCompanionNotification()
+    }
+
+    private fun cancelActiveCrossfade(restoreActiveVolume: Boolean) {
+        if (!crossfadeActive) return
+        crossfadeActive = false
+        crossfadeOutgoingMediaId = null
+        runCatching {
+            standbyDeck.volume = 0f
+            standbyDeck.pause()
+            standbyDeck.clearMediaItems()
+        }
+        if (restoreActiveVolume) {
+            activeDeck.volume = MusicAudioFxController.djDuckFactor.value.coerceIn(0.05f, 1.0f)
         }
     }
 
@@ -320,7 +524,6 @@ class MusicPlaybackService : MediaSessionService() {
         return mediaSession
     }
 
-    @OptIn(UnstableApi::class)
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
         if (player == null ||
@@ -334,14 +537,20 @@ class MusicPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        cancelActiveCrossfade(restoreActiveVolume = false)
         cancelRgbCompanionNotification()
         serviceScope.cancel()
         MusicSleepTimerManager.detachPauseCallback()
         MusicAudioFxController.release()
         mediaSession?.run {
-            player.release()
             release()
             mediaSession = null
+        }
+        runCatching { deckA.release() }
+        runCatching { deckB.release() }
+        runCatching {
+            streamCache?.release()
+            streamCache = null
         }
         super.onDestroy()
     }
@@ -471,9 +680,9 @@ class MusicPlaybackService : MediaSessionService() {
     }
 
     private fun updateRgbCompanionNotification() {
-        val player = mediaSession?.player
+        val player = activeDeck
         val isActive = MusicRgbStateHolder.isRgbShowActive.value
-        val hasLoadedTrack = player != null && player.mediaItemCount > 0 && player.playbackState != Player.STATE_IDLE
+        val hasLoadedTrack = player.mediaItemCount > 0 && player.playbackState != Player.STATE_IDLE
         if (!hasLoadedTrack && !isActive) {
             cancelRgbCompanionNotification()
             return
@@ -487,7 +696,7 @@ class MusicPlaybackService : MediaSessionService() {
 
         val rgbConfig = CarRgbPrefsStore.load(this)
         val activeStyleLabel = if (rgbConfig.useGalleryLogo) "Custom PNG" else rgbConfig.edition.title
-        val trackTitle = player?.currentMediaItem?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() }
+        val trackTitle = player.currentMediaItem?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() }
         val fingerprint = "$isActive|$activeStyleLabel|${rgbConfig.powerMode.id}|${trackTitle.orEmpty()}"
         if (fingerprint == lastRgbNotificationFingerprint) {
             return
@@ -541,12 +750,6 @@ class MusicPlaybackService : MediaSessionService() {
         }
     }
 
-    /**
-     * Prevents Media3's [AndroidAutoConnectionStateObserver] from querying
-     * `content://androidx.car.app.connection` on non-Android-Auto devices/emulators
-     * (which causes ActivityThread to log "Failed to find provider info"), while leaving
-     * real Android Auto devices untouched.
-     */
     private fun createCarConnectionSafeContext(base: Context): Context {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return base
         val providerPresent = runCatching {
@@ -632,6 +835,8 @@ class MusicPlaybackService : MediaSessionService() {
         const val ACTION_SHOW_RGB_CUSTOMIZER = "com.example.action.SHOW_RGB_CUSTOMIZER"
         const val ACTION_TURN_OFF_RGB = "com.example.action.TURN_OFF_RGB"
         const val CUSTOM_COMMAND_RGB_SHOW = "com.example.action.RGB_SHOW"
+        private const val STREAM_CACHE_DIR = "naxora_stream_cache"
+        private const val MAX_STREAM_CACHE_BYTES = 150L * 1024L * 1024L
         private const val CAR_CONNECTION_AUTHORITY = "androidx.car.app.connection"
         private const val LEGACY_RGB_CHANNEL_ID = "webnexus_rgb_control_channel"
         private const val RGB_COMPANION_CHANNEL_ID = "webnexus_rgb_control_v2"

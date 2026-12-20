@@ -2,45 +2,45 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Core Luxury Obsidian Palette
-val MidnightBg = Color(0xFF040711)
-val MidnightSurface = Color(0xFF090E1C)
-val MidnightSurfaceElevated = Color(0xFF0F1629)
-val MidnightSurfaceHigh = Color(0xFF162038)
-val MidnightGlass = Color(0xD90E1526)
-val MidnightBorder = Color(0x22FFFFFF)
-val MidnightBorderBright = Color(0x4038E8FF)
+// Authentic Spotify Dark Charcoal Palette
+val MidnightBg = Color(0xFF121212)
+val MidnightSurface = Color(0xFF181818)
+val MidnightSurfaceElevated = Color(0xFF242424)
+val MidnightSurfaceHigh = Color(0xFF2A2A2A)
+val MidnightGlass = Color(0xEE121212)
+val MidnightBorder = Color(0x18FFFFFF)
+val MidnightBorderBright = Color(0x33FFFFFF)
 
-// Platinum Cyan, Champagne Gold & Soft Violet Accents
-val ElectricCyan = Color(0xFF2CE6FF)
-val ElectricCyanDim = Color(0xFF00B4D8)
-val ElectricCyanContainer = Color(0xFF0B2738)
+// Spotify Vivid Green & Accent Highlights
+val ElectricCyan = Color(0xFF539DF3)
+val ElectricCyanDim = Color(0xFF1E78E8)
+val ElectricCyanContainer = Color(0xFF18263A)
 val SoftViolet = Color(0xFFA77BFF)
-val SoftVioletDeep = Color(0xFF7C4DFF)
-val SoftVioletContainer = Color(0xFF1E163A)
+val SoftVioletDeep = Color(0xFF450AF5)
+val SoftVioletContainer = Color(0xFF241A3D)
 
-// Champagne Luxury Gold Tokens
+// Subtle Hairlines & Secondary Accents
 val ChampagneGold = Color(0xFFE7C274)
 val ChampagneGoldDim = Color(0xFFC59B47)
 val ChampagneGoldBg = Color(0x1EE7C274)
-val LuxuryHairline = Color(0x1AFFFFFF)
-val LuxuryGoldHairline = Color(0x3CE7C274)
+val LuxuryHairline = Color(0x14FFFFFF)
+val LuxuryGoldHairline = Color(0x2EFFFFFF)
 
-// Semantic Status Colors
-val VerifiedGreen = Color(0xFF24E38B)
-val VerifiedGreenBg = Color(0x1C24E38B)
+// Semantic Status Colors (Spotify #1ED760 Green)
+val VerifiedGreen = Color(0xFF1ED760)
+val VerifiedGreenBg = Color(0x241ED760)
 val OfficialGold = Color(0xFFEFC66D)
 val OfficialGoldBg = Color(0x1EEFC66D)
 val UnverifiedAmber = Color(0xFFFFA54F)
 val UnverifiedAmberBg = Color(0x1EFFA54F)
-val ErrorCoral = Color(0xFFFF5C7A)
-val ErrorCoralBg = Color(0x20FF5C7A)
+val ErrorCoral = Color(0xFFE91429)
+val ErrorCoralBg = Color(0x24E91429)
 
-// Text Hierarchy
-val TextPrimary = Color(0xFFF5F7FC)
-val TextSecondary = Color(0xFFA8B3CE)
-val TextMuted = Color(0xFF6B7794)
-val TextOnAccent = Color(0xFF041017)
+// Spotify Text Hierarchy
+val TextPrimary = Color(0xFFFFFFFF)
+val TextSecondary = Color(0xFFB3B3B3)
+val TextMuted = Color(0xFF8E8E8E)
+val TextOnAccent = Color(0xFF000000)
 
 // Netflix Cinema Accents
 val NetflixRed = Color(0xFFE50914)

@@ -1,4 +1,4 @@
-name: Build & Release WebNexus APK
+name: Build & Release Naxora Music APK
 
 on:
   push:
@@ -86,9 +86,11 @@ jobs:
           fi
 
       - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --tests "com.example.WebNexusUnitTest" --tests "com.example.ExampleUnitTest" --tests "com.example.AppUpdateCheckerTest" --tests "com.example.MusicPillarsUnitTest" --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Build installable APK
+        env:
+          NAXORA_RESOLVER_URL: ${{ secrets.NAXORA_RESOLVER_URL }}
         run: ./gradlew :app:assembleDebug --no-daemon
 
       - name: Package APK with version metadata
@@ -97,7 +99,7 @@ jobs:
           BUILD_NUM="${{ github.run_number }}"
           TIMESTAMP="$(date -u +%Y%m%d%H%M%S)"
           RELEASE_TAG="v1.0.${BUILD_NUM}-${TIMESTAMP}"
-          APK_NAME="WebNexus-${RELEASE_TAG}.apk"
+          APK_NAME="NaxoraMusic-${RELEASE_TAG}.apk"
 
           mkdir -p release-assets
           cp app/build/outputs/apk/debug/app-debug.apk "release-assets/${APK_NAME}"
@@ -118,12 +120,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.package_apk.outputs.release_tag }}
-          name: WebNexus ${{ steps.package_apk.outputs.release_tag }}
+          name: Naxora Music ${{ steps.package_apk.outputs.release_tag }}
           body: |
-            Automated APK build for WebNexus (${{ steps.package_apk.outputs.release_tag }}).
+            Automated APK build for Naxora Music (${{ steps.package_apk.outputs.release_tag }}).
             Download and install `${{ steps.package_apk.outputs.apk_name }}` from Assets below.
           generate_release_notes: true
           make_latest: true
           files: |
             ${{ steps.package_apk.outputs.apk_path }}
-            public/webnexus_ota_patch.json

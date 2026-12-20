@@ -88,6 +88,12 @@ object MusicAudioFxController {
     private val _djDuckFactor = MutableStateFlow(1.0f)
     val djDuckFactor: StateFlow<Float> = _djDuckFactor.asStateFlow()
 
+    @Volatile
+    private var isDjSpeakingFlag = false
+
+    @Volatile
+    private var isVoiceAssistantActiveFlag = false
+
     private var prefs: SharedPreferences? = null
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
@@ -145,7 +151,21 @@ object MusicAudioFxController {
     }
 
     fun setDjSpeakingDuck(isSpeaking: Boolean) {
-        _djDuckFactor.value = if (isSpeaking) 0.24f else 1.0f
+        isDjSpeakingFlag = isSpeaking
+        recomputeDuckFactor()
+    }
+
+    fun setVoiceAssistantDuck(isActive: Boolean) {
+        isVoiceAssistantActiveFlag = isActive
+        recomputeDuckFactor()
+    }
+
+    private fun recomputeDuckFactor() {
+        _djDuckFactor.value = when {
+            isVoiceAssistantActiveFlag -> 0.06f
+            isDjSpeakingFlag -> 0.24f
+            else -> 1.0f
+        }
     }
 
     fun setEqEnabled(enabled: Boolean) {

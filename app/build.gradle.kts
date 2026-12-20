@@ -25,7 +25,9 @@ android {
     versionName = ciTagVersion ?: if (ciBuildNumber > 0) "1.0.$ciBuildNumber" else "1.0.0"
 
     buildConfigField("String", "GITHUB_OWNER", "\"mohammadsalam7489-bot\"")
-    buildConfigField("String", "GITHUB_REPO", "\"Webnexus-\"")
+    buildConfigField("String", "GITHUB_REPO", "\"Naxora-Music\"")
+    val resolverUrl = (System.getenv("NAXORA_RESOLVER_URL") ?: "").trim().replace("\"", "")
+    buildConfigField("String", "NAXORA_RESOLVER_URL", "\"$resolverUrl\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

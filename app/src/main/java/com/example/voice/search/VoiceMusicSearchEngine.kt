@@ -1,0 +1,168 @@
+package com.example.voice.search
+
+import com.example.data.local.MusicCatalogRepository
+import com.example.data.music.MusicPlaylist
+import com.example.data.network.MusicOnlineSearchService
+import com.example.data.network.MusicOnlineSearchState
+import com.example.model.MusicMood
+import com.example.model.MusicTrack
+import com.example.voice.nlu.NaxoraNluDecision
+import com.example.voice.nlu.NaxoraVoiceIntent
+
+data class VoiceSearchResolution(
+    val tracks: List<MusicTrack>,
+    val label: String,
+    val shuffleByDefault: Boolean = false
+)
+
+/**
+ * Module 5: Music Search and Recommendation Engine.
+ * Resolves natural-language intents (song name, singer, album/movie, genre, mood,
+ * playlist, favourites, discover new, Free Fire gaming mix) into real playable tracks.
+ */
+object VoiceMusicSearchEngine {
+
+    suspend fun resolveMusicForDecision(
+        decision: NaxoraNluDecision,
+        customPlaylists: List<MusicPlaylist>,
+        favoriteTracks: List<MusicTrack>,
+        cachedMoodTracks: List<MusicTrack> = emptyList()
+    ): VoiceSearchResolution {
+        return when (decision.intent) {
+            NaxoraVoiceIntent.PLAY_FAVORITES -> {
+                VoiceSearchResolution(
+                    tracks = favoriteTracks,
+                    label = "Your Favourites",
+                    shuffleByDefault = false
+                )
+            }
+
+            NaxoraVoiceIntent.PLAY_PLAYLIST -> {
+                val targetName = decision.playlistName.ifBlank { decision.searchQuery }.trim()
+                val matchedPlaylist = findBestPlaylist(targetName, customPlaylists)
+                if (matchedPlaylist != null && matchedPlaylist.tracks.isNotEmpty()) {
+                    VoiceSearchResolution(
+                        tracks = matchedPlaylist.tracks,
+                        label = matchedPlaylist.name,
+                        shuffleByDefault = false
+                    )
+                } else if (targetName.isNotBlank()) {
+                    val online = searchOnlineTracks(targetName)
+                    VoiceSearchResolution(tracks = online, label = targetName)
+                } else {
+                    VoiceSearchResolution(tracks = emptyList(), label = "Playlist")
+                }
+            }
+
+            NaxoraVoiceIntent.PLAY_FREE_FIRE_MODE -> {
+                val queryHint = decision.searchQuery.trim()
+                val ready = if (queryHint.isNotBlank() &&
+                    !queryHint.contains("free fire", ignoreCase = true) &&
+                    !queryHint.equals("gaming", ignoreCase = true)
+                ) {
+                    MusicOnlineSearchService.searchGamingTracks(queryHint, limit = 15)
+                        .ifEmpty { FreeFireGamingCatalog.loadReadyFreeFireQueue(12) }
+                } else {
+                    FreeFireGamingCatalog.loadReadyFreeFireQueue(12)
+                }
+                VoiceSearchResolution(
+                    tracks = ready,
+                    label = "Free Fire Gaming Mix",
+                    shuffleByDefault = true
+                )
+            }
+
+            NaxoraVoiceIntent.DISCOVER_NEW -> {
+                val trending = MusicOnlineSearchService.fetchTrendingAdFreeTracks()
+                val moodTracks = if (decision.mood != MusicMood.ALL) {
+                    MusicOnlineSearchService.fetchLiveMoodFeed(decision.mood, page = 0)
+                } else {
+                    emptyList()
+                }
+                val combined = (moodTracks + trending).distinctBy { it.id }.shuffled()
+                VoiceSearchResolution(
+                    tracks = combined,
+                    label = "Fresh Discoveries",
+                    shuffleByDefault = true
+                )
+            }
+
+            NaxoraVoiceIntent.PLAY_MOOD,
+            NaxoraVoiceIntent.PLAY_GENRE -> {
+                val rawQ = buildCompositeSearchQuery(decision)
+                val isPhonkOrGaming = "phonk" in rawQ.lowercase() || "gaming" in rawQ.lowercase()
+                val online = if (isPhonkOrGaming) {
+                    MusicOnlineSearchService.searchGamingTracks(rawQ, limit = 18)
+                } else if (rawQ.isNotBlank()) {
+                    searchOnlineTracks(rawQ)
+                } else {
+                    emptyList()
+                }
+                val moodFeed = if (online.size < 6 && decision.mood != MusicMood.ALL) {
+                    MusicOnlineSearchService.fetchLiveMoodFeed(decision.mood, page = 0)
+                } else {
+                    emptyList()
+                }
+                val combined = (online + moodFeed + cachedMoodTracks.filter { it.mood == decision.mood })
+                    .distinctBy { it.id }
+                VoiceSearchResolution(
+                    tracks = combined,
+                    label = rawQ.ifBlank { decision.mood.label }
+                )
+            }
+
+            NaxoraVoiceIntent.PLAY_SONG,
+            NaxoraVoiceIntent.PLAY_ARTIST,
+            NaxoraVoiceIntent.PLAY_ALBUM_OR_MOVIE -> {
+                val rawQ = buildCompositeSearchQuery(decision)
+                val isPhonk = "phonk" in rawQ.lowercase()
+                val primaryHits = if (isPhonk) {
+                    MusicOnlineSearchService.searchGamingTracks(rawQ, limit = 18)
+                } else {
+                    searchOnlineTracks(rawQ)
+                }
+                val fallbackHits = if (primaryHits.isEmpty() && decision.artistName.isNotBlank()) {
+                    searchOnlineTracks(decision.artistName)
+                } else if (primaryHits.isEmpty() && decision.mood != MusicMood.ALL) {
+                    MusicOnlineSearchService.fetchLiveMoodFeed(decision.mood, page = 0)
+                } else {
+                    emptyList()
+                }
+                VoiceSearchResolution(
+                    tracks = (primaryHits + fallbackHits).distinctBy { it.id },
+                    label = rawQ.ifBlank { decision.artistName.ifBlank { "Music" } }
+                )
+            }
+
+            else -> VoiceSearchResolution(tracks = emptyList(), label = "")
+        }
+    }
+
+    internal fun buildCompositeSearchQuery(decision: NaxoraNluDecision): String {
+        val explicit = decision.searchQuery.trim()
+        if (explicit.length >= 2) return explicit
+        val parts = listOf(
+            decision.songTitle,
+            decision.artistName,
+            decision.albumOrMovie,
+            decision.genre,
+            decision.mood.takeIf { it != MusicMood.ALL }?.let { MusicCatalogRepository.getSaavnMoodQuery(it, 0) }.orEmpty()
+        ).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        return parts.joinToString(" ")
+    }
+
+    internal fun findBestPlaylist(query: String, playlists: List<MusicPlaylist>): MusicPlaylist? {
+        val q = query.trim().lowercase()
+        if (q.isBlank() || playlists.isEmpty()) return null
+        return playlists.firstOrNull { it.name.lowercase() == q }
+            ?: playlists.firstOrNull { q in it.name.lowercase() || it.name.lowercase() in q }
+    }
+
+    private suspend fun searchOnlineTracks(query: String): List<MusicTrack> {
+        if (query.trim().length < 2) return emptyList()
+        return when (val res = MusicOnlineSearchService.searchOnlineSongs(query.trim())) {
+            is MusicOnlineSearchState.Results -> res.tracks
+            else -> emptyList()
+        }
+    }
+}

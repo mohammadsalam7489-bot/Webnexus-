@@ -142,42 +142,123 @@ object MusicEcosystemService {
 
     suspend fun loadArtistProfile(artistName: String): ArtistProfileBundle = withContext(Dispatchers.IO) {
         val primaryName = MusicTasteLogic.primaryArtistName(artistName).ifBlank { artistName.trim() }
-        val searchState = MusicOnlineSearchService.searchOnlineSongs(primaryName)
-        val allTracks = (searchState as? MusicOnlineSearchState.Results)?.tracks.orEmpty()
-        val artistFocused = allTracks.filter {
-            it.artist.contains(primaryName, ignoreCase = true)
-        }.ifEmpty { allTracks }
+        coroutineScope {
+            val tracksDeferred = async { MusicOnlineSearchService.searchOnlineSongs(primaryName) }
+            val deezerDeferred = async { fetchDeezerArtistMeta(primaryName) }
+            val wikiDeferred = async { fetchWikipediaArtistBio(primaryName) }
 
-        val albums = artistFocused
-            .groupBy { it.album.trim().ifBlank { "Singles" } }
-            .entries
-            .take(8)
-            .mapIndexed { idx, (albumTitle, tracks) ->
-                ArtistAlbumSummary(
-                    id = "alb_${primaryName.lowercase().replace(" ", "_")}_$idx",
-                    title = albumTitle,
-                    artist = primaryName,
-                    year = tracks.firstOrNull()?.releaseYear ?: "2026",
-                    artworkUrl = tracks.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl,
-                    tracks = tracks
-                )
+            val searchState = tracksDeferred.await()
+            val allTracks = (searchState as? MusicOnlineSearchState.Results)?.tracks.orEmpty()
+            val artistFocused = allTracks.filter {
+                it.artist.contains(primaryName, ignoreCase = true)
+            }.ifEmpty { allTracks }
+
+            val albums = artistFocused
+                .groupBy { it.album.trim().ifBlank { "Singles" } }
+                .entries
+                .take(8)
+                .mapIndexed { idx, (albumTitle, tracks) ->
+                    ArtistAlbumSummary(
+                        id = "alb_${primaryName.lowercase().replace(" ", "_")}_$idx",
+                        title = albumTitle,
+                        artist = primaryName,
+                        year = tracks.firstOrNull()?.releaseYear ?: "2026",
+                        artworkUrl = tracks.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl,
+                        tracks = tracks
+                    )
+                }
+
+            val featuredCollaborators = artistFocused
+                .flatMap { it.artist.split(",", "&") }
+                .map { it.trim() }
+                .filter { it.length >= 3 && !it.equals(primaryName, ignoreCase = true) }
+                .distinct()
+                .take(6)
+
+            val deezerMeta = deezerDeferred.await()
+            val wikiBio = wikiDeferred.await()
+            val topLanguage = artistFocused.firstOrNull()?.language?.takeIf { it.isNotBlank() } ?: "Indian & Global"
+            val fallbackArt = artistFocused.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl
+
+            ArtistProfileBundle(
+                artistName = primaryName,
+                bioTagline = listOfNotNull(
+                    deezerMeta?.second,
+                    "$topLanguage • ${artistFocused.size} tracks • ${albums.size} albums"
+                ).joinToString(" • "),
+                topTracks = artistFocused.take(15),
+                albums = albums,
+                relatedArtists = featuredCollaborators,
+                artworkUrl = deezerMeta?.first ?: fallbackArt,
+                fansLabel = deezerMeta?.second,
+                biography = wikiBio
+            )
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun fetchDeezerArtistMeta(artistName: String): Pair<String?, String?>? {
+        return try {
+            val encoded = URLEncoder.encode(artistName, "UTF-8")
+            val req = Request.Builder()
+                .url("https://api.deezer.com/search/artist?q=$encoded&limit=3")
+                .header("User-Agent", "NaxoraMusic/1.0")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val root = SimpleJson.parse(resp.body?.string().orEmpty()) as? Map<String, Any?> ?: return null
+                val data = root["data"] as? List<Any?> ?: return null
+                val match = data.mapNotNull { it as? Map<String, Any?> }
+                    .firstOrNull { entry ->
+                        val name = (entry["name"] as? String).orEmpty()
+                        name.equals(artistName, ignoreCase = true) ||
+                            name.contains(artistName, ignoreCase = true)
+                    } ?: (data.firstOrNull() as? Map<String, Any?>) ?: return null
+
+                val pic = ((match["picture_xl"] as? String)
+                    ?: (match["picture_big"] as? String)
+                    ?: (match["picture_medium"] as? String))
+                    ?.replace("http://", "https://")
+                    ?.takeIf { it.startsWith("https://") }
+                val nbFan = (match["nb_fan"] as? Number)?.toLong() ?: 0L
+                val fansLabel = when {
+                    nbFan >= 1_000_000L -> String.format("%.1fM fans", nbFan / 1_000_000.0)
+                    nbFan >= 1_000L -> String.format("%.1fK fans", nbFan / 1_000.0)
+                    nbFan > 0L -> "$nbFan fans"
+                    else -> null
+                }
+                if (pic == null && fansLabel == null) null else pic to fansLabel
             }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
-        val featuredCollaborators = artistFocused
-            .flatMap { it.artist.split(",", "&") }
-            .map { it.trim() }
-            .filter { it.length >= 3 && !it.equals(primaryName, ignoreCase = true) }
-            .distinct()
-            .take(6)
-
-        val topLanguage = artistFocused.firstOrNull()?.language?.takeIf { it.isNotBlank() } ?: "Indian & Global"
-        ArtistProfileBundle(
-            artistName = primaryName,
-            bioTagline = "$topLanguage artist • ${artistFocused.size} playable tracks & ${albums.size} albums ready in Naxora",
-            topTracks = artistFocused.take(15),
-            albums = albums,
-            relatedArtists = featuredCollaborators
-        )
+    @Suppress("UNCHECKED_CAST")
+    private fun fetchWikipediaArtistBio(artistName: String): String? {
+        return try {
+            val slug = URLEncoder.encode(artistName.trim().replace(" ", "_"), "UTF-8")
+            val req = Request.Builder()
+                .url("https://en.wikipedia.org/api/rest_v1/page/summary/$slug")
+                .header("User-Agent", "NaxoraMusic/1.0")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val root = SimpleJson.parse(resp.body?.string().orEmpty()) as? Map<String, Any?> ?: return null
+                val type = (root["type"] as? String).orEmpty()
+                if (type.equals("disambiguation", ignoreCase = true)) return null
+                val extract = (root["extract"] as? String)?.trim().orEmpty()
+                val lower = extract.lowercase()
+                val looksMusical = listOf("singer", "musician", "composer", "rapper", "songwriter", "vocalist", "playback", "band", "dj", "producer")
+                    .any { it in lower }
+                if (extract.length < 30 || !looksMusical) return null
+                extract.take(280).let { trimmed ->
+                    if (extract.length > 280) "$trimmed…" else trimmed
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     suspend fun loadAlbumBundle(albumTitle: String, artistHint: String): ArtistAlbumSummary = withContext(Dispatchers.IO) {
