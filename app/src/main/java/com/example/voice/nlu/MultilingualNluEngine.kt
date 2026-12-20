@@ -296,6 +296,109 @@ object MultilingualNluEngine {
         }
     }
 
+    internal fun isAppCheckFailure(message: String?): Boolean {
+        val m = message.orEmpty().lowercase()
+        return "app check" in m || "token is invalid" in m || "attestation" in m
+    }
+
+    /**
+     * Deterministic direct music-command parser used only when cloud AI (Firebase AI Logic) is
+     * unreachable or rejected by App Check, so straightforward play/artist/mood/volume requests
+     * still resolve to real music playback without failing hard.
+     */
+    internal fun tryResolveDirectMusicFallback(
+        utterance: String,
+        preferredLanguage: VoiceLanguageOption
+    ): NaxoraNluDecision? {
+        val stripped = utterance
+            .replace(Regex("""^(?:hey|hello|helo|hi|ok|okay)\s+(?:naxora|nakshora|naksora|nexora)[,\s]*""", RegexOption.IGNORE_CASE), "")
+            .trim()
+        val lower = stripped.lowercase()
+        if (lower.isBlank()) return null
+
+        val isHindi = stripped.any { it in '\u0900'..'\u097F' } ||
+            listOf("gaana", "gana", "chalao", "bajao", "lagao", "suno", "sunao", "awaaz", "karo", "ke ").any { it in lower }
+        val langTag = if (preferredLanguage != VoiceLanguageOption.AUTO) {
+            preferredLanguage.ttsLanguageCode
+        } else if (isHindi) "hi-IN" else "en-IN"
+
+        // Explicit percentage volume e.g. "volume 50" / "volume full"
+        Regex("""volume\s+(\d{1,3})""").find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { pct ->
+            val clamped = pct.coerceIn(0, 100)
+            return NaxoraNluDecision(
+                intent = NaxoraVoiceIntent.VOLUME_SET,
+                targetVolumePercent = clamped,
+                detectedLanguageTag = langTag,
+                spokenResponse = if (langTag.startsWith("hi")) "Volume $clamped percent kar diya." else "Volume set to $clamped percent."
+            )
+        }
+        if (lower.contains("volume full") || lower.contains("full volume") || lower.contains("max volume")) {
+            return NaxoraNluDecision(
+                intent = NaxoraVoiceIntent.VOLUME_SET,
+                targetVolumePercent = 100,
+                detectedLanguageTag = langTag,
+                spokenResponse = if (langTag.startsWith("hi")) "Volume full kar diya." else "Volume set to max."
+            )
+        }
+
+        if (listOf("free fire", "gaming music", "gaming song", "phonk").any { it in lower }) {
+            return NaxoraNluDecision(
+                intent = NaxoraVoiceIntent.PLAY_FREE_FIRE_MODE,
+                searchQuery = stripped,
+                mood = MusicMood.WORKOUT_PHONK,
+                detectedLanguageTag = langTag,
+                spokenResponse = if (langTag.startsWith("hi")) "Gaming energy mix chala rahi hoon." else "Starting your high-energy gaming mix."
+            )
+        }
+
+        val hasPlayVerb = listOf(
+            "play ", "chalao", "chala do", "bajao", "baja do", "lagao", "laga do",
+            "sunao", "suno", "song", "songs", "music", "gaana", "gaane", "gana", "ganey"
+        ).any { it in lower }
+        if (!hasPlayVerb) return null
+
+        val cleanedQuery = stripped
+            .replace(Regex("""^(?:please\s+)?(?:play\s+(?:some\s+|me\s+)?|put\s+on\s+)""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\b(?:chalao|chala\s*do|bajao|baja\s*do|lagao|laga\s*do|sunao|sunne\s+hain|play\s*karo|karo|please|song|songs|gaana|gaane|gana|music|ka|ke|ki)\b""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .ifBlank { stripped }
+
+        val mood = when {
+            "bhojpuri" in lower -> MusicMood.BHOJPURI
+            "punjabi" in lower -> MusicMood.PUNJABI
+            "sad" in lower || "dard" in lower || "heartbreak" in lower || "bewafa" in lower -> MusicMood.SAD_HEARTBREAK
+            "romantic" in lower || "love" in lower || "pyaar" in lower -> MusicMood.ROMANTIC_LOVE
+            "party" in lower || "dj" in lower || "dance" in lower -> MusicMood.PARTY_DJ
+            "lofi" in lower || "lo-fi" in lower || "chill" in lower -> MusicMood.LOFI_CHILL
+            "workout" in lower || "gym" in lower -> MusicMood.WORKOUT_PHONK
+            "90s" in lower || "retro" in lower || "old" in lower || "purane" in lower -> MusicMood.RETRO_90S
+            "bhakti" in lower || "devotional" in lower || "bhajan" in lower || "aarti" in lower ||
+                "sufi" in lower || "qawwali" in lower -> MusicMood.SUFI_BHAKTI
+            "shaadi" in lower || "wedding" in lower || "baraat" in lower -> MusicMood.WEDDING_SHAADI
+            "english" in lower -> MusicMood.ENGLISH_POP
+            "south" in lower || "tamil" in lower || "telugu" in lower -> MusicMood.SOUTH
+            else -> MusicMood.ALL
+        }
+
+        return NaxoraNluDecision(
+            intent = if (mood != MusicMood.ALL && cleanedQuery.split(" ").size <= 2) {
+                NaxoraVoiceIntent.PLAY_MOOD
+            } else {
+                NaxoraVoiceIntent.PLAY_SONG
+            },
+            searchQuery = cleanedQuery,
+            songTitle = cleanedQuery,
+            mood = mood,
+            detectedLanguageTag = langTag,
+            spokenResponse = if (langTag.startsWith("hi")) {
+                "$cleanedQuery chala rahi hoon."
+            } else {
+                "Searching and playing $cleanedQuery."
+            }
+        )
+    }
+
     suspend fun understandUtterance(
         userUtterance: String,
         conversationContext: String,
@@ -329,21 +432,37 @@ object MultilingualNluEngine {
                 buffer.toString()
             }
             if (rawJson.isBlank()) {
+                tryResolveDirectMusicFallback(cleanInput, preferredLanguage)?.let {
+                    return@withContext NluResult.Success(it)
+                }
                 return@withContext NluResult.Error("Assistant returned an empty response. Please try again.", isTransient = true)
             }
             val parsed = parseNluDecisionJson(rawJson, preferredLanguage)
             NluResult.Success(parsed)
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "NLU timed out after fallback", e)
+            tryResolveDirectMusicFallback(cleanInput, preferredLanguage)?.let {
+                return@withContext NluResult.Success(it)
+            }
             NluResult.Error("Voice understanding timed out. Please check your connection and try again.", isTransient = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "NLU failed", e)
-            NluResult.Error(
-                e.localizedMessage ?: "Unable to connect to Naxora voice brain right now.",
-                isTransient = isTransientAiFailure(e)
-            )
+            tryResolveDirectMusicFallback(cleanInput, preferredLanguage)?.let {
+                return@withContext NluResult.Success(it)
+            }
+            if (isAppCheckFailure(e.message)) {
+                NluResult.Error(
+                    "Voice AI cloud check temporarily blocked. Try direct commands like \"Kesariya chalao\", \"Punjabi songs\", \"next\", or \"pause\".",
+                    isTransient = false
+                )
+            } else {
+                NluResult.Error(
+                    e.localizedMessage ?: "Unable to connect to Naxora voice brain right now.",
+                    isTransient = isTransientAiFailure(e)
+                )
+            }
         }
     }
 

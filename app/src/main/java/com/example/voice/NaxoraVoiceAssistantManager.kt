@@ -238,109 +238,130 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
     private suspend fun listenAndProcessCommand(speakGreetingFirst: Boolean) {
         val lang = _uiState.value.selectedLanguage
         val activeLangTag = _uiState.value.conversationState.activeLanguageTag
+        var handingOffToProcess = false
         MusicAudioFxController.setVoiceAssistantDuck(true)
-        if (speakGreetingFirst) {
-            val greeting = NaxoraPersonalityPhrases.wakeGreeting(activeLangTag)
+        try {
+            if (speakGreetingFirst) {
+                val greeting = NaxoraPersonalityPhrases.wakeGreeting(activeLangTag)
+                _uiState.value = _uiState.value.copy(
+                    phase = AssistantPhase.GREETING_SPEAKING,
+                    partialTranscript = "",
+                    lastError = null,
+                    statusHeadline = greeting
+                )
+                contextManager.appendAssistantTurn(greeting, languageTag = activeLangTag, statusBadge = "Wake Ready")
+                ttsEngine.speakAndAwait(greeting, activeLangTag)
+                delay(180L)
+            }
+
             _uiState.value = _uiState.value.copy(
-                phase = AssistantPhase.GREETING_SPEAKING,
+                phase = AssistantPhase.LISTENING_COMMAND,
                 partialTranscript = "",
                 lastError = null,
-                statusHeadline = greeting
+                statusHeadline = "Listening... speak naturally"
             )
-            contextManager.appendAssistantTurn(greeting, languageTag = activeLangTag, statusBadge = "Wake Ready")
-            ttsEngine.speakAndAwait(greeting, activeLangTag)
-            delay(180L)
+
+            val captured = kotlinx.coroutines.CompletableDeferred<Result<String>>()
+            sttEngine.startListening(
+                language = lang,
+                silenceCompleteMs = 2_600L,
+                preferShortWakePhrase = false,
+                onPartial = { partial ->
+                    _uiState.value = _uiState.value.copy(partialTranscript = partial)
+                },
+                onFinal = { finalText ->
+                    if (!captured.isCompleted) captured.complete(Result.success(finalText))
+                },
+                onError = { kind, message ->
+                    if (!captured.isCompleted) {
+                        captured.complete(Result.failure(SpeechCaptureException(kind, message)))
+                    }
+                }
+            )
+
+            val captureOutcome = captured.await()
+            captureOutcome.fold(
+                onSuccess = { spoken ->
+                    handingOffToProcess = true
+                    processUtterance(spoken)
+                },
+                onFailure = { err ->
+                    val ex = err as? SpeechCaptureException
+                    val kind = ex?.kind ?: SpeechErrorKind.UNKNOWN
+                    val message = ex?.message ?: "Couldn't hear clearly right now."
+                    if (kind == SpeechErrorKind.NO_SPEECH) {
+                        // Return quietly to standby instead of shouting an error over the user's music
+                        _uiState.value = _uiState.value.copy(
+                            lastError = null,
+                            micRmsLevel = 0f
+                        )
+                    } else {
+                        _uiState.value = _uiState.value.copy(
+                            phase = AssistantPhase.ERROR,
+                            lastError = message,
+                            micRmsLevel = 0f,
+                            statusHeadline = message
+                        )
+                    }
+                    resumeWakeIfEnabled()
+                }
+            )
+        } finally {
+            if (!handingOffToProcess) {
+                MusicAudioFxController.setVoiceAssistantDuck(false)
+            }
         }
-
-        _uiState.value = _uiState.value.copy(
-            phase = AssistantPhase.LISTENING_COMMAND,
-            partialTranscript = "",
-            lastError = null,
-            statusHeadline = "Listening... speak naturally"
-        )
-
-        val captured = kotlinx.coroutines.CompletableDeferred<Result<String>>()
-        sttEngine.startListening(
-            language = lang,
-            silenceCompleteMs = 1750L,
-            preferShortWakePhrase = false,
-            onPartial = { partial ->
-                _uiState.value = _uiState.value.copy(partialTranscript = partial)
-            },
-            onFinal = { finalText ->
-                if (!captured.isCompleted) captured.complete(Result.success(finalText))
-            },
-            onError = { kind, message ->
-                if (!captured.isCompleted) {
-                    captured.complete(Result.failure(SpeechCaptureException(kind, message)))
-                }
-            }
-        )
-
-        val captureOutcome = captured.await()
-        captureOutcome.fold(
-            onSuccess = { spoken ->
-                processUtterance(spoken)
-            },
-            onFailure = { err ->
-                val ex = err as? SpeechCaptureException
-                val kind = ex?.kind ?: SpeechErrorKind.UNKNOWN
-                val message = ex?.message ?: "Couldn't hear clearly right now."
-                _uiState.value = _uiState.value.copy(
-                    phase = AssistantPhase.ERROR,
-                    lastError = message,
-                    micRmsLevel = 0f,
-                    statusHeadline = message
-                )
-                if (kind == SpeechErrorKind.NO_MATCH || kind == SpeechErrorKind.NO_SPEECH) {
-                    val prompt = NaxoraPersonalityPhrases.noMatchPrompt(activeLangTag)
-                    ttsEngine.speakAndAwait(prompt, activeLangTag)
-                }
-                resumeWakeIfEnabled()
-            }
-        )
     }
 
     private suspend fun processUtterance(utterance: String) {
         val currentState = _uiState.value
         val activeLangTag = currentState.conversationState.activeLanguageTag
 
-        contextManager.appendUserTurn(utterance, languageTag = activeLangTag)
-        val snapshot = playbackController.getNowPlayingSnapshot()
-        contextManager.updateNowPlaying(
-            track = playbackController.getCurrentTrack(),
-            isPlaying = snapshot.isPlaying,
-            isFavorite = snapshot.isFavorite,
-            volumePercent = snapshot.volumePercent
-        )
+        try {
+            contextManager.appendUserTurn(utterance, languageTag = activeLangTag)
+            val snapshot = playbackController.getNowPlayingSnapshot()
+            contextManager.updateNowPlaying(
+                track = playbackController.getCurrentTrack(),
+                isPlaying = snapshot.isPlaying,
+                isFavorite = snapshot.isFavorite,
+                volumePercent = snapshot.volumePercent
+            )
 
-        _uiState.value = _uiState.value.copy(
-            phase = AssistantPhase.THINKING,
-            partialTranscript = utterance,
-            lastError = null,
-            statusHeadline = "Thinking..."
-        )
+            _uiState.value = _uiState.value.copy(
+                phase = AssistantPhase.THINKING,
+                partialTranscript = utterance,
+                lastError = null,
+                statusHeadline = "Thinking..."
+            )
 
-        val playlists = playbackController.getAvailablePlaylists()
-        val promptCtx = contextManager.buildPromptContext(
-            availablePlaylistNames = playlists.map { it.name },
-            isGamingModeActive = currentState.isGamingModeActive
-        )
+            val playlists = playbackController.getAvailablePlaylists()
+            val promptCtx = contextManager.buildPromptContext(
+                availablePlaylistNames = playlists.map { it.name },
+                isGamingModeActive = currentState.isGamingModeActive
+            )
 
-        when (val nluResult = MultilingualNluEngine.understandUtterance(utterance, promptCtx, currentState.selectedLanguage)) {
-            is NluResult.Error -> {
-                _uiState.value = _uiState.value.copy(
-                    phase = AssistantPhase.ERROR,
-                    lastError = nluResult.message,
-                    statusHeadline = nluResult.message
-                )
-                ttsEngine.speakAndAwait(nluResult.message, activeLangTag)
-                MusicAudioFxController.setVoiceAssistantDuck(false)
-                resumeWakeIfEnabled()
+            when (val nluResult = MultilingualNluEngine.understandUtterance(utterance, promptCtx, currentState.selectedLanguage)) {
+                is NluResult.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        phase = AssistantPhase.ERROR,
+                        lastError = nluResult.message,
+                        statusHeadline = nluResult.message
+                    )
+                    ttsEngine.speakAndAwait(nluResult.message, activeLangTag)
+                    MusicAudioFxController.setVoiceAssistantDuck(false)
+                    resumeWakeIfEnabled()
+                }
+
+                is NluResult.Success -> {
+                    executeNluDecision(nluResult.decision)
+                }
             }
-
-            is NluResult.Success -> {
-                executeNluDecision(nluResult.decision)
+        } finally {
+            if (_uiState.value.phase != AssistantPhase.LISTENING_COMMAND &&
+                _uiState.value.phase != AssistantPhase.GREETING_SPEAKING &&
+                _uiState.value.phase != AssistantPhase.SPEAKING_RESPONSE
+            ) {
+                MusicAudioFxController.setVoiceAssistantDuck(false)
             }
         }
     }

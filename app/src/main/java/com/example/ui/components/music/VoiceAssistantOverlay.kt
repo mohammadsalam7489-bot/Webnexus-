@@ -202,7 +202,8 @@ fun VoiceAssistantOverlay(
                 }
             }
 
-            // Hands-Free "Hey Naxora" Wake Word Control
+            // Hands-Free "Hey Naxora" Wake Word Control (Foreground Service for Home Screen)
+            val context = androidx.compose.ui.platform.LocalContext.current
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = if (uiState.isWakeWordActive) VerifiedGreenBg else MidnightSurfaceHigh,
@@ -212,44 +213,84 @@ fun VoiceAssistantOverlay(
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "\"Hey Naxora\" Hands-Free",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = if (uiState.isWakeWordActive) VerifiedGreen else TextPrimary
-                        )
-                        Text(
-                            text = if (!hasMicPermission) {
-                                "Allow mic permission to activate anytime"
-                            } else if (uiState.isWakeWordActive) {
-                                "Hands-free wake word active"
-                            } else {
-                                "Background standby"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "\"Hey Naxora\" Hands-Free",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = if (uiState.isWakeWordActive) VerifiedGreen else TextPrimary
+                            )
+                            Text(
+                                text = if (!hasMicPermission) {
+                                    "Allow mic permission to activate anytime"
+                                } else if (uiState.isWakeWordActive) {
+                                    "Active on Home Screen (keep notification ON)"
+                                } else {
+                                    "OFF for stutter-free music • Turn ON when needed"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Switch(
+                            checked = uiState.isWakeWordActive,
+                            onCheckedChange = onToggleWakeWord,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = TextOnAccent,
+                                checkedTrackColor = VerifiedGreen,
+                                uncheckedThumbColor = TextSecondary,
+                                uncheckedTrackColor = MidnightBg
+                            ),
+                            modifier = Modifier.testTag("voice_wake_word_switch")
                         )
                     }
-                    Switch(
-                        checked = uiState.isWakeWordActive,
-                        onCheckedChange = onToggleWakeWord,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = TextOnAccent,
-                            checkedTrackColor = VerifiedGreen,
-                            uncheckedThumbColor = TextSecondary,
-                            uncheckedTrackColor = MidnightBg
-                        ),
-                        modifier = Modifier.testTag("voice_wake_word_switch")
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Note: Android OS restricts screen-off wake word to built-in Google Assistant.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            maxLines = 2
+                        )
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    val intent = android.content.Intent(
+                                        android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(intent)
+                                }
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, MidnightBorder),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("voice_battery_fix_btn")
+                        ) {
+                            Text(
+                                text = "Keep Alive",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = ElectricCyan
+                            )
+                        }
+                    }
                 }
             }
 

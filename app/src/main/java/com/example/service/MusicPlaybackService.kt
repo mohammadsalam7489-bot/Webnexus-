@@ -114,8 +114,8 @@ class MusicPlaybackService : MediaSessionService() {
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("NaxoraMusic/1.0")
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(6_000)
-            .setReadTimeoutMs(8_000)
+            .setConnectTimeoutMs(12_000)
+            .setReadTimeoutMs(18_000)
 
         val directDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
         val cachedHttpFactory = streamCache?.let { cache ->
@@ -179,17 +179,18 @@ class MusicPlaybackService : MediaSessionService() {
         }
 
         fun buildDeckPlayer(handleFocus: Boolean): ExoPlayer {
-            val snappyLoadControl = DefaultLoadControl.Builder()
+            val smoothLoadControl = DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
-                    /* minBufferMs = */ 15_000,
-                    /* maxBufferMs = */ 45_000,
-                    /* bufferForPlaybackMs = */ 900,
-                    /* bufferForPlaybackAfterRebufferMs = */ 1_800
+                    /* minBufferMs = */ 30_000,
+                    /* maxBufferMs = */ 90_000,
+                    /* bufferForPlaybackMs = */ 2_500,
+                    /* bufferForPlaybackAfterRebufferMs = */ 4_500
                 )
+                .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
 
             return ExoPlayer.Builder(this)
-                .setLoadControl(snappyLoadControl)
+                .setLoadControl(smoothLoadControl)
                 .setMediaSourceFactory(
                     DefaultMediaSourceFactory(this).setDataSourceFactory(resolvingDataSourceFactory)
                 )

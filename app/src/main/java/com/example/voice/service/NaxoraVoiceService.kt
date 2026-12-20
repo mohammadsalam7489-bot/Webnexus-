@@ -21,6 +21,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -32,11 +35,23 @@ class NaxoraVoiceService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var assistantManager: NaxoraVoiceAssistantManager
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
         assistantManager = NaxoraVoiceAssistantManager.getInstance(this)
         ensureChannel()
+        _isRunning.value = true
+        runCatching {
+            val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            wakeLock = pm?.newWakeLock(
+                android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                "NaxoraMusic::VoiceAssistantWakeLock"
+            )?.apply {
+                setReferenceCounted(false)
+                acquire(4L * 60L * 60L * 1000L) // Safe 4-hour max cap
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -62,6 +77,7 @@ class NaxoraVoiceService : Service() {
             ?: assistantManager.uiState.value.isGamingModeActive
 
         promoteToForeground(gamingMode)
+        _isRunning.value = true
 
         when (action) {
             ACTION_TALK_NOW -> {
@@ -97,6 +113,11 @@ class NaxoraVoiceService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        _isRunning.value = false
+        runCatching {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        }
+        wakeLock = null
         assistantManager.stopWakeWordLoop()
         serviceScope.cancel()
         super.onDestroy()
@@ -212,6 +233,9 @@ class NaxoraVoiceService : Service() {
         private const val REQ_NEXT = 5103
         private const val REQ_VOLDOWN = 5104
         private const val REQ_STOP = 5105
+
+        private val _isRunning = MutableStateFlow(false)
+        val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
 
         fun start(context: Context, gamingMode: Boolean = false): Boolean {
             val hasMic = ContextCompat.checkSelfPermission(

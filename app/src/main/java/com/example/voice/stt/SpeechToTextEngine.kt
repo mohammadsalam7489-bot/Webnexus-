@@ -112,7 +112,7 @@ class SpeechToTextEngine(private val context: Context) {
 
     fun startListening(
         language: VoiceLanguageOption,
-        silenceCompleteMs: Long = 1600L,
+        silenceCompleteMs: Long = 2400L,
         preferShortWakePhrase: Boolean = false,
         onPartial: (String) -> Unit = {},
         onFinal: (String) -> Unit,
@@ -128,8 +128,7 @@ class SpeechToTextEngine(private val context: Context) {
         }
 
         mainHandler.post {
-            destroyInternal()
-            val instance = runCatching {
+            val instance = recognizer ?: runCatching {
                 SpeechRecognizer.createSpeechRecognizer(appContext)
             }.getOrNull()
 
@@ -168,6 +167,9 @@ class SpeechToTextEngine(private val context: Context) {
                     settled = true
                     _isListening.value = false
                     _rmsLevel.value = 0f
+                    if (shouldRecreateRecognizer(error)) {
+                        destroyInternal()
+                    }
                     val (kind, message) = mapSpeechError(error)
                     onError(kind, message)
                 }
@@ -217,16 +219,20 @@ class SpeechToTextEngine(private val context: Context) {
                 )
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.bcp47Tag)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language.bcp47Tag)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferShortWakePhrase)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                putExtra(
+                    RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS,
+                    if (preferShortWakePhrase) 1800L else 2200L
+                )
                 putExtra(
                     RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
                     silenceCompleteMs
                 )
                 putExtra(
                     RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
-                    if (preferShortWakePhrase) 900L else 1250L
+                    if (preferShortWakePhrase) 1300L else 1900L
                 )
                 if (language == VoiceLanguageOption.AUTO || language == VoiceLanguageOption.HINGLISH) {
                     putExtra(
@@ -237,11 +243,13 @@ class SpeechToTextEngine(private val context: Context) {
             }
 
             runCatching {
+                runCatching { instance.cancel() }
                 _isListening.value = true
                 instance.startListening(intent)
             }.onFailure { err ->
                 _isListening.value = false
                 _rmsLevel.value = 0f
+                destroyInternal()
                 onError(
                     SpeechErrorKind.UNAVAILABLE,
                     err.localizedMessage ?: "Failed to start voice recognition."
@@ -263,7 +271,7 @@ class SpeechToTextEngine(private val context: Context) {
             _isListening.value = false
             _rmsLevel.value = 0f
             _partialText.value = ""
-            destroyInternal()
+            runCatching { recognizer?.cancel() }
         }
     }
 
@@ -279,6 +287,13 @@ class SpeechToTextEngine(private val context: Context) {
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }
         recognizer = null
+    }
+
+    private fun shouldRecreateRecognizer(errorCode: Int): Boolean {
+        return errorCode == SpeechRecognizer.ERROR_CLIENT ||
+            errorCode == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+            errorCode == SpeechRecognizer.ERROR_AUDIO ||
+            errorCode == SpeechRecognizer.ERROR_SERVER
     }
 
     companion object {

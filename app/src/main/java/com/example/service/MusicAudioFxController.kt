@@ -162,8 +162,8 @@ object MusicAudioFxController {
 
     private fun recomputeDuckFactor() {
         _djDuckFactor.value = when {
-            isVoiceAssistantActiveFlag -> 0.06f
-            isDjSpeakingFlag -> 0.24f
+            isVoiceAssistantActiveFlag -> 0.20f
+            isDjSpeakingFlag -> 0.26f
             else -> 1.0f
         }
     }

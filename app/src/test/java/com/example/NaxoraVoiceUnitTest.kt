@@ -311,5 +311,40 @@ class NaxoraVoiceUnitTest {
         assertTrue(variantWake.matched)
         assertEquals("play Kesariya", variantWake.trailingCommand)
     }
-}
 
+    @Test
+    fun directMusicFallback_handlesPlayArtistMoodAndAppCheckErrors() {
+        assertTrue(MultilingualNluEngine.isAppCheckFailure("Firebase App Check token is invalid."))
+        assertFalse(MultilingualNluEngine.isAppCheckFailure("Network timeout"))
+
+        val kesariya = MultilingualNluEngine.tryResolveDirectMusicFallback(
+            utterance = "Hey Naxora, Kesariya chalao",
+            preferredLanguage = VoiceLanguageOption.AUTO
+        )
+        assertNotNull(kesariya)
+        assertEquals(NaxoraVoiceIntent.PLAY_SONG, kesariya?.intent)
+        assertEquals("Kesariya", kesariya?.searchQuery)
+
+        val punjabi = MultilingualNluEngine.tryResolveDirectMusicFallback(
+            utterance = "Punjabi songs",
+            preferredLanguage = VoiceLanguageOption.AUTO
+        )
+        assertNotNull(punjabi)
+        assertEquals(MusicMood.PUNJABI, punjabi?.mood)
+
+        val volSet = MultilingualNluEngine.tryResolveDirectMusicFallback(
+            utterance = "volume 40",
+            preferredLanguage = VoiceLanguageOption.ENGLISH
+        )
+        assertNotNull(volSet)
+        assertEquals(NaxoraVoiceIntent.VOLUME_SET, volSet?.intent)
+        assertEquals(40, volSet?.targetVolumePercent)
+
+        val ff = MultilingualNluEngine.tryResolveDirectMusicFallback(
+            utterance = "free fire phonk music",
+            preferredLanguage = VoiceLanguageOption.AUTO
+        )
+        assertNotNull(ff)
+        assertEquals(NaxoraVoiceIntent.PLAY_FREE_FIRE_MODE, ff?.intent)
+    }
+}

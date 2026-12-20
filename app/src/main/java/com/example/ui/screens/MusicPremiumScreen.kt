@@ -294,9 +294,11 @@ fun MusicPremiumScreen(
     }
 
     LaunchedEffect(hasMicPermission) {
-        val autoWake = prefs.getBoolean("naxora_wake_auto_enabled", true)
+        val autoWake = prefs.getBoolean("naxora_wake_auto_enabled", false)
         if (hasMicPermission && autoWake && !voiceUiState.isWakeWordActive) {
-            voiceManager.startWakeWordLoop(gamingMode = voiceUiState.isGamingModeActive)
+            if (!NaxoraVoiceService.start(context, gamingMode = voiceUiState.isGamingModeActive)) {
+                voiceManager.startWakeWordLoop(gamingMode = voiceUiState.isGamingModeActive)
+            }
         }
     }
 
@@ -1690,8 +1692,11 @@ fun MusicPremiumScreen(
                 }
                 "ENABLE_HELLO" -> {
                     prefs.edit().putBoolean("naxora_wake_auto_enabled", true).apply()
-                    voiceManager.startWakeWordLoop(gamingMode = false)
-                    playerStatusNote = "Ready! Say \"Hello Naxora\" anytime"
+                    ensureNotificationPermissionRequested()
+                    if (!NaxoraVoiceService.start(context, gamingMode = false)) {
+                        voiceManager.startWakeWordLoop(gamingMode = false)
+                    }
+                    playerStatusNote = "Ready! Say \"Hey Naxora\" anytime"
                 }
                 "WAKE" -> {
                     ensureNotificationPermissionRequested()
@@ -1708,14 +1713,8 @@ fun MusicPremiumScreen(
     }
 
     LaunchedEffect(canPromptPermissions) {
-        if (canPromptPermissions &&
-            !hasMicPermission &&
-            !prefs.getBoolean("naxora_mic_prompted_once", false)
-        ) {
-            prefs.edit().putBoolean("naxora_mic_prompted_once", true).apply()
-            pendingMicAction = "ENABLE_HELLO"
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        // Keep microphone strictly opt-in when user taps Voice orb or enables Hands-Free,
+        // avoiding unsolicited background SpeechRecognizer loops that interrupt music playback.
     }
 
     val handleToggleWakeWord: (Boolean, Boolean) -> Unit = { enable, gaming ->
