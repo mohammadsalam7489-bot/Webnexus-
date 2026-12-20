@@ -91,11 +91,50 @@ jobs:
           fi
           if [ ! -f app/google-services.json ]; then
             echo "Auto-provisioning app/google-services.json for CI release build"
-            echo "ewogICJwcm9qZWN0X2luZm8iOiB7CiAgICAicHJvamVjdF9udW1iZXIiOiAiNjU3Mjg5MjcxMDExIiwKICAgICJwcm9qZWN0X2lkIjogImdlbi1sYW5nLWNsaWVudC0wODY5MzQ5NDQyIiwKICAgICJzdG9yYWdlX2J1Y2tldCI6ICJnZW4tbGFuZy1jbGllbnQtMDg2OTM0OTQ0Mi5maXJlYmFzZXN0b3JhZ2UuYXBwIgogIH0sCiAgImNsaWVudCI6IFsKICAgIHsKICAgICAgImNsaWVudF9pbmZvIjogewogICAgICAgICJtb2JpbGVzZGtfYXBwX2lkIjogIjE6NjU3Mjg5MjcxMDExOmFuZHJvaWQ6YzE0ZDViYzI2Y2ZlYmY3YjM4OTdkNiIsCiAgICAgICAgImFuZHJvaWRfY2xpZW50X2luZm8iOiB7CiAgICAgICAgICAicGFja2FnZV9uYW1lIjogImNvbS5haXN0dWRpby53ZWJuZXh1cy5xdnhrcm0iCiAgICAgICAgfQogICAgICB9LAogICAgICAib2F1dGhfY2xpZW50IjogWwogICAgICAgIHsKICAgICAgICAgICJjbGllbnRfaWQiOiAiNjU3Mjg5MjcxMDExLWE5OG12cDRlMHVuMXZtcm00bzMzdmxnbHJycjYxdnNwLmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwKICAgICAgICAgICJjbGllbnRfdHlwZSI6IDEsCiAgICAgICAgICAiYW5kcm9pZF9pbmZvIjogewogICAgICAgICAgICAicGFja2FnZV9uYW1lIjogImNvbS5haXN0dWRpby53ZWJuZXh1cy5xdnhrcm0iLAogICAgICAgICAgICAiY2VydGlmaWNhdGVfaGFzaCI6ICIxZTAzYmZmNDg3ZDMzNDc4YjAxODJiN2ZlYmFmNTQ1MDM4N2Y4OTIzIgogICAgICAgICAgfQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImNsaWVudF9pZCI6ICI2NTcyODkyNzEwMTEtYW5tbjB1ZDQzZzZubm1vcWlxNTFhcmlzdWQwY2ZvZm8uYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLAogICAgICAgICAgImNsaWVudF90eXBlIjogMSwKICAgICAgICAgICJhbmRyb2lkX2luZm8iOiB7CiAgICAgICAgICAgICJwYWNrYWdlX25hbWUiOiAiY29tLmFpc3R1ZGlvLndlYm5leHVzLnF2eGtybSIsCiAgICAgICAgICAgICJjZXJ0aWZpY2F0ZV9oYXNoIjogIjkyYTZkOGM0Y2Q4ZGJkMzIyZDRhMTYwYzQ4N2Y5M2IxMDViMjA0NGYiCiAgICAgICAgICB9CiAgICAgICAgfSwKICAgICAgICB7CiAgICAgICAgICAiY2xpZW50X2lkIjogIjY1NzI4OTI3MTAxMS1oZGNwbmsxcWpsZjZhc24zbTRtcTJ0dW9iZmRjYmtjbi5hcHBzLmdvb2dsZXVzZXJjb250ZW50LmNvbSIsCiAgICAgICAgICAiY2xpZW50X3R5cGUiOiAzCiAgICAgICAgfQogICAgICBdLAogICAgICAiYXBpX2tleSI6IFsKICAgICAgICB7CiAgICAgICAgICAiY3VycmVudF9rZXkiOiAiQUl6YVN5QVpDQlVEaURHMEh5V3BBS1BHUUNsV2VmY0tNYTYyOGlBIgogICAgICAgIH0KICAgICAgXSwKICAgICAgInNlcnZpY2VzIjogewogICAgICAgICJhcHBpbnZpdGVfc2VydmljZSI6IHsKICAgICAgICAgICJvdGhlcl9wbGF0Zm9ybV9vYXV0aF9jbGllbnQiOiBbCiAgICAgICAgICAgIHsKICAgICAgICAgICAgICAiY2xpZW50X2lkIjogIjY1NzI4OTI3MTAxMS1oZGNwbmsxcWpsZjZhc24zbTRtcTJ0dW9iZmRjYmtjbi5hcHBzLmdvb2dsZXVzZXJjb250ZW50LmNvbSIsCiAgICAgICAgICAgICAgImNsaWVudF90eXBlIjogMwogICAgICAgICAgICB9CiAgICAgICAgICBdCiAgICAgICAgfQogICAgICB9CiAgICB9CiAgXSwKICAiY29uZmlndXJhdGlvbl92ZXJzaW9uIjogIjEiCn0=" | base64 -d > app/google-services.json
+            echo "ewogICJwcm9qZWN0X2luZm8iOiB7CiAgICAicHJvamVjdF9udW1iZXIiOiAiNjU3Mjg5MjcxMDExIiwKICAgICJwcm9qZWN0X2lkIjogImdlbi1sYW5nLWNsaWVudC0wODY5MzQ5NDQyIiwKICAgICJzdG9yYWdlX2J1Y2tldCI6ICJnZW4tbGFuZy1jbGllbnQtMDg2OTM0OTQ0Mi5maXJlYmFzZXN0b3JhZ2UuYXBwIgogIH0sCiAgImNsaWVudCI6IFsKICAgIHsKICAgICAgImNsaWVudF9pbmZvIjogewogICAgICAgICJtb2JpbGVzZGtfYXBwX2lkIjogIjE6NjU3Mjg5MjcxMDExOmFuZHJvaWQ6YzE0ZDViYzI2Y2ZlYmY3YjM4OTdkNiIsCiAgICAgICAgImFuZHJvaWRfY2xpZW50X2luZm8iOiB7CiAgICAgICAgICAicGFja2FnZV9uYW1lIjogImNvbS5haXN0dWRpby53ZWJuZXh1cy5xdnhrcm0iCiAgICAgICAgfQogICAgICB9LAogICAgICAib2F1dGhfY2xpZW50IjogWwogICAgICAgIHsKICAgICAgICAgICJjbGllbnRfaWQiOiAiNjU3Mjg5MjcxMDExLTFucWt2OXA5bThhYnJudWZqMnU0MmU2dHMydTkwZnFsLmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwKICAgICAgICAgICJjbGllbnRfdHlwZSI6IDEsCiAgICAgICAgICAiYW5kcm9pZF9pbmZvIjogewogICAgICAgICAgICAicGFja2FnZV9uYW1lIjogImNvbS5haXN0dWRpby53ZWJuZXh1cy5xdnhrcm0iLAogICAgICAgICAgICAiY2VydGlmaWNhdGVfaGFzaCI6ICJlYTU2YjYyYmY5YzdjNzc5ZGZmMGE1ODY1Y2QzZjc5YTQ4Mjk2ZGMyIgogICAgICAgICAgfQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImNsaWVudF9pZCI6ICI2NTcyODkyNzEwMTEtYTk4bXZwNGUwdW4xdm1ybTRvMzN2bGdscnJyNjF2c3AuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLAogICAgICAgICAgImNsaWVudF90eXBlIjogMSwKICAgICAgICAgICJhbmRyb2lkX2luZm8iOiB7CiAgICAgICAgICAgICJwYWNrYWdlX25hbWUiOiAiY29tLmFpc3R1ZGlvLndlYm5leHVzLnF2eGtybSIsCiAgICAgICAgICAgICJjZXJ0aWZpY2F0ZV9oYXNoIjogIjFlMDNiZmY0ODdkMzM0NzhiMDE4MmI3ZmViYWY1NDUwMzg3Zjg5MjMiCiAgICAgICAgICB9CiAgICAgICAgfSwKICAgICAgICB7CiAgICAgICAgICAiY2xpZW50X2lkIjogIjY1NzI4OTI3MTAxMS1hbm1uMHVkNDNnNm5ubW9xaXE1MWFyaXN1ZDBjZm9mby5hcHBzLmdvb2dsZXVzZXJjb250ZW50LmNvbSIsCiAgICAgICAgICAiY2xpZW50X3R5cGUiOiAxLAogICAgICAgICAgImFuZHJvaWRfaW5mbyI6IHsKICAgICAgICAgICAgInBhY2thZ2VfbmFtZSI6ICJjb20uYWlzdHVkaW8ud2VibmV4dXMucXZ4a3JtIiwKICAgICAgICAgICAgImNlcnRpZmljYXRlX2hhc2giOiAiOTJhNmQ4YzRjZDhkYmQzMjJkNGExNjBjNDg3ZjkzYjEwNWIyMDQ0ZiIKICAgICAgICAgIH0KICAgICAgICB9LAogICAgICAgIHsKICAgICAgICAgICJjbGllbnRfaWQiOiAiNjU3Mjg5MjcxMDExLWhkY3BuazFxamxmNmFzbjNtNG1xMnR1b2JmZGNia2NuLmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwKICAgICAgICAgICJjbGllbnRfdHlwZSI6IDMKICAgICAgICB9CiAgICAgIF0sCiAgICAgICJhcGlfa2V5IjogWwogICAgICAgIHsKICAgICAgICAgICJjdXJyZW50X2tleSI6ICJBSXphU3lBWkNCVURpREcwSHlXcEFLUEdRQ2xXZWZjS01hNjI4aUEiCiAgICAgICAgfQogICAgICBdLAogICAgICAic2VydmljZXMiOiB7CiAgICAgICAgImFwcGludml0ZV9zZXJ2aWNlIjogewogICAgICAgICAgIm90aGVyX3BsYXRmb3JtX29hdXRoX2NsaWVudCI6IFsKICAgICAgICAgICAgewogICAgICAgICAgICAgICJjbGllbnRfaWQiOiAiNjU3Mjg5MjcxMDExLWhkY3BuazFxamxmNmFzbjNtNG1xMnR1b2JmZGNia2NuLmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwKICAgICAgICAgICAgICAiY2xpZW50X3R5cGUiOiAzCiAgICAgICAgICAgIH0KICAgICAgICAgIF0KICAgICAgICB9CiAgICAgIH0KICAgIH0KICBdLAogICJjb25maWd1cmF0aW9uX3ZlcnNpb24iOiAiMSIKfQ==" | base64 -d > app/google-services.json
+          fi
+          if [ ! -f app/src/main/res/values/firebase_applet_config.xml ]; then
+            echo "Auto-provisioning app/src/main/res/values/firebase_applet_config.xml for CI release build"
+            mkdir -p app/src/main/res/values
+            echo "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjxyZXNvdXJjZXM+CiAgICA8c3RyaW5nIG5hbWU9ImZpcmVzdG9yZV9kYXRhYmFzZV9pZCIgdHJhbnNsYXRhYmxlPSJmYWxzZSI+YWktc3R1ZGlvLWFuZHJvaWQtd2VibmV4dXMtMDA2NDgwM2YtNTEzMS00NTgyLWI0NWUtNjViNDBhMzUwZTYxPC9zdHJpbmc+CiAgICA8c3RyaW5nIG5hbWU9InJlY2FwdGNoYV9zaXRlX2tleSIgdHJhbnNsYXRhYmxlPSJmYWxzZSI+NkxjckswSXVBQUFBQUNPT0RNM21RTjBjYldjVkJfVWxJSjFQSUoyYTwvc3RyaW5nPgo8L3Jlc291cmNlcz4=" | base64 -d > app/src/main/res/values/firebase_applet_config.xml
           fi
 
       - name: Run unit tests
+        id: run_tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Print failed unit test details
+        if: failure() && steps.run_tests.outcome == 'failure'
+        run: |
+          echo "=== Failed Unit Test Details ==="
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          found = False
+          for path in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")):
+              tree = ET.parse(path)
+              root = tree.getroot()
+              for tc in root.findall("testcase"):
+                  for tag in ("failure", "error"):
+                      node = tc.find(tag)
+                      if node is not None:
+                          found = True
+                          print(f"FAILED: {tc.attrib.get('classname')} :: {tc.attrib.get('name')}")
+                          print(f"TYPE: {node.attrib.get('type')}")
+                          print(f"MESSAGE: {node.attrib.get('message')}")
+                          if node.text:
+                              print("\n".join(node.text.strip().splitlines()[:25]))
+                          print("-" * 60)
+          if not found:
+              print("No XML failure entries found; check raw Gradle output above.")
+          PY
+
+      - name: Upload unit test report on failure
+        if: failure() && steps.run_tests.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report-${{ github.run_number }}
+          path: app/build/reports/tests/testDebugUnitTest
+          retention-days: 7
 
       - name: Build installable APK
         env:
