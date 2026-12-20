@@ -16,16 +16,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -50,8 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.R
-import com.example.analytics.AnalyticsTracker
 import com.example.data.music.attemptAutoSignIn
+import com.example.data.music.onGoogleBrowserSignInClicked
 import com.example.data.music.onGoogleSignInClicked
 import com.example.ui.components.LiveNaxoraLogo
 import com.example.ui.theme.ElectricCyan
@@ -60,12 +64,12 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 
 /**
  * Spotify-style obsidian launch & Google-only sign-in screen for Naxora Music.
- * Uses Jetpack Credential Manager (`GetGoogleIdOption` auto check + `GetSignInWithGoogleOption`).
+ * Uses Jetpack Credential Manager (`GetGoogleIdOption` auto check + `GetSignInWithGoogleOption`)
+ * with automatic and manual Google Browser OAuth (`OAuthProvider`) fallback so sign-in succeeds
+ * reliably across all Android OEMs and Play Services configurations.
  */
 @Composable
 fun SpotifyGoogleAuthScreen(
@@ -78,6 +82,7 @@ fun SpotifyGoogleAuthScreen(
 
     var isCheckingSilent by remember { mutableStateOf(true) }
     var isSigningIn by remember { mutableStateOf(false) }
+    var isOpeningBrowser by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -86,12 +91,6 @@ fun SpotifyGoogleAuthScreen(
             credentialManager = credentialManager,
             onAuthSuccess = {
                 isCheckingSilent = false
-                try {
-                    Firebase.auth.currentUser?.let {
-                        AnalyticsTracker.onUserAuthenticated(context, it, viaInteractiveSignIn = false)
-                    }
-                } catch (_: Exception) {
-                }
                 onAuthenticated()
             },
             onUnauthenticated = {
@@ -122,32 +121,37 @@ fun SpotifyGoogleAuthScreen(
             modifier = Modifier
                 .widthIn(max = 460.dp)
                 .fillMaxSize()
-                .padding(horizontal = 26.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(12.dp))
-
             Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.Center
             ) {
                 LiveNaxoraLogo(
-                    size = 78.dp,
-                    cornerRadius = 22.dp,
+                    size = 68.dp,
+                    cornerRadius = 20.dp,
                     primaryAccent = VerifiedGreen,
                     secondaryAccent = ElectricCyan,
                     contentDescription = stringResource(R.string.app_name)
                 )
 
+                Spacer(modifier = Modifier.height(14.dp))
+
                 Text(
                     text = stringResource(R.string.auth_hero_headline),
-                    fontSize = 31.sp,
-                    lineHeight = 37.sp,
+                    fontSize = 27.sp,
+                    lineHeight = 32.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = TextPrimary,
                     textAlign = TextAlign.Center
                 )
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = stringResource(R.string.auth_hero_subtitle),
@@ -157,8 +161,8 @@ fun SpotifyGoogleAuthScreen(
                 )
 
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 6.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 12.dp)
                 ) {
                     AuthHighlightLine(stringResource(R.string.auth_feature_one))
                     AuthHighlightLine(stringResource(R.string.auth_feature_two))
@@ -166,11 +170,21 @@ fun SpotifyGoogleAuthScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(12.dp))
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (isCheckingSilent && !isSigningIn) {
+                    Text(
+                        text = stringResource(R.string.auth_checking_account),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                }
+
                 if (!errorMessage.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -188,22 +202,18 @@ fun SpotifyGoogleAuthScreen(
                     }
                 }
 
-                // Authentic Spotify-style Full-Width Rounded Pill CTA for Google Sign-In Only
+                // Primary Spotify-style CTA (never blocked by silent auto-check)
                 Button(
                     onClick = {
+                        isCheckingSilent = false
                         errorMessage = null
+                        isOpeningBrowser = false
                         isSigningIn = true
                         onGoogleSignInClicked(
                             context = context,
                             credentialManager = credentialManager,
                             onAuthSuccess = {
                                 isSigningIn = false
-                                try {
-                                    Firebase.auth.currentUser?.let {
-                                        AnalyticsTracker.onUserAuthenticated(context, it, viaInteractiveSignIn = true)
-                                    }
-                                } catch (_: Exception) {
-                                }
                                 onAuthenticated()
                             },
                             onAuthError = { msg ->
@@ -213,10 +223,11 @@ fun SpotifyGoogleAuthScreen(
                             scope = scope,
                             onAuthCancelled = {
                                 isSigningIn = false
+                                errorMessage = context.getString(R.string.auth_cancelled_hint)
                             }
                         )
                     },
-                    enabled = !isSigningIn && !isCheckingSilent,
+                    enabled = !isSigningIn,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = VerifiedGreen,
                         contentColor = Color.Black,
@@ -230,7 +241,7 @@ fun SpotifyGoogleAuthScreen(
                         .minimumInteractiveComponentSize()
                         .testTag("spotify_google_continue_btn")
                 ) {
-                    if (isSigningIn || isCheckingSilent) {
+                    if (isSigningIn && !isOpeningBrowser) {
                         CircularProgressIndicator(
                             color = Color.Black,
                             modifier = Modifier.size(20.dp),
@@ -238,11 +249,7 @@ fun SpotifyGoogleAuthScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = if (isCheckingSilent) {
-                                stringResource(R.string.auth_checking_account)
-                            } else {
-                                stringResource(R.string.auth_signing_in)
-                            },
+                            text = stringResource(R.string.auth_signing_in),
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -266,6 +273,72 @@ fun SpotifyGoogleAuthScreen(
                             text = stringResource(R.string.auth_continue_with_google),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+
+                // Direct Browser OAuth pill for OEMs / Play Services without Credential Manager sheet
+                OutlinedButton(
+                    onClick = {
+                        isCheckingSilent = false
+                        errorMessage = null
+                        isOpeningBrowser = true
+                        isSigningIn = true
+                        onGoogleBrowserSignInClicked(
+                            context = context,
+                            onAuthSuccess = {
+                                isSigningIn = false
+                                isOpeningBrowser = false
+                                onAuthenticated()
+                            },
+                            onAuthError = { msg ->
+                                isSigningIn = false
+                                isOpeningBrowser = false
+                                errorMessage = msg
+                            },
+                            scope = scope,
+                            onAuthCancelled = {
+                                isSigningIn = false
+                                isOpeningBrowser = false
+                            }
+                        )
+                    },
+                    enabled = !isSigningIn,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, Color(0xFF3E3E3E)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = TextPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("spotify_google_browser_btn")
+                ) {
+                    if (isSigningIn && isOpeningBrowser) {
+                        CircularProgressIndicator(
+                            color = VerifiedGreen,
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.auth_opening_browser),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInBrowser,
+                            contentDescription = null,
+                            tint = VerifiedGreen,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.auth_browser_google),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }

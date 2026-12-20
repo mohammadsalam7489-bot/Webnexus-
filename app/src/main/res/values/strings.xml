@@ -27,8 +27,14 @@
     <string name="auth_feature_two">\"Hey Naxora\" hands-free voice assistant in 13+ languages</string>
     <string name="auth_feature_three">Friend Blend, Collaborative Playlists &amp; Naxora Wrapped</string>
     <string name="auth_continue_with_google">Continue with Google</string>
+    <string name="auth_browser_google">Use Google Browser Sign-In</string>
     <string name="auth_signing_in">Signing in with Google...</string>
+    <string name="auth_opening_browser">Opening Google sign-in...</string>
     <string name="auth_checking_account">Checking Google session...</string>
+    <string name="auth_cancelled_hint">Google prompt closed. Tap \"Use Google Browser Sign-In\" below if the picker did not open.</string>
+    <string name="auth_error_no_activity">Unable to open Google Sign-In screen. Please reopen the app.</string>
+    <string name="auth_error_unexpected_credential">Google returned an unexpected sign-in response. Try Browser Sign-In below.</string>
+    <string name="auth_error_generic">Google Sign-In failed. Check your connection or try Browser Sign-In below.</string>
     <string name="auth_google_only_note">Google account required for personal cloud sync &amp; analytics</string>
     <string name="profile_sign_out">Log out</string>
 </resources>
