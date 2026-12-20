@@ -187,12 +187,13 @@ fun SpotifyGoogleAuthScreen(
 
                 if (!errorMessage.isNullOrBlank()) {
                     val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+                    val isCertError = errorMessage!!.contains("SHA-1", ignoreCase = true) ||
+                        errorMessage!!.contains("certificate", ignoreCase = true)
                     val liveSha1 = remember(errorMessage) {
-                        if (errorMessage!!.contains("SHA-1", ignoreCase = true) ||
-                            errorMessage!!.contains("certificate hash", ignoreCase = true)
-                        ) {
-                            com.example.data.music.getInstalledApkDigest(context, "SHA-1")
-                        } else null
+                        if (isCertError) com.example.data.music.getInstalledApkDigest(context, "SHA-1") else null
+                    }
+                    val liveSha256 = remember(errorMessage) {
+                        if (isCertError) com.example.data.music.getInstalledApkDigest(context, "SHA-256") else null
                     }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -213,20 +214,43 @@ fun SpotifyGoogleAuthScreen(
                                     textAlign = TextAlign.Center
                                 )
                             }
-                            if (!liveSha1.isNullOrBlank()) {
-                                OutlinedButton(
-                                    onClick = {
-                                        clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(liveSha1))
-                                    },
-                                    shape = RoundedCornerShape(999.dp),
-                                    border = BorderStroke(1.dp, ErrorCoral.copy(alpha = 0.65f)),
-                                    modifier = Modifier.minimumInteractiveComponentSize()
+                            if (!liveSha1.isNullOrBlank() || !liveSha256.isNullOrBlank()) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "Copy SHA-1",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = TextPrimary
-                                    )
+                                    if (!liveSha1.isNullOrBlank()) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(liveSha1))
+                                            },
+                                            shape = RoundedCornerShape(999.dp),
+                                            border = BorderStroke(1.dp, ErrorCoral.copy(alpha = 0.65f)),
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Text(
+                                                text = "Copy SHA-1",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = TextPrimary
+                                            )
+                                        }
+                                    }
+                                    if (!liveSha256.isNullOrBlank()) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(liveSha256))
+                                            },
+                                            shape = RoundedCornerShape(999.dp),
+                                            border = BorderStroke(1.dp, ErrorCoral.copy(alpha = 0.65f)),
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Text(
+                                                text = "Copy SHA-256",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = TextPrimary
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

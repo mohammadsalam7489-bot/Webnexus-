@@ -410,14 +410,23 @@ fun getInstalledApkDigest(context: Context, algorithm: String): String? {
 private fun formatReadableAuthError(context: Context, error: Throwable): String {
     val raw = error.localizedMessage?.takeIf { it.isNotBlank() } ?: error.message.orEmpty()
     val sha1 = getInstalledApkDigest(context, "SHA-1")
+    val sha256 = getInstalledApkDigest(context, "SHA-256")
+    val projectId = try {
+        com.google.firebase.FirebaseApp.getInstance().options.projectId
+    } catch (_: Exception) {
+        null
+    }
     return when {
         raw.contains("certificate hash", ignoreCase = true) || raw.contains("CERT_HASH", ignoreCase = true) -> {
-            val detail = if (!sha1.isNullOrBlank()) {
-                "\nApp: ${context.packageName}\nSHA-1: $sha1"
-            } else {
-                "\nApp: ${context.packageName}"
+            val parts = buildList {
+                add("Firebase does not recognize this APK's signing certificate.")
+                if (!projectId.isNullOrBlank()) add("Project: $projectId")
+                add("Package: ${context.packageName}")
+                if (!sha1.isNullOrBlank()) add("SHA-1: $sha1")
+                if (!sha256.isNullOrBlank()) add("SHA-256: $sha256")
+                add("Add BOTH SHA-1 and SHA-256 in Firebase Console -> Project Settings -> Your apps.")
             }
-            "Firebase does not recognize this APK's signing SHA-1 certificate.$detail\nAdd this SHA-1 in Firebase Console -> Project Settings -> Your apps."
+            parts.joinToString("\n")
         }
         raw.contains("network", ignoreCase = true) ->
             "Network error while connecting to Google. Check internet and try again."
