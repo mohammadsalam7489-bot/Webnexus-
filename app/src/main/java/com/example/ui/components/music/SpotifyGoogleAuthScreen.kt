@@ -186,19 +186,50 @@ fun SpotifyGoogleAuthScreen(
                 }
 
                 if (!errorMessage.isNullOrBlank()) {
+                    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+                    val liveSha1 = remember(errorMessage) {
+                        if (errorMessage!!.contains("SHA-1", ignoreCase = true) ||
+                            errorMessage!!.contains("certificate hash", ignoreCase = true)
+                        ) {
+                            com.example.data.music.getInstalledApkDigest(context, "SHA-1")
+                        } else null
+                    }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = ErrorCoral.copy(alpha = 0.14f),
                         border = BorderStroke(1.dp, ErrorCoral.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = errorMessage!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ErrorCoral,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            androidx.compose.foundation.text.selection.SelectionContainer {
+                                Text(
+                                    text = errorMessage!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ErrorCoral,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            if (!liveSha1.isNullOrBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(liveSha1))
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(1.dp, ErrorCoral.copy(alpha = 0.65f)),
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Text(
+                                        text = "Copy SHA-1",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = TextPrimary
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

@@ -3,8 +3,11 @@ package com.example.data.music
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import java.security.MessageDigest
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -380,9 +383,42 @@ fun onGoogleBrowserSignInClicked(
     }
 }
 
+fun getInstalledApkDigest(context: Context, algorithm: String): String? {
+    return try {
+        val pm = context.packageManager
+        val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            val signingInfo = info.signingInfo ?: return null
+            val sigs = if (signingInfo.hasMultipleSigners()) {
+                signingInfo.apkContentsSigners
+            } else {
+                signingInfo.signingCertificateHistory
+            }
+            sigs?.firstOrNull()?.toByteArray()
+        } else {
+            @Suppress("DEPRECATION")
+            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+            @Suppress("DEPRECATION")
+            info.signatures?.firstOrNull()?.toByteArray()
+        } ?: return null
+        MessageDigest.getInstance(algorithm).digest(certBytes).joinToString(":") { "%02X".format(it) }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 private fun formatReadableAuthError(context: Context, error: Throwable): String {
     val raw = error.localizedMessage?.takeIf { it.isNotBlank() } ?: error.message.orEmpty()
+    val sha1 = getInstalledApkDigest(context, "SHA-1")
     return when {
+        raw.contains("certificate hash", ignoreCase = true) || raw.contains("CERT_HASH", ignoreCase = true) -> {
+            val detail = if (!sha1.isNullOrBlank()) {
+                "\nApp: ${context.packageName}\nSHA-1: $sha1"
+            } else {
+                "\nApp: ${context.packageName}"
+            }
+            "Firebase does not recognize this APK's signing SHA-1 certificate.$detail\nAdd this SHA-1 in Firebase Console -> Project Settings -> Your apps."
+        }
         raw.contains("network", ignoreCase = true) ->
             "Network error while connecting to Google. Check internet and try again."
         raw.contains("operation-not-allowed", ignoreCase = true) ->
