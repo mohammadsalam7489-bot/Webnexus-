@@ -24,6 +24,8 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
@@ -40,6 +42,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
@@ -91,6 +94,7 @@ class MusicPlaybackService : MediaSessionService() {
     private var crossfadeStartWallMs: Long = 0L
     private var crossfadeDurationMs: Long = 0L
     private var crossfadeOutgoingMediaId: String? = null
+    private val retriedStreamRecoveryIds = mutableSetOf<String>()
 
     private val musicAudioAttributes = AudioAttributes.Builder()
         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -114,8 +118,9 @@ class MusicPlaybackService : MediaSessionService() {
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("NaxoraMusic/1.0")
             .setAllowCrossProtocolRedirects(true)
+            .setKeepPostFor302Redirects(true)
             .setConnectTimeoutMs(12_000)
-            .setReadTimeoutMs(18_000)
+            .setReadTimeoutMs(20_000)
 
         val directDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
         val cachedHttpFactory = streamCache?.let { cache ->
@@ -182,17 +187,22 @@ class MusicPlaybackService : MediaSessionService() {
             val smoothLoadControl = DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
                     /* minBufferMs = */ 30_000,
-                    /* maxBufferMs = */ 90_000,
-                    /* bufferForPlaybackMs = */ 2_500,
-                    /* bufferForPlaybackAfterRebufferMs = */ 4_500
+                    /* maxBufferMs = */ 120_000,
+                    /* bufferForPlaybackMs = */ 2_000,
+                    /* bufferForPlaybackAfterRebufferMs = */ 4_000
                 )
+                .setBackBuffer(10_000, true)
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build()
+
+            val extractorsFactory = DefaultExtractorsFactory()
+                .setConstantBitrateSeekingEnabled(true)
 
             return ExoPlayer.Builder(this)
                 .setLoadControl(smoothLoadControl)
                 .setMediaSourceFactory(
-                    DefaultMediaSourceFactory(this).setDataSourceFactory(resolvingDataSourceFactory)
+                    DefaultMediaSourceFactory(this, extractorsFactory)
+                        .setDataSourceFactory(resolvingDataSourceFactory)
                 )
                 .setAudioAttributes(musicAudioAttributes, /* handleAudioFocus = */ handleFocus)
                 .setHandleAudioBecomingNoisy(handleFocus)
@@ -200,6 +210,7 @@ class MusicPlaybackService : MediaSessionService() {
                 .build()
                 .apply {
                     repeatMode = Player.REPEAT_MODE_OFF
+                    playbackParameters = PlaybackParameters.DEFAULT
                 }
         }
 
@@ -381,6 +392,11 @@ class MusicPlaybackService : MediaSessionService() {
         }
         val listener = object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT &&
+                    target.playbackParameters != PlaybackParameters.DEFAULT
+                ) {
+                    target.playbackParameters = PlaybackParameters.DEFAULT
+                }
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     cancelActiveCrossfade(restoreActiveVolume = true)
                 } else {
@@ -437,6 +453,54 @@ class MusicPlaybackService : MediaSessionService() {
                 syncPlaybackSnapshot(target)
                 updateRgbCompanionNotification()
             }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (target !== activeDeck) return
+                val failedItem = target.currentMediaItem ?: return
+                val failedId = failedItem.mediaId
+                val track = MusicMediaMapper.fromMediaItem(failedItem)
+                val failedIdx = target.currentMediaItemIndex
+                val resumePos = target.currentPosition.coerceAtLeast(0L)
+
+                if (track != null && !track.isLiveRadio &&
+                    track.previewAudioUrl?.startsWith("content://") != true &&
+                    retriedStreamRecoveryIds.add(failedId)
+                ) {
+                    serviceScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        MusicOnlineSearchService.invalidateCachedStream(track.previewAudioUrl)
+                        val replacementUrl = runCatching {
+                            MusicOnlineSearchService.findFirstPlayableFullStream(track.title, track.artist)
+                        }.getOrNull()
+
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                            if (target === activeDeck && target.currentMediaItem?.mediaId == failedId) {
+                                if (!replacementUrl.isNullOrBlank()) {
+                                    val refreshedItem = MusicMediaMapper.toMediaItem(
+                                        track.copy(previewAudioUrl = replacementUrl, isFullStream = true),
+                                        replacementUrl
+                                    )
+                                    if (refreshedItem != null && failedIdx in 0 until target.mediaItemCount) {
+                                        target.replaceMediaItem(failedIdx, refreshedItem)
+                                        target.seekTo(failedIdx, resumePos)
+                                        target.prepare()
+                                        target.play()
+                                        return@withContext
+                                    }
+                                }
+                                if (target.hasNextMediaItem()) {
+                                    target.seekToNextMediaItem()
+                                    target.prepare()
+                                    target.play()
+                                }
+                            }
+                        }
+                    }
+                } else if (target.hasNextMediaItem()) {
+                    target.seekToNextMediaItem()
+                    target.prepare()
+                    target.play()
+                }
+            }
         }
         activeDeckListener = listener
         target.addListener(listener)
@@ -461,7 +525,7 @@ class MusicPlaybackService : MediaSessionService() {
         incoming.setHandleAudioBecomingNoisy(false)
         incoming.shuffleModeEnabled = current.shuffleModeEnabled
         incoming.repeatMode = current.repeatMode
-        incoming.playbackParameters = current.playbackParameters
+        incoming.playbackParameters = PlaybackParameters.DEFAULT
         incoming.volume = 0f
         incoming.setMediaItems(queueItems, nextIdx, 0L)
         incoming.prepare()

@@ -65,6 +65,7 @@ import com.example.data.music.TasteProfileSummary
 import com.example.data.music.signOutFromMusicCloud
 import com.example.data.music.trackFromFirestoreMap
 import com.example.model.MusicTrack
+import com.example.ui.components.WinterFrostSheetBox
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ErrorCoral
 import com.example.ui.theme.MidnightBg
@@ -105,6 +106,7 @@ fun SocialJamBlendSheet(
         sheetState = sheetState,
         containerColor = MidnightBg
     ) {
+        WinterFrostSheetBox(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -157,6 +159,7 @@ fun SocialJamBlendSheet(
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
+        }
         }
     }
 }

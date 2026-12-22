@@ -207,6 +207,9 @@ import org.json.JSONObject
 fun MusicPremiumScreen(
     initialOpenRgbShowNonce: Int = 0,
     initialOpenVoiceNonce: Int = 0,
+    initialStartVoiceCommandNonce: Int = 0,
+    isGuestMode: Boolean = false,
+    onExitGuestToSignIn: () -> Unit = {},
     canPromptPermissions: Boolean = true,
     showBackButton: Boolean = false,
     onOpenUrl: (String) -> Unit,
@@ -293,18 +296,23 @@ fun MusicPremiumScreen(
         }
     }
 
-    LaunchedEffect(hasMicPermission) {
-        val autoWake = prefs.getBoolean("naxora_wake_auto_enabled", false)
-        if (hasMicPermission && autoWake && !voiceUiState.isWakeWordActive) {
-            if (!NaxoraVoiceService.start(context, gamingMode = voiceUiState.isGamingModeActive)) {
-                voiceManager.startWakeWordLoop(gamingMode = voiceUiState.isGamingModeActive)
-            }
+    LaunchedEffect(Unit) {
+        // Strict zero-auto-mic policy: clear any legacy continuous wake-word flag so Android's mic
+        // NEVER opens automatically in the background or cuts/stutters music playback.
+        if (!prefs.getBoolean("naxora_strict_zero_automic_v3", false)) {
+            prefs.edit()
+                .putBoolean("naxora_wake_handsfree_v2", false)
+                .putBoolean("naxora_strict_zero_automic_v3", true)
+                .apply()
         }
+        NaxoraVoiceService.stop(context)
+        voiceManager.stopWakeWordLoop()
     }
 
     LaunchedEffect(initialOpenVoiceNonce) {
         if (initialOpenVoiceNonce > 0) {
-            showVoiceOverlay = true
+            showVoiceOverlay = false
+            hudManuallyDismissed = false
         }
     }
 
@@ -660,6 +668,10 @@ fun MusicPremiumScreen(
         }
     }
 
+    LaunchedEffect(tasteProfileSummary) {
+        voiceManager.contextManager.updateTasteProfile(tasteProfileSummary)
+    }
+
     val madeForYouMixes by remember(
         tasteProfileSummary,
         activeMoodTracks,
@@ -778,12 +790,20 @@ fun MusicPremiumScreen(
         }
     }
 
-    // Runtime POST_NOTIFICATIONS permission (Android 13+) for Spotify-style notification bar controls
+    // Runtime permissions (Notifications Android 13+ & Mic) prompted cleanly on login
     var askedNotificationPermission by rememberSaveable { mutableStateOf(false) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ ->
         // Playback continues either way; notification appears automatically when permitted.
+    }
+
+    val startupPermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val micGranted = results[Manifest.permission.RECORD_AUDIO]
+            ?: (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+        hasMicPermission = micGranted
     }
 
     val ensureNotificationPermissionRequested: () -> Unit = {
@@ -1032,7 +1052,7 @@ fun MusicPremiumScreen(
                 } catch (_: Exception) {
                 }
             }
-            delay(300L)
+            delay(if (showLyricsSheet) 80L else 300L)
         }
     }
 
@@ -1262,12 +1282,19 @@ fun MusicPremiumScreen(
 
                             val upcomingTracks = combinedQueue.drop(1)
                             if (upcomingTracks.isNotEmpty()) {
-                                scope.launch { MusicOnlineSearchService.prewarmTrackStreams(upcomingTracks) }
+                                scope.launch {
+                                    delay(4_500L)
+                                    if (activePlayerTrack?.id == targetId) {
+                                        MusicOnlineSearchService.prewarmTrackStreams(upcomingTracks)
+                                    }
+                                }
                             }
 
-                            // Immediately enrich Smart Spotify Up-Next Radio when queue has < 10 fresh tracks
+                            // Defer Smart Spotify Up-Next enrichment slightly so initial track buffers uncontested
                             if (autoGroupRadioEnabled && detectedGroup != null && !isLocalContent && !track.isLiveRadio && mediaItems.size < 10) {
                                 scope.launch {
+                                    delay(2_000L)
+                                    if (activePlayerTrack?.id != targetId) return@launch
                                     val smartNext = MusicOnlineSearchService.fetchSmartUpNextTracks(
                                         seedTrack = updatedTrack,
                                         detectedMood = detectedGroup,
@@ -1288,7 +1315,10 @@ fun MusicPremiumScreen(
                                         val extraItems = freshAdditions.mapNotNull { MusicMediaMapper.toMediaItem(it) }
                                         if (extraItems.isNotEmpty()) {
                                             controller.addMediaItems(extraItems)
-                                            MusicOnlineSearchService.prewarmTrackStreams(freshAdditions)
+                                            delay(2_000L)
+                                            if (activePlayerTrack?.id == targetId) {
+                                                MusicOnlineSearchService.prewarmTrackStreams(freshAdditions)
+                                            }
                                         }
                                     }
                                 }
@@ -1691,7 +1721,7 @@ fun MusicPremiumScreen(
                     voiceManager.triggerPushToTalk()
                 }
                 "ENABLE_HELLO" -> {
-                    prefs.edit().putBoolean("naxora_wake_auto_enabled", true).apply()
+                    prefs.edit().putBoolean("naxora_wake_handsfree_v2", true).apply()
                     ensureNotificationPermissionRequested()
                     if (!NaxoraVoiceService.start(context, gamingMode = false)) {
                         voiceManager.startWakeWordLoop(gamingMode = false)
@@ -1712,14 +1742,50 @@ fun MusicPremiumScreen(
         }
     }
 
+    LaunchedEffect(initialStartVoiceCommandNonce) {
+        if (initialStartVoiceCommandNonce > 0) {
+            showVoiceOverlay = false
+            hudManuallyDismissed = false
+            val currentlyGranted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            hasMicPermission = currentlyGranted
+            if (currentlyGranted) {
+                voiceManager.triggerPushToTalk()
+            } else {
+                pendingMicAction = "TALK"
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
+
     LaunchedEffect(canPromptPermissions) {
-        // Keep microphone strictly opt-in when user taps Voice orb or enables Hands-Free,
-        // avoiding unsolicited background SpeechRecognizer loops that interrupt music playback.
+        if (canPromptPermissions && !prefs.getBoolean("startup_perms_requested_v1", false)) {
+            prefs.edit().putBoolean("startup_perms_requested_v1", true).apply()
+            val toRequest = buildList {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    add(Manifest.permission.RECORD_AUDIO)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            askedNotificationPermission = true
+            if (toRequest.isNotEmpty()) {
+                startupPermissionsLauncher.launch(toRequest.toTypedArray())
+            }
+        }
     }
 
     val handleToggleWakeWord: (Boolean, Boolean) -> Unit = { enable, gaming ->
         if (!enable) {
-            prefs.edit().putBoolean("naxora_wake_auto_enabled", false).apply()
+            prefs.edit()
+                .putBoolean("naxora_wake_handsfree_v2", false)
+                .putBoolean("naxora_wake_handsfree_user_disabled", true)
+                .apply()
             NaxoraVoiceService.stop(context)
             voiceManager.stopWakeWordLoop()
             if (!gaming) {
@@ -1727,7 +1793,10 @@ fun MusicPremiumScreen(
             }
             playerStatusNote = "Hey Naxora hands-free off"
         } else {
-            prefs.edit().putBoolean("naxora_wake_auto_enabled", true).apply()
+            prefs.edit()
+                .putBoolean("naxora_wake_handsfree_v2", true)
+                .putBoolean("naxora_wake_handsfree_user_disabled", false)
+                .apply()
             val currentlyGranted = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.RECORD_AUDIO
@@ -1736,7 +1805,7 @@ fun MusicPremiumScreen(
             if (currentlyGranted) {
                 ensureNotificationPermissionRequested()
                 NaxoraVoiceService.start(context, gamingMode = gaming)
-                playerStatusNote = "Listening for \"Hello Naxora\""
+                playerStatusNote = "Listening for \"Hey Naxora\""
             } else {
                 pendingMicAction = if (gaming) "GAMING_WAKE" else "WAKE"
                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -1817,10 +1886,10 @@ fun MusicPremiumScreen(
         )
     }
 
-    val userInitial = remember(currentFirebaseUser?.displayName, currentFirebaseUser?.email) {
+    val userInitial = remember(currentFirebaseUser?.displayName, currentFirebaseUser?.email, isGuestMode) {
         currentFirebaseUser?.displayName?.trim()?.firstOrNull()?.uppercase()
             ?: currentFirebaseUser?.email?.trim()?.firstOrNull()?.uppercase()
-            ?: "N"
+            ?: if (isGuestMode) "G" else "N"
     }
 
     val collageArtworks by remember(recentTracks, viralReelTracks, activeMoodTracks, trendingAdFreeTracks) {
@@ -1982,13 +2051,21 @@ fun MusicPremiumScreen(
                         ) {
                             when (activeTab) {
                                 SpotifyNavTab.HOME -> {
-                                    // Spotify Home Top Row: [Blue Avatar] [All] [Music] [Podcasts] [Radio]
+                                    // Spotify Home Top Row: [Blue Avatar] [All] [Music] [Podcasts] [Radio] [Rotating Naxora Orb]
                                     item {
                                         SpotifyHomeTopBarAndPills(
                                             userInitial = userInitial,
                                             selectedFilter = homeFilter,
                                             onOpenProfileTools = { showProfileToolsSheet = true },
-                                            onSelectFilter = { filter -> homeFilter = filter }
+                                            onSelectFilter = { filter -> homeFilter = filter },
+                                            isVoiceWakeActive = voiceUiState.isWakeWordActive,
+                                            voicePhase = voiceUiState.phase,
+                                            voiceRmsLevel = voiceUiState.micRmsLevel,
+                                            onOpenVoiceAssistant = {
+                                                hudManuallyDismissed = false
+                                                showVoiceOverlay = false
+                                                handleOrbTap()
+                                            }
                                         )
                                     }
 
@@ -2330,7 +2407,11 @@ fun MusicPremiumScreen(
                                                 searchQuery = ""
                                                 onlineSearchState = MusicOnlineSearchState.Idle
                                             },
-                                            onOpenVoiceSearch = { showVoiceOverlay = true },
+                                            onOpenVoiceSearch = {
+                                                hudManuallyDismissed = false
+                                                showVoiceOverlay = false
+                                                handleOrbTap()
+                                            },
                                             onOpenProfileTools = { showProfileToolsSheet = true }
                                         )
                                     }
@@ -3149,7 +3230,11 @@ fun MusicPremiumScreen(
                                             },
                                             onOpenWrapped = { showWrappedSheet = true },
                                             onOpenCarRgb = { MusicRgbStateHolder.setActive(true) },
-                                            onOpenVoiceAssistant = { showVoiceOverlay = true }
+                                            onOpenVoiceAssistant = {
+                                                hudManuallyDismissed = false
+                                                showVoiceOverlay = false
+                                                handleOrbTap()
+                                            }
                                         )
                                     }
                                     item {
@@ -3287,10 +3372,7 @@ fun MusicPremiumScreen(
                 visible = showFloatingListeningOrb,
                 uiState = voiceUiState,
                 onTapOrb = handleOrbTap,
-                onOpenFullAssistant = {
-                    hudManuallyDismissed = true
-                    showVoiceOverlay = true
-                },
+                onOpenFullAssistant = {},
                 onDismissHud = {
                     hudManuallyDismissed = true
                     voiceManager.stopCurrentListeningOrSpeech()
@@ -3311,13 +3393,23 @@ fun MusicPremiumScreen(
 
     if (showProfileToolsSheet) {
         val credentialManager = remember(context) { CredentialManager.create(context) }
+        val effectiveGuest = isGuestMode || currentFirebaseUser == null
         SpotifyProfileToolsSheet(
-            userDisplayName = currentFirebaseUser?.displayName?.takeIf { it.isNotBlank() } ?: "Naxora Listener",
+            userDisplayName = if (effectiveGuest) {
+                "Guest Listener"
+            } else {
+                currentFirebaseUser?.displayName?.takeIf { it.isNotBlank() } ?: "Naxora Listener"
+            },
             userEmail = currentFirebaseUser?.email.orEmpty(),
             userInitial = userInitial,
+            isGuestMode = effectiveGuest,
             isWakeWordActive = voiceUiState.isWakeWordActive,
             sleepTimerRemainingSec = sleepTimerRemainingSec,
-            onOpenVoiceAssistant = { showVoiceOverlay = true },
+            onOpenVoiceAssistant = {
+                hudManuallyDismissed = false
+                showVoiceOverlay = false
+                handleOrbTap()
+            },
             onOpenQueue = { showQueueSheet = true },
             onOpenEqualizer = { showEqualizerSheet = true },
             onOpenSleepTimer = { showSleepTimerDialog = true },
@@ -3330,14 +3422,23 @@ fun MusicPremiumScreen(
             onOpenWrapped = { showWrappedSheet = true },
             onOpenHistory = { showHistorySheet = true },
             onOpenCarRgb = { MusicRgbStateHolder.setActive(true) },
+            onSignInWithGoogle = {
+                NaxoraVoiceService.stop(context)
+                voiceManager.stopWakeWordLoop()
+                onExitGuestToSignIn()
+            },
             onSignOut = {
                 NaxoraVoiceService.stop(context)
                 voiceManager.stopWakeWordLoop()
-                AnalyticsTracker.onUserSignedOut(context)
-                signOutFromMusicCloud(
-                    credentialManager = credentialManager,
-                    scope = scope
-                )
+                if (effectiveGuest) {
+                    onExitGuestToSignIn()
+                } else {
+                    AnalyticsTracker.onUserSignedOut(context)
+                    signOutFromMusicCloud(
+                        credentialManager = credentialManager,
+                        scope = scope
+                    )
+                }
             },
             onDismiss = { showProfileToolsSheet = false }
         )
@@ -3644,6 +3745,7 @@ fun MusicPremiumScreen(
         MusicEqualizerSheet(
             fxState = audioFxState,
             onSetEqEnabled = { MusicAudioFxController.setEqEnabled(it) },
+            onSetStudioMasterEnabled = { MusicAudioFxController.setStudioMasterEnabled(it) },
             onSelectPreset = { MusicAudioFxController.selectPreset(it) },
             onSetBandPermille = { idx, perm -> MusicAudioFxController.setBandPermille(idx, perm) },
             onSetBassBoost = { MusicAudioFxController.setBassBoost(it) },

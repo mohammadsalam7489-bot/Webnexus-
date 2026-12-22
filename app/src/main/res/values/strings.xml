@@ -21,6 +21,9 @@
     <string name="voice_assistant_title">Naxora Voice</string>
     <string name="voice_wake_phrase">Hey Naxora</string>
     <string name="voice_gaming_mode_title">Hands-Free Voice Mode</string>
+    <string name="voice_tile_label">Naxora Mic</string>
+    <string name="voice_shortcut_short">Ask Naxora</string>
+    <string name="voice_shortcut_long">Talk to Naxora Voice</string>
     <string name="auth_hero_headline">Millions of songs.\nVoice-first on Naxora.</string>
     <string name="auth_hero_subtitle">Sign in with Google to sync playlists, AI DJ, Live Jam, and your personal taste across devices.</string>
     <string name="auth_feature_one">Unlimited ad-free music, podcasts &amp; 24/7 radio</string>
@@ -35,6 +38,7 @@
     <string name="auth_error_no_activity">Unable to open Google Sign-In screen. Please reopen the app.</string>
     <string name="auth_error_unexpected_credential">Google returned an unexpected sign-in response. Try Browser Sign-In below.</string>
     <string name="auth_error_generic">Google Sign-In failed. Check your connection or try Browser Sign-In below.</string>
-    <string name="auth_google_only_note">Google account required for personal cloud sync &amp; analytics</string>
+    <string name="auth_continue_guest">Continue as Guest</string>
+    <string name="auth_google_only_note">Play immediately as Guest, or connect Google for cloud sync</string>
     <string name="profile_sign_out">Log out</string>
 </resources>

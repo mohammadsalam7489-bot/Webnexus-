@@ -2,6 +2,7 @@ package com.example.voice.search
 
 import com.example.data.local.MusicCatalogRepository
 import com.example.data.music.MusicPlaylist
+import com.example.data.music.TasteProfileSummary
 import com.example.data.network.MusicOnlineSearchService
 import com.example.data.network.MusicOnlineSearchState
 import com.example.model.MusicMood
@@ -26,7 +27,8 @@ object VoiceMusicSearchEngine {
         decision: NaxoraNluDecision,
         customPlaylists: List<MusicPlaylist>,
         favoriteTracks: List<MusicTrack>,
-        cachedMoodTracks: List<MusicTrack> = emptyList()
+        cachedMoodTracks: List<MusicTrack> = emptyList(),
+        tasteProfile: TasteProfileSummary? = null
     ): VoiceSearchResolution {
         return when (decision.intent) {
             NaxoraVoiceIntent.PLAY_FAVORITES -> {
@@ -73,16 +75,25 @@ object VoiceMusicSearchEngine {
             }
 
             NaxoraVoiceIntent.DISCOVER_NEW -> {
-                val trending = MusicOnlineSearchService.fetchTrendingAdFreeTracks()
-                val moodTracks = if (decision.mood != MusicMood.ALL) {
-                    MusicOnlineSearchService.fetchLiveMoodFeed(decision.mood, page = 0)
+                val topArtist = tasteProfile?.topArtists?.firstOrNull().orEmpty()
+                val personalArtistTracks = if (topArtist.isNotBlank()) {
+                    searchOnlineTracks("$topArtist hits")
                 } else {
                     emptyList()
                 }
-                val combined = (moodTracks + trending).distinctBy { it.id }.shuffled()
+                val resolvedMood = decision.mood.takeIf { it != MusicMood.ALL }
+                    ?: tasteProfile?.topMoods?.firstOrNull { it != MusicMood.ALL }
+                    ?: MusicMood.ALL
+                val moodTracks = if (resolvedMood != MusicMood.ALL) {
+                    MusicOnlineSearchService.fetchLiveMoodFeed(resolvedMood, page = 0)
+                } else {
+                    emptyList()
+                }
+                val trending = MusicOnlineSearchService.fetchTrendingAdFreeTracks()
+                val combined = (personalArtistTracks + moodTracks + trending).distinctBy { it.id }.shuffled()
                 VoiceSearchResolution(
                     tracks = combined,
-                    label = "Fresh Discoveries",
+                    label = if (topArtist.isNotBlank()) "$topArtist & Personalized Mix" else "Fresh Discoveries",
                     shuffleByDefault = true
                 )
             }

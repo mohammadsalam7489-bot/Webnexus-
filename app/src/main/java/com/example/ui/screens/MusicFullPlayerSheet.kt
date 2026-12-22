@@ -63,6 +63,10 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +83,7 @@ import coil.compose.AsyncImage
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
 import com.example.service.MusicSleepTimerManager
+import com.example.ui.components.WinterFrostSheetBox
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBg
@@ -152,6 +157,7 @@ fun MusicFullPlayerSheet(
         containerColor = MidnightBg,
         dragHandle = null
     ) {
+        WinterFrostSheetBox(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -364,10 +370,28 @@ fun MusicFullPlayerSheet(
                     )
                 }
             } else {
+                val totalDur = totalDurationMs.takeIf { it > 0L } ?: track.durationMillis
+                var isDraggingSlider by remember(track.id) { mutableStateOf(false) }
+                var dragFraction by remember(track.id) { mutableFloatStateOf(progressFraction.coerceIn(0f, 1f)) }
+                val displayedFraction = if (isDraggingSlider) dragFraction else progressFraction.coerceIn(0f, 1f)
+                val displayedPositionMs = if (isDraggingSlider && totalDur > 0L) {
+                    (dragFraction * totalDur.toFloat()).toLong()
+                } else {
+                    currentPositionMs
+                }
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Slider(
-                        value = progressFraction.coerceIn(0f, 1f),
-                        onValueChange = onSeekToFraction,
+                        value = displayedFraction,
+                        onValueChange = { nextFrac ->
+                            isDraggingSlider = true
+                            dragFraction = nextFrac.coerceIn(0f, 1f)
+                        },
+                        onValueChangeFinished = {
+                            if (isDraggingSlider) {
+                                isDraggingSlider = false
+                                onSeekToFraction(dragFraction)
+                            }
+                        },
                         colors = SliderDefaults.colors(
                             thumbColor = accentColor,
                             activeTrackColor = accentColor,
@@ -380,12 +404,12 @@ fun MusicFullPlayerSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = formatFullPlayerClock(currentPositionMs),
+                            text = formatFullPlayerClock(displayedPositionMs),
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMuted
                         )
                         Text(
-                            text = formatFullPlayerClock(totalDurationMs.takeIf { it > 0L } ?: track.durationMillis),
+                            text = formatFullPlayerClock(totalDur),
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMuted
                         )
@@ -802,6 +826,7 @@ fun MusicFullPlayerSheet(
             }
 
             Spacer(modifier = Modifier.height(6.dp))
+        }
         }
     }
 }

@@ -107,7 +107,7 @@ class NaxoraVoiceService : Service() {
             }
         }
 
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -152,7 +152,17 @@ class NaxoraVoiceService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val talkIntent = servicePendingIntent(ACTION_TALK_NOW, REQ_TALK)
+        val talkIntent = PendingIntent.getActivity(
+            this,
+            REQ_TALK,
+            Intent(this, MainActivity::class.java).apply {
+                action = ACTION_ASK_NAXORA
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_VOICE_ASSISTANT, true)
+                putExtra(EXTRA_START_VOICE_COMMAND, true)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val nextIntent = servicePendingIntent(ACTION_NEXT_TRACK, REQ_NEXT)
         val volDownIntent = servicePendingIntent(ACTION_VOL_DOWN, REQ_VOLDOWN)
         val stopIntent = servicePendingIntent(ACTION_STOP_SERVICE, REQ_STOP)
@@ -217,6 +227,8 @@ class NaxoraVoiceService : Service() {
     companion object {
         const val EXTRA_GAMING_MODE = "extra_gaming_mode"
         const val EXTRA_OPEN_VOICE_ASSISTANT = "extra_open_voice_assistant"
+        const val EXTRA_START_VOICE_COMMAND = "extra_start_voice_command"
+        const val ACTION_ASK_NAXORA = "com.example.voice.action.ASK_NAXORA"
         private const val ACTION_START = "com.example.voice.action.START"
         private const val ACTION_TALK_NOW = "com.example.voice.action.TALK_NOW"
         private const val ACTION_NEXT_TRACK = "com.example.voice.action.NEXT_TRACK"

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.music.WrappedSummary
 import com.example.model.MusicTrack
+import com.example.ui.components.WinterFrostSheetBox
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.MidnightBorder
 import com.example.ui.theme.MidnightSurface
@@ -79,6 +80,7 @@ fun NaxoraWrappedSheet(
         sheetState = sheetState,
         containerColor = MidnightBg
     ) {
+        WinterFrostSheetBox(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -299,6 +301,7 @@ fun NaxoraWrappedSheet(
             }
 
             Spacer(modifier = Modifier.height(6.dp))
+        }
         }
     }
 }

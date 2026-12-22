@@ -157,11 +157,12 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
                 }
 
                 override fun onWakeEngineUnavailable(reason: String) {
+                    val safeReason = MultilingualNluEngine.sanitizeUserErrorMessage(reason)
                     _uiState.value = _uiState.value.copy(
                         isWakeWordActive = false,
                         phase = AssistantPhase.ERROR,
-                        lastError = reason,
-                        statusHeadline = reason
+                        lastError = safeReason,
+                        statusHeadline = safeReason
                     )
                 }
             }
@@ -195,7 +196,7 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
         ttsEngine.stop()
         wakeWordEngine.pauseForActiveTurn()
         activeTurnJob = scope.launch {
-            listenAndProcessCommand(speakGreetingFirst = false)
+            listenAndProcessCommand(speakGreetingFirst = false, allowClarificationFollowUp = true)
         }
     }
 
@@ -215,7 +216,7 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
         sttEngine.cancel()
         wakeWordEngine.pauseForActiveTurn()
         activeTurnJob = scope.launch {
-            processUtterance(clean)
+            processUtterance(clean, allowClarificationFollowUp = true)
         }
     }
 
@@ -228,14 +229,17 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
         activeTurnJob = scope.launch {
             val inlineCommand = match.trailingCommand
             if (!inlineCommand.isNullOrBlank()) {
-                processUtterance("${match.wakePhrase}, $inlineCommand")
+                processUtterance("${match.wakePhrase}, $inlineCommand", allowClarificationFollowUp = true)
             } else {
-                listenAndProcessCommand(speakGreetingFirst = true)
+                listenAndProcessCommand(speakGreetingFirst = true, allowClarificationFollowUp = true)
             }
         }
     }
 
-    private suspend fun listenAndProcessCommand(speakGreetingFirst: Boolean) {
+    private suspend fun listenAndProcessCommand(
+        speakGreetingFirst: Boolean,
+        allowClarificationFollowUp: Boolean = true
+    ) {
         val lang = _uiState.value.selectedLanguage
         val activeLangTag = _uiState.value.conversationState.activeLanguageTag
         var handingOffToProcess = false
@@ -264,7 +268,7 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
             val captured = kotlinx.coroutines.CompletableDeferred<Result<String>>()
             sttEngine.startListening(
                 language = lang,
-                silenceCompleteMs = 2_600L,
+                silenceCompleteMs = 3_200L,
                 preferShortWakePhrase = false,
                 onPartial = { partial ->
                     _uiState.value = _uiState.value.copy(partialTranscript = partial)
@@ -283,7 +287,7 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
             captureOutcome.fold(
                 onSuccess = { spoken ->
                     handingOffToProcess = true
-                    processUtterance(spoken)
+                    processUtterance(spoken, allowClarificationFollowUp = allowClarificationFollowUp)
                 },
                 onFailure = { err ->
                     val ex = err as? SpeechCaptureException
@@ -313,9 +317,13 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
         }
     }
 
-    private suspend fun processUtterance(utterance: String) {
+    private suspend fun processUtterance(
+        utterance: String,
+        allowClarificationFollowUp: Boolean = true
+    ) {
         val currentState = _uiState.value
         val activeLangTag = currentState.conversationState.activeLanguageTag
+        val tasteProfile = currentState.conversationState.tasteProfile
 
         try {
             contextManager.appendUserTurn(utterance, languageTag = activeLangTag)
@@ -340,20 +348,26 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
                 isGamingModeActive = currentState.isGamingModeActive
             )
 
-            when (val nluResult = MultilingualNluEngine.understandUtterance(utterance, promptCtx, currentState.selectedLanguage)) {
+            when (val nluResult = MultilingualNluEngine.understandUtterance(
+                userUtterance = utterance,
+                conversationContext = promptCtx,
+                preferredLanguage = currentState.selectedLanguage,
+                tasteProfile = tasteProfile
+            )) {
                 is NluResult.Error -> {
+                    val safeMsg = MultilingualNluEngine.sanitizeUserErrorMessage(nluResult.message)
                     _uiState.value = _uiState.value.copy(
                         phase = AssistantPhase.ERROR,
-                        lastError = nluResult.message,
-                        statusHeadline = nluResult.message
+                        lastError = safeMsg,
+                        statusHeadline = safeMsg
                     )
-                    ttsEngine.speakAndAwait(nluResult.message, activeLangTag)
+                    ttsEngine.speakAndAwait(safeMsg, activeLangTag)
                     MusicAudioFxController.setVoiceAssistantDuck(false)
                     resumeWakeIfEnabled()
                 }
 
                 is NluResult.Success -> {
-                    executeNluDecision(nluResult.decision)
+                    executeNluDecision(nluResult.decision, allowClarificationFollowUp = allowClarificationFollowUp)
                 }
             }
         } finally {
@@ -366,7 +380,10 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
         }
     }
 
-    private suspend fun executeNluDecision(decision: NaxoraNluDecision) {
+    private suspend fun executeNluDecision(
+        decision: NaxoraNluDecision,
+        allowClarificationFollowUp: Boolean = true
+    ) {
         val langTag = decision.detectedLanguageTag.ifBlank { "en-IN" }
         AnalyticsTracker.logVoiceCommand(appContext, decision.intent.name, langTag)
         var finalReply = decision.spokenResponse
@@ -405,9 +422,9 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
             NaxoraVoiceIntent.STOP -> {
                 val ok = playbackController.pause()
                 finalReply = if (ok) {
-                    finalReply.ifBlank { "Paused your music." }
+                    finalReply.ifBlank { "Paused." }
                 } else {
-                    "Nothing is playing right now."
+                    "Nothing's playing."
                 }
                 statusBadge = if (ok) "Paused" else "Idle"
                 shouldOpenFollowUpMic = false
@@ -432,7 +449,7 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
                 when (val res = playbackController.replayCurrent()) {
                     is PlaybackExecutionResult.Success -> {
                         attachedTrack = res.track
-                        finalReply = finalReply.ifBlank { "Replaying ${res.track.title} from the start." }
+                        finalReply = finalReply.ifBlank { "From the top." }
                         statusBadge = "Replaying"
                     }
                     is PlaybackExecutionResult.Failure -> {
@@ -446,7 +463,7 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
                 when (val res = playbackController.nextTrack()) {
                     is PlaybackExecutionResult.Success -> {
                         attachedTrack = res.track
-                        finalReply = finalReply.ifBlank { "Skipped to ${res.track.title}." }
+                        finalReply = finalReply.ifBlank { "Next up, ${res.track.title}." }
                         statusBadge = "Next Track"
                     }
                     is PlaybackExecutionResult.Failure -> {
@@ -460,7 +477,7 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
                 when (val res = playbackController.previousTrack()) {
                     is PlaybackExecutionResult.Success -> {
                         attachedTrack = res.track
-                        finalReply = finalReply.ifBlank { "Playing previous track ${res.track.title}." }
+                        finalReply = finalReply.ifBlank { "Back to ${res.track.title}." }
                         statusBadge = "Previous Track"
                     }
                     is PlaybackExecutionResult.Failure -> {
@@ -472,14 +489,14 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
 
             NaxoraVoiceIntent.VOLUME_UP -> {
                 val pct = playbackController.adjustVolume(up = true, steps = decision.volumeDeltaSteps)
-                finalReply = finalReply.ifBlank { "Turned volume up to $pct percent." }
+                finalReply = finalReply.ifBlank { "Volume at $pct%." }
                 statusBadge = "Vol $pct%"
                 shouldOpenFollowUpMic = false
             }
 
             NaxoraVoiceIntent.VOLUME_DOWN -> {
                 val pct = playbackController.adjustVolume(up = false, steps = decision.volumeDeltaSteps)
-                finalReply = finalReply.ifBlank { "Lowered volume to $pct percent." }
+                finalReply = finalReply.ifBlank { "Volume at $pct%." }
                 statusBadge = "Vol $pct%"
                 shouldOpenFollowUpMic = false
             }
@@ -487,42 +504,42 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
             NaxoraVoiceIntent.VOLUME_SET -> {
                 val target = decision.targetVolumePercent.takeIf { it in 0..100 } ?: 50
                 val pct = playbackController.setVolumePercent(target)
-                finalReply = finalReply.ifBlank { "Volume set to $pct percent." }
+                finalReply = finalReply.ifBlank { "Volume at $pct%." }
                 statusBadge = "Vol $pct%"
                 shouldOpenFollowUpMic = false
             }
 
             NaxoraVoiceIntent.SHUFFLE_ON -> {
                 playbackController.setShuffle(true)
-                finalReply = finalReply.ifBlank { "Shuffle is now on." }
+                finalReply = finalReply.ifBlank { "Shuffle on." }
                 statusBadge = "Shuffle On"
                 shouldOpenFollowUpMic = false
             }
 
             NaxoraVoiceIntent.SHUFFLE_OFF -> {
                 playbackController.setShuffle(false)
-                finalReply = finalReply.ifBlank { "Shuffle turned off." }
+                finalReply = finalReply.ifBlank { "Shuffle off." }
                 statusBadge = "Shuffle Off"
                 shouldOpenFollowUpMic = false
             }
 
             NaxoraVoiceIntent.REPEAT_ONE -> {
                 playbackController.setRepeatMode(Player.REPEAT_MODE_ONE)
-                finalReply = finalReply.ifBlank { "Looping this song on repeat." }
+                finalReply = finalReply.ifBlank { "Repeat one on." }
                 statusBadge = "Repeat 1"
                 shouldOpenFollowUpMic = false
             }
 
             NaxoraVoiceIntent.REPEAT_ALL -> {
                 playbackController.setRepeatMode(Player.REPEAT_MODE_ALL)
-                finalReply = finalReply.ifBlank { "Repeat all is now on." }
+                finalReply = finalReply.ifBlank { "Repeat all on." }
                 statusBadge = "Repeat All"
                 shouldOpenFollowUpMic = false
             }
 
             NaxoraVoiceIntent.REPEAT_OFF -> {
                 playbackController.setRepeatMode(Player.REPEAT_MODE_OFF)
-                finalReply = finalReply.ifBlank { "Repeat turned off." }
+                finalReply = finalReply.ifBlank { "Repeat off." }
                 statusBadge = "Repeat Off"
                 shouldOpenFollowUpMic = false
             }
@@ -531,10 +548,10 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
                 val (added, track) = playbackController.addCurrentToFavorites()
                 if (added && track != null) {
                     attachedTrack = track
-                    finalReply = finalReply.ifBlank { "Added ${track.title} to your favourites." }
+                    finalReply = finalReply.ifBlank { "Saved ${track.title}." }
                     statusBadge = "Liked"
                 } else {
-                    finalReply = "Play a song first and I'll save it to your favourites."
+                    finalReply = "Play a song first to save it."
                     statusBadge = "No Song"
                 }
                 shouldOpenFollowUpMic = false
@@ -544,10 +561,10 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
                 val track = playbackController.getCurrentTrack()
                 if (track != null) {
                     attachedTrack = track
-                    finalReply = "You're listening to ${track.title} by ${track.artist}."
+                    finalReply = "${track.title}, by ${track.artist}."
                     statusBadge = "Now Playing"
                 } else {
-                    finalReply = "Nothing is playing right now. Tell me a song, singer, or mood to start!"
+                    finalReply = "Nothing's playing right now."
                     statusBadge = "Idle"
                     shouldOpenFollowUpMic = true
                 }
@@ -570,7 +587,8 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
                     decision = decision,
                     customPlaylists = playbackController.getAvailablePlaylists(),
                     favoriteTracks = playbackController.getFavoriteTracks(),
-                    cachedMoodTracks = playbackController.getCachedMoodTracks()
+                    cachedMoodTracks = playbackController.getCachedMoodTracks(),
+                    tasteProfile = _uiState.value.conversationState.tasteProfile
                 )
                 if (resolution.tracks.isEmpty()) {
                     finalReply = NaxoraPersonalityPhrases.playbackFailedPrompt(
@@ -640,9 +658,10 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
         )
         ttsEngine.speakAndAwait(finalReply, langTag)
 
-        if (shouldOpenFollowUpMic && sttEngine.hasMicPermission()) {
+        if (allowClarificationFollowUp && shouldOpenFollowUpMic && sttEngine.hasMicPermission()) {
             delay(180L)
-            listenAndProcessCommand(speakGreetingFirst = false)
+            // Enforce strict Alexa single follow-up cap so microphone never loops automatically
+            listenAndProcessCommand(speakGreetingFirst = false, allowClarificationFollowUp = false)
         } else {
             MusicAudioFxController.setVoiceAssistantDuck(false)
             resumeWakeIfEnabled()

@@ -604,7 +604,7 @@ fun NaxoraFloatingListeningOrbHud(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Compact Top Controls
+                    // Compact Top Status & Close Control (no chat box expansion)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -634,33 +634,20 @@ fun NaxoraFloatingListeningOrbHud(
                             }
                         }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = onOpenFullAssistant,
-                                modifier = Modifier.testTag("hud_expand_voice_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.OpenInFull,
-                                    contentDescription = "Open full voice chat",
-                                    tint = TextSecondary,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = onDismissHud,
-                                modifier = Modifier.testTag("hud_close_voice_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Dismiss voice orb",
-                                    tint = TextPrimary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                        IconButton(
+                            onClick = onDismissHud,
+                            modifier = Modifier.testTag("hud_close_voice_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Dismiss voice orb",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
 
-                    // Centerpiece Siri-Style 3D Glowing Fluid Sphere Orb
+                    // Centerpiece Siri/Alexa-Style 3D Rotating Glowing Fluid Sphere Orb
                     Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -676,7 +663,7 @@ fun NaxoraFloatingListeningOrbHud(
                         NaxoraVoiceVisualizerOrb(
                             phase = uiState.phase,
                             rmsLevel = uiState.micRmsLevel,
-                            size = 138.dp
+                            size = 154.dp
                         )
                     }
 

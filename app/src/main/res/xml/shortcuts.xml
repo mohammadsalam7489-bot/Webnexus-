@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="ask_naxora"
+        android:shortcutLongLabel="@string/voice_shortcut_long"
+        android:shortcutShortLabel="@string/voice_shortcut_short">
+        <intent
+            android:action="com.example.voice.action.ASK_NAXORA"
+            android:targetClass="com.example.MainActivity"
+            android:targetPackage="com.aistudio.webnexus.qvxkrm">
+            <extra
+                android:name="extra_open_voice_assistant"
+                android:value="true" />
+            <extra
+                android:name="extra_start_voice_command"
+                android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

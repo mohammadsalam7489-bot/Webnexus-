@@ -54,6 +54,8 @@ import com.example.service.MusicRgbStateHolder
 import com.example.ui.components.BmwRgbAmbientOverlay
 import com.example.ui.components.CarRgbPrefsStore
 import com.example.ui.components.WebNexusSplashOverlay
+import com.example.ui.components.WinterFrostIdleOverlay
+import com.example.ui.components.trackFrostTouch
 import com.example.ui.components.music.SpotifyGoogleAuthScreen
 import com.example.ui.screens.MusicPremiumScreen
 import com.example.ui.theme.WebNexusTheme
@@ -69,6 +71,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class MainActivity : ComponentActivity() {
     private var openRgbShowNonce by mutableIntStateOf(0)
     private var openVoiceAssistantNonce by mutableIntStateOf(0)
+    private var startVoiceCommandNonce by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,7 +92,8 @@ class MainActivity : ComponentActivity() {
             WebNexusTheme {
                 NaxoraMusicRoot(
                     openRgbShowNonce = openRgbShowNonce,
-                    openVoiceAssistantNonce = openVoiceAssistantNonce
+                    openVoiceAssistantNonce = openVoiceAssistantNonce,
+                    startVoiceCommandNonce = startVoiceCommandNonce
                 )
             }
         }
@@ -111,9 +115,16 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO, false)) {
             intent.removeExtra(MusicPlaybackService.EXTRA_OPEN_MUSIC_STUDIO)
         }
-        if (intent.getBooleanExtra(NaxoraVoiceService.EXTRA_OPEN_VOICE_ASSISTANT, false)) {
+        val isAskAction = intent.action == NaxoraVoiceService.ACTION_ASK_NAXORA
+        val wantsOpenVoice = intent.getBooleanExtra(NaxoraVoiceService.EXTRA_OPEN_VOICE_ASSISTANT, false)
+        val wantsStartVoice = intent.getBooleanExtra(NaxoraVoiceService.EXTRA_START_VOICE_COMMAND, false)
+        if (isAskAction || wantsOpenVoice || wantsStartVoice) {
             intent.removeExtra(NaxoraVoiceService.EXTRA_OPEN_VOICE_ASSISTANT)
+            intent.removeExtra(NaxoraVoiceService.EXTRA_START_VOICE_COMMAND)
             openVoiceAssistantNonce++
+            if (isAskAction || wantsStartVoice) {
+                startVoiceCommandNonce++
+            }
         }
 
         if (wantsCustomizer) {
@@ -156,7 +167,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun NaxoraMusicRoot(
     openRgbShowNonce: Int = 0,
-    openVoiceAssistantNonce: Int = 0
+    openVoiceAssistantNonce: Int = 0,
+    startVoiceCommandNonce: Int = 0
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -182,6 +194,13 @@ fun NaxoraMusicRoot(
         } else null
     )
 
+    val prefs = remember(context) {
+        context.getSharedPreferences("webnexus_music_prefs", Context.MODE_PRIVATE)
+    }
+    var isGuestSession by remember {
+        mutableStateOf(prefs.getBoolean("is_guest_session", false))
+    }
+
     val isRgbShowActive by MusicRgbStateHolder.isRgbShowActive.collectAsStateWithLifecycle()
     val rgbActiveTrack by MusicRgbStateHolder.activeTrack.collectAsStateWithLifecycle()
     val rgbIsPlaying by MusicRgbStateHolder.isPlaying.collectAsStateWithLifecycle()
@@ -197,24 +216,30 @@ fun NaxoraMusicRoot(
         AnalyticsTracker.logScreenView(context, "NAXORA_MUSIC")
     }
 
-    LaunchedEffect(currentFirebaseUser?.uid) {
+    LaunchedEffect(currentFirebaseUser?.uid, isGuestSession) {
         val signedInUser = currentFirebaseUser
         if (signedInUser != null) {
+            if (isGuestSession) {
+                prefs.edit().putBoolean("is_guest_session", false).apply()
+                isGuestSession = false
+            }
             AnalyticsTracker.onUserAuthenticated(context, signedInUser, viaInteractiveSignIn = false)
             AnalyticsTracker.logScreenView(context, "NAXORA_HOME")
+        } else if (isGuestSession) {
+            AnalyticsTracker.logScreenView(context, "NAXORA_GUEST_HOME")
         } else {
             AnalyticsTracker.logScreenView(context, "NAXORA_GOOGLE_LOGIN")
         }
     }
 
-    LaunchedEffect(openRgbShowNonce, isRgbShowActive) {
+    LaunchedEffect(openRgbShowNonce, openVoiceAssistantNonce, isRgbShowActive) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             (context as? Activity)?.apply {
                 setShowWhenLocked(isRgbShowActive)
                 setTurnScreenOn(isRgbShowActive)
             }
         }
-        if (openRgbShowNonce > 0 || isRgbShowActive) {
+        if (openRgbShowNonce > 0 || openVoiceAssistantNonce > 0 || isRgbShowActive) {
             splashFinished = true
             revealProgress = 1f
         }
@@ -253,7 +278,12 @@ fun NaxoraMusicRoot(
     val contentScale = if (splashFinished) 1f else 0.94f + 0.06f * revealProgress
     val contentAlpha = if (splashFinished) 1f else revealProgress.coerceIn(0f, 1f)
 
-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF121212))) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF121212))
+            .trackFrostTouch()
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -264,14 +294,21 @@ fun NaxoraMusicRoot(
                 }
         ) {
             val activeUser = currentFirebaseUser
-            if (activeUser == null) {
+            if (activeUser == null && !isGuestSession) {
                 SpotifyGoogleAuthScreen(
                     onAuthenticated = {
+                        prefs.edit().putBoolean("is_guest_session", false).apply()
+                        isGuestSession = false
                         AnalyticsTracker.logScreenView(context, "NAXORA_HOME")
+                    },
+                    onContinueAsGuest = {
+                        prefs.edit().putBoolean("is_guest_session", true).apply()
+                        isGuestSession = true
                     }
                 )
             } else {
-                key(activeUser.uid) {
+                val sessionKey = activeUser?.uid ?: "guest_local"
+                key(sessionKey) {
                     Scaffold(
                         containerColor = Color(0xFF121212),
                         contentWindowInsets = if (isRgbShowActive) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
@@ -285,6 +322,12 @@ fun NaxoraMusicRoot(
                             MusicPremiumScreen(
                                 initialOpenRgbShowNonce = openRgbShowNonce,
                                 initialOpenVoiceNonce = openVoiceAssistantNonce,
+                                initialStartVoiceCommandNonce = startVoiceCommandNonce,
+                                isGuestMode = activeUser == null,
+                                onExitGuestToSignIn = {
+                                    prefs.edit().putBoolean("is_guest_session", false).apply()
+                                    isGuestSession = false
+                                },
                                 canPromptPermissions = splashFinished,
                                 showBackButton = false,
                                 onOpenUrl = { url ->
@@ -401,6 +444,11 @@ fun NaxoraMusicRoot(
                     revealProgress = 1f
                     splashFinished = true
                 }
+            )
+        } else {
+            WinterFrostIdleOverlay(
+                enabled = true,
+                modifier = Modifier.fillMaxSize()
             )
         }
     }

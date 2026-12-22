@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.music.AiDjUiState
 import com.example.model.MusicTrack
+import com.example.ui.components.WinterFrostSheetBox
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.ErrorCoral
@@ -94,6 +95,7 @@ fun AiDjAndWeeklySheet(
         sheetState = sheetState,
         containerColor = MidnightBg
     ) {
+        WinterFrostSheetBox(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -420,6 +422,7 @@ fun AiDjAndWeeklySheet(
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
+        }
         }
     }
 }

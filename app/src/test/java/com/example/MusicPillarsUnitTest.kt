@@ -231,6 +231,29 @@ class MusicPillarsUnitTest {
         assertEquals(1, LrcLyricsParser.activeLineIndex(lines, 13_000L))
         assertEquals(3, LrcLyricsParser.activeLineIndex(lines, 75_000L))
         assertEquals(-1, LrcLyricsParser.activeLineIndex(emptyList<LrcLine>(), 1_000L))
+
+        assertEquals(2, LrcLyricsParser.activeLineIndex(lines, 24_500L, offsetMs = 500L))
+        assertEquals(1, LrcLyricsParser.activeLineIndex(lines, 25_000L, offsetMs = -5_000L))
+
+        val exactScore = LrcLyricsParser.scoreLyricsCandidate(
+            candidateTitle = "Kesariya",
+            candidateArtist = "Arijit Singh",
+            candidateDurationSec = 268.0,
+            isSynced = true,
+            targetTitle = "Kesariya",
+            targetArtist = "Arijit Singh, Pritam",
+            targetDurationMs = 269_000L
+        )
+        val spedUpWrongScore = LrcLyricsParser.scoreLyricsCandidate(
+            candidateTitle = "Kesariya (Sped Up)",
+            candidateArtist = "Unknown",
+            candidateDurationSec = 210.0,
+            isSynced = true,
+            targetTitle = "Kesariya",
+            targetArtist = "Arijit Singh, Pritam",
+            targetDurationMs = 269_000L
+        )
+        assertTrue(exactScore > spedUpWrongScore + 800)
     }
 
     @Test
@@ -252,6 +275,10 @@ class MusicPillarsUnitTest {
 
         assertTrue(MusicAudioFxLogic.presets.size >= 5)
         assertTrue(MusicAudioFxLogic.presets.all { it.bandPermille.size == 5 })
+        val studio = MusicAudioFxLogic.defaultStudioPreset()
+        assertEquals("a1_studio", studio.id)
+        assertEquals(5, studio.bandPermille.size)
+        assertTrue(studio.bassBoostStrength > 0)
     }
 
     @Test

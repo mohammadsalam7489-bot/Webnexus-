@@ -97,6 +97,14 @@ class SpeechToTextEngine(private val context: Context) {
     private val _partialText = MutableStateFlow("")
     val partialText: StateFlow<String> = _partialText.asStateFlow()
 
+    @Volatile
+    var lastListeningEndedMs: Long = 0L
+        private set
+
+    @Volatile
+    var lastListeningStartedMs: Long = 0L
+        private set
+
     fun hasMicPermission(): Boolean {
         return ContextCompat.checkSelfPermission(
             appContext,
@@ -144,10 +152,12 @@ class SpeechToTextEngine(private val context: Context) {
             instance.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     _isListening.value = true
+                    lastListeningStartedMs = System.currentTimeMillis()
                 }
 
                 override fun onBeginningOfSpeech() {
                     _isListening.value = true
+                    lastListeningStartedMs = System.currentTimeMillis()
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {
@@ -159,6 +169,7 @@ class SpeechToTextEngine(private val context: Context) {
 
                 override fun onEndOfSpeech() {
                     _isListening.value = false
+                    lastListeningEndedMs = System.currentTimeMillis()
                     _rmsLevel.value = 0f
                 }
 
@@ -166,9 +177,18 @@ class SpeechToTextEngine(private val context: Context) {
                     if (settled) return
                     settled = true
                     _isListening.value = false
+                    lastListeningEndedMs = System.currentTimeMillis()
                     _rmsLevel.value = 0f
+                    val salvagedPartial = _partialText.value.trim()
                     if (shouldRecreateRecognizer(error)) {
                         destroyInternal()
+                    }
+                    if (!preferShortWakePhrase &&
+                        salvagedPartial.length >= 3 &&
+                        (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || error == SpeechRecognizer.ERROR_NO_MATCH)
+                    ) {
+                        onFinal(salvagedPartial)
+                        return
                     }
                     val (kind, message) = mapSpeechError(error)
                     onError(kind, message)
@@ -178,6 +198,7 @@ class SpeechToTextEngine(private val context: Context) {
                     if (settled) return
                     settled = true
                     _isListening.value = false
+                    lastListeningEndedMs = System.currentTimeMillis()
                     _rmsLevel.value = 0f
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
                         .map { it.trim() }
@@ -190,7 +211,12 @@ class SpeechToTextEngine(private val context: Context) {
                         matches.firstOrNull().orEmpty()
                     }
                     if (best.isBlank()) {
-                        onError(SpeechErrorKind.NO_MATCH, "I didn't quite catch that.")
+                        val fallbackPartial = _partialText.value.trim()
+                        if (!preferShortWakePhrase && fallbackPartial.length >= 3) {
+                            onFinal(fallbackPartial)
+                        } else {
+                            onError(SpeechErrorKind.NO_MATCH, "I didn't quite catch that.")
+                        }
                     } else {
                         _partialText.value = best
                         onFinal(best)
@@ -219,12 +245,14 @@ class SpeechToTextEngine(private val context: Context) {
                 )
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.bcp47Tag)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language.bcp47Tag)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferShortWakePhrase)
+                // Never force offline-only recognition: most Indian Oppo/Realme devices lack
+                // downloaded offline voice packs, which caused normal-volume speech rejection.
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
                 putExtra(
                     RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS,
-                    if (preferShortWakePhrase) 1800L else 2200L
+                    if (preferShortWakePhrase) 2200L else 3500L
                 )
                 putExtra(
                     RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
@@ -232,7 +260,7 @@ class SpeechToTextEngine(private val context: Context) {
                 )
                 putExtra(
                     RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
-                    if (preferShortWakePhrase) 1300L else 1900L
+                    if (preferShortWakePhrase) 1600L else 2400L
                 )
                 if (language == VoiceLanguageOption.AUTO || language == VoiceLanguageOption.HINGLISH) {
                     putExtra(
@@ -243,11 +271,15 @@ class SpeechToTextEngine(private val context: Context) {
             }
 
             runCatching {
-                runCatching { instance.cancel() }
+                if (_isListening.value) {
+                    runCatching { instance.cancel() }
+                }
                 _isListening.value = true
+                lastListeningStartedMs = System.currentTimeMillis()
                 instance.startListening(intent)
             }.onFailure { err ->
                 _isListening.value = false
+                lastListeningEndedMs = System.currentTimeMillis()
                 _rmsLevel.value = 0f
                 destroyInternal()
                 onError(
@@ -269,6 +301,7 @@ class SpeechToTextEngine(private val context: Context) {
     fun cancel() {
         mainHandler.post {
             _isListening.value = false
+            lastListeningEndedMs = System.currentTimeMillis()
             _rmsLevel.value = 0f
             _partialText.value = ""
             runCatching { recognizer?.cancel() }
@@ -278,12 +311,14 @@ class SpeechToTextEngine(private val context: Context) {
     fun destroy() {
         mainHandler.post {
             _isListening.value = false
+            lastListeningEndedMs = System.currentTimeMillis()
             _rmsLevel.value = 0f
             destroyInternal()
         }
     }
 
     private fun destroyInternal() {
+        lastListeningEndedMs = System.currentTimeMillis()
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }
         recognizer = null

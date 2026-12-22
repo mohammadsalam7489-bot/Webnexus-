@@ -5,12 +5,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.music.getDefaultWebClientId
 import com.example.ui.components.music.SpotifyGoogleAuthScreen
 import com.example.ui.theme.WebNexusTheme
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,5 +49,24 @@ class SpotifyGoogleAuthRobolectricTest {
         composeRule.onNodeWithTag("spotify_google_browser_btn")
             .assertIsDisplayed()
             .assertIsEnabled()
+        composeRule.onNodeWithTag("spotify_guest_continue_btn")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+    }
+
+    @Test
+    fun `Continue as Guest button triggers guest entry callback`() {
+        var guestEntered = false
+        composeRule.setContent {
+            WebNexusTheme {
+                SpotifyGoogleAuthScreen(
+                    onAuthenticated = {},
+                    onContinueAsGuest = { guestEntered = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("spotify_guest_continue_btn").performClick()
+        assertTrue(guestEntered)
     }
 }

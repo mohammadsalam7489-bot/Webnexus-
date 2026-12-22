@@ -102,6 +102,7 @@ import coil.compose.AsyncImage
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
 import com.example.service.MusicSleepTimerManager
+import com.example.ui.components.WinterFrostSheetBox
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ErrorCoral
 import com.example.ui.theme.MidnightBorder
@@ -755,6 +756,7 @@ fun SpotifyQueueBottomSheet(
         sheetState = sheetState,
         containerColor = MidnightSurface
     ) {
+        WinterFrostSheetBox(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -886,6 +888,7 @@ fun SpotifyQueueBottomSheet(
                     }
                 }
             }
+        }
         }
     }
 }

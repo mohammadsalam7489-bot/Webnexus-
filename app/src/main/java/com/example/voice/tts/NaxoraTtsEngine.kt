@@ -1,9 +1,11 @@
 package com.example.voice.tts
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import com.example.service.MusicAudioFxController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -19,25 +21,25 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Pure-Kotlin helper supplying Naxora's warm Alexa-inspired personality lines
+ * Pure-Kotlin helper supplying Naxora's poised, Siri-inspired personality lines
  * when local fallbacks or wake greetings are needed across Indian languages.
  */
 object NaxoraPersonalityPhrases {
 
     private val trackErrorPhrasesEn = listOf(
-        "I couldn't start playback for %s right now. Want me to try another song?",
-        "That stream isn't responding at the moment. Shall I search a different version of %s?"
+        "Couldn't play %s right now. Try another song?",
+        "%s isn't responding at the moment. Want another version?"
     )
 
     private val trackErrorPhrasesHi = listOf(
-        "%s अभी प्ले नहीं हो पा रहा है। क्या कोई और गाना चलाऊँ?",
-        "यह गाना अभी लोड नहीं हुआ। क्या मैं %s का दूसरा वर्ज़न सर्च करूँ?"
+        "%s abhi play nahi ho pa raha. Koi aur gaana lagaoon?",
+        "%s load nahi hua. Iska doosra version try karoon?"
     )
 
     fun wakeGreeting(languageTag: String): String {
         val code = languageTag.lowercase()
         return when {
-            code.startsWith("hi") -> "Hi! What's the mood today?"
+            code.startsWith("hi") -> "Haan, boliye?"
             else -> "Hi! What's the mood today?"
         }
     }
@@ -45,14 +47,14 @@ object NaxoraPersonalityPhrases {
     fun noMatchPrompt(languageTag: String): String {
         val code = languageTag.lowercase()
         return if (code.startsWith("hi") || code.startsWith("pa") || code.startsWith("ur")) {
-            "माफ़ करना, साफ सुनाई नहीं दिया। एक बार फिर बोलिए कौन सा गाना सुनना है?"
+            "Phir se bolna, saaf suna nahi."
         } else {
-            "Sorry, I didn't catch that clearly. What song or mood would you like?"
+            "Didn't quite catch that. Say it again?"
         }
     }
 
     fun playbackFailedPrompt(trackName: String, languageTag: String): String {
-        val clean = trackName.ifBlank { "that song" }
+        val clean = trackName.ifBlank { "that track" }
         val code = languageTag.lowercase()
         val pool = if (code.startsWith("hi") || code.startsWith("pa") || code.startsWith("ur")) {
             trackErrorPhrasesHi
@@ -66,18 +68,68 @@ object NaxoraPersonalityPhrases {
     fun suggestSomethingPrompt(languageTag: String): String {
         val code = languageTag.lowercase()
         return if (code.startsWith("hi")) {
-            "Bollywood party, Punjabi hits या lo-fi chill — क्या सुनना चाहोगे?"
+            "Bollywood, Punjabi beats, ya lo-fi — kya sunna hai?"
         } else {
-            "Would you like Bollywood party hits, soulful lo-fi, or Punjabi beats?"
+            "Bollywood, Punjabi hits, or lo-fi — what sounds good?"
         }
+    }
+}
+
+data class TtsVoiceDescriptor(
+    val name: String,
+    val language: String,
+    val country: String,
+    val quality: Int,
+    val isNetworkRequired: Boolean,
+    val hasMissingFeatures: Boolean
+)
+
+/**
+ * Pure-Kotlin voice scorer selecting the clearest, lowest-latency local neural voice
+ * available on the user's device for a natural Siri-like timbre.
+ */
+object NaxoraTtsVoiceSelector {
+    private val smoothNeuralHints = listOf(
+        "neural", "natural", "local", "sfg", "tpf", "enc", "end", "hie", "hid", "gba", "ind"
+    )
+
+    fun selectBestVoiceName(
+        voices: List<TtsVoiceDescriptor>,
+        targetLocale: Locale
+    ): String? {
+        val targetLang = targetLocale.language.lowercase()
+        val targetCountry = targetLocale.country.uppercase()
+        return voices
+            .asSequence()
+            .filter { !it.hasMissingFeatures && it.language.equals(targetLang, ignoreCase = true) }
+            .maxByOrNull { v ->
+                var score = 0
+                if (targetCountry.isNotBlank() && v.country.equals(targetCountry, ignoreCase = true)) {
+                    score += 2_000
+                } else if (v.country.equals("IN", ignoreCase = true) || v.country.equals("US", ignoreCase = true)) {
+                    score += 900
+                }
+                if (!v.isNetworkRequired) {
+                    score += 1_500
+                }
+                score += v.quality.coerceIn(0, 600)
+                val lowerName = v.name.lowercase()
+                if (smoothNeuralHints.any { it in lowerName }) {
+                    score += 180
+                }
+                if ("-network" in lowerName && v.isNetworkRequired) {
+                    score -= 400
+                }
+                score
+            }
+            ?.name
     }
 }
 
 /**
  * Module 7: Multilingual Text-to-Speech Engine.
- * Speaks short, friendly Naxora responses across 13 Indian languages + Hinglish/English,
- * automatically ducks background music via [MusicAudioFxController.setDjSpeakingDuck],
- * and provides awaiting suspend playback so the wake-word loop never triggers on itself.
+ * Picks the highest-quality local neural voice, uses a natural Siri-style cadence (`0.98f` rate,
+ * `1.01f` pitch), ducks background music cleanly, and awaits utterance completion.
  */
 class NaxoraTtsEngine(context: Context) {
 
@@ -102,8 +154,16 @@ class NaxoraTtsEngine(context: Context) {
             tts = TextToSpeech(appContext) { status ->
                 initialized = status == TextToSpeech.SUCCESS
                 if (initialized) {
-                    tts?.setSpeechRate(1.04f)
-                    tts?.setPitch(1.04f)
+                    tts?.setSpeechRate(0.98f)
+                    tts?.setPitch(1.01f)
+                    runCatching {
+                        tts?.setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                        )
+                    }
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {
                             _isSpeaking.value = true
@@ -144,8 +204,7 @@ class NaxoraTtsEngine(context: Context) {
         speak(clean, languageTag) {
             if (!deferred.isCompleted) deferred.complete(Unit)
         }
-        // Watchdog ensures coroutine never hangs even if TTS engine omits a done callback
-        withTimeoutOrNull(9_000L) {
+        withTimeoutOrNull(8_500L) {
             deferred.await()
         }
         _isSpeaking.value = false
@@ -171,7 +230,9 @@ class NaxoraTtsEngine(context: Context) {
         }
 
         val targetLocale = selectBestLocale(engine, languageTag)
-        runCatching { engine.language = targetLocale }
+        applyBestVoiceForLocale(engine, targetLocale)
+        engine.setSpeechRate(0.98f)
+        engine.setPitch(1.01f)
 
         val uttId = "nx_utt_${utteranceCounter.incrementAndGet()}"
         synchronized(pendingCallbacks) {
@@ -194,9 +255,8 @@ class NaxoraTtsEngine(context: Context) {
             return
         }
 
-        // Safety fallback timer matching approximate speech length
         scope.launch {
-            val estimatedMs = (clean.length * 75L).coerceIn(2_500L, 9_500L)
+            val estimatedMs = (clean.length * 72L).coerceIn(2_200L, 9_000L)
             delay(estimatedMs)
             val leftover = synchronized(pendingCallbacks) { pendingCallbacks.remove(uttId) }
             if (leftover != null) {
@@ -204,6 +264,28 @@ class NaxoraTtsEngine(context: Context) {
                 MusicAudioFxController.setDjSpeakingDuck(false)
                 leftover.invoke()
             }
+        }
+    }
+
+    private fun applyBestVoiceForLocale(engine: TextToSpeech, targetLocale: Locale) {
+        runCatching { engine.language = targetLocale }
+        val availableVoices = runCatching { engine.voices?.toList().orEmpty() }.getOrDefault(emptyList())
+        if (availableVoices.isEmpty()) return
+
+        val descriptors = availableVoices.map { voice ->
+            TtsVoiceDescriptor(
+                name = voice.name,
+                language = voice.locale?.language.orEmpty(),
+                country = voice.locale?.country.orEmpty(),
+                quality = voice.quality,
+                isNetworkRequired = voice.isNetworkConnectionRequired,
+                hasMissingFeatures = voice.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) == true
+            )
+        }
+        val bestName = NaxoraTtsVoiceSelector.selectBestVoiceName(descriptors, targetLocale) ?: return
+        val match = availableVoices.firstOrNull { it.name == bestName }
+        if (match != null) {
+            runCatching { engine.voice = match }
         }
     }
 
@@ -231,8 +313,9 @@ class NaxoraTtsEngine(context: Context) {
                 add(Locale(parts[0], "IN"))
                 add(Locale(parts[0]))
             }
-            add(Locale("hi", "IN"))
             add(Locale("en", "IN"))
+            add(Locale("hi", "IN"))
+            add(Locale.US)
             add(Locale.ENGLISH)
         }
         for (loc in candidates) {

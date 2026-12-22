@@ -74,11 +74,15 @@ object LrcLyricsParser {
         return parsed.sortedBy { it.timestampMs }
     }
 
-    fun activeLineIndex(lines: List<LrcLine>, positionMs: Long): Int {
+    fun activeLineIndex(lines: List<LrcLine>, positionMs: Long): Int =
+        activeLineIndex(lines = lines, positionMs = positionMs, offsetMs = 0L)
+
+    fun activeLineIndex(lines: List<LrcLine>, positionMs: Long, offsetMs: Long): Int {
         if (lines.isEmpty()) return -1
+        val adjustedMs = (positionMs + offsetMs).coerceAtLeast(0L)
         var active = 0
         for (i in lines.indices) {
-            if (lines[i].timestampMs <= positionMs + 180L) {
+            if (lines[i].timestampMs <= adjustedMs + 180L) {
                 active = i
             } else {
                 break
@@ -86,10 +90,63 @@ object LrcLyricsParser {
         }
         return active
     }
+
+    private val UNWANTED_VERSION_REGEX = Regex(
+        "\\b(sped\\s*up|slowed|reverb|nightcore|8d|lofi|lo-fi|karaoke|instrumental|cover|live|acoustic|remix)\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun scoreLyricsCandidate(
+        candidateTitle: String,
+        candidateArtist: String,
+        candidateDurationSec: Double,
+        isSynced: Boolean,
+        targetTitle: String,
+        targetArtist: String,
+        targetDurationMs: Long
+    ): Int {
+        var score = 0
+        if (isSynced) score += 1000
+
+        val normTargetTitle = cleanTrackTitleForLyrics(targetTitle).lowercase()
+        val normCandTitle = cleanTrackTitleForLyrics(candidateTitle).lowercase()
+        if (normCandTitle == normTargetTitle) {
+            score += 260
+        } else if (normTargetTitle in normCandTitle || normCandTitle in normTargetTitle) {
+            score += 140
+        }
+
+        val normTargetArtist = cleanArtistForLyrics(targetArtist).lowercase()
+        val normCandArtist = candidateArtist.trim().lowercase()
+        if (normTargetArtist.isNotBlank() &&
+            (normTargetArtist in normCandArtist || normCandArtist in normTargetArtist)
+        ) {
+            score += 220
+        }
+
+        val targetWantVariant = UNWANTED_VERSION_REGEX.containsMatchIn(targetTitle)
+        if (!targetWantVariant && UNWANTED_VERSION_REGEX.containsMatchIn(candidateTitle)) {
+            score -= 420
+        }
+
+        val targetSec = targetDurationMs / 1000.0
+        if (targetSec > 10.0 && candidateDurationSec > 10.0) {
+            val delta = kotlin.math.abs(candidateDurationSec - targetSec)
+            score += when {
+                delta <= 2.5 -> 500
+                delta <= 5.0 -> 360
+                delta <= 9.0 -> 200
+                delta <= 16.0 -> 40
+                else -> -550
+            }
+        }
+        return score
+    }
 }
 
 /**
- * Fetches live synchronized (LRC) & plain lyrics from zero-key LRCLIB public REST API.
+ * Fetches live synchronized (LRC) & plain lyrics from zero-key LRCLIB public REST API,
+ * ranking candidates by exact duration alignment & artist match so timestamps stay locked in sync.
  */
 object MusicLyricsService {
 
@@ -111,7 +168,9 @@ object MusicLyricsService {
         val cleanTitle = LrcLyricsParser.cleanTrackTitleForLyrics(track.title)
         val cleanArtist = LrcLyricsParser.cleanArtistForLyrics(track.artist)
 
-        // 1) Exact lookup
+        val candidates = mutableListOf<Pair<Int, LyricsLookupState.Success>>()
+
+        // 1) Exact lookup (accept immediately only if synced & duration-compatible)
         val exactUrl = buildString {
             append("https://lrclib.net/api/get?track_name=")
             append(URLEncoder.encode(cleanTitle, "UTF-8"))
@@ -125,50 +184,47 @@ object MusicLyricsService {
             }
         }
         val exactObj = executeJsonObject(exactUrl)
-        parseLrclibJsonObject(exactObj, track)?.let { hit ->
-            cache[track.id] = hit
-            return@withContext hit
+        parseLrclibCandidate(exactObj, track)?.let { scored ->
+            if (scored.second.isSynced && scored.first >= 1200) {
+                cache[track.id] = scored.second
+                return@withContext scored.second
+            }
+            candidates += scored
         }
 
-        // 2) Flexible search fallback
+        // 2) Flexible search ranking ALL hits by duration delta + artist + synced availability
         val qUrl = "https://lrclib.net/api/search?q=" + URLEncoder.encode("$cleanTitle $cleanArtist".trim(), "UTF-8")
         val searchArr = executeJsonArray(qUrl)
-        if (searchArr != null && searchArr.length() > 0) {
-            // Prefer an entry with syncedLyrics
-            var bestFallback: LyricsLookupState.Success? = null
-            for (i in 0 until minOf(searchArr.length(), 8)) {
+        if (searchArr != null) {
+            for (i in 0 until minOf(searchArr.length(), 12)) {
                 val obj = searchArr.optJSONObject(i) ?: continue
-                val parsed = parseLrclibJsonObject(obj, track) ?: continue
-                if (parsed.isSynced) {
-                    cache[track.id] = parsed
-                    return@withContext parsed
-                }
-                if (bestFallback == null) bestFallback = parsed
-            }
-            if (bestFallback != null) {
-                cache[track.id] = bestFallback
-                return@withContext bestFallback
+                parseLrclibCandidate(obj, track)?.let { candidates += it }
             }
         }
 
-        // 3) Title-only retry if artist differed on Bollywood/Punjabi tags
-        if (cleanTitle != "$cleanTitle $cleanArtist".trim()) {
+        // 3) Title-only retry if Bollywood/Punjabi artist tags differed or no synced hit found yet
+        val hasStrongSynced = candidates.any { it.second.isSynced && it.first >= 1100 }
+        if (!hasStrongSynced && cleanTitle != "$cleanTitle $cleanArtist".trim()) {
             val titleOnlyUrl = "https://lrclib.net/api/search?q=" + URLEncoder.encode(cleanTitle, "UTF-8")
             val arr2 = executeJsonArray(titleOnlyUrl)
             if (arr2 != null) {
-                for (i in 0 until minOf(arr2.length(), 5)) {
+                for (i in 0 until minOf(arr2.length(), 10)) {
                     val obj = arr2.optJSONObject(i) ?: continue
-                    val parsed = parseLrclibJsonObject(obj, track) ?: continue
-                    cache[track.id] = parsed
-                    return@withContext parsed
+                    parseLrclibCandidate(obj, track)?.let { candidates += it }
                 }
             }
+        }
+
+        val winner = candidates.maxByOrNull { it.first }?.second
+        if (winner != null) {
+            cache[track.id] = winner
+            return@withContext winner
         }
 
         LyricsLookupState.Empty("Couldn't find lyrics for \"${track.title}\" right now.")
     }
 
-    private fun parseLrclibJsonObject(obj: JSONObject?, track: MusicTrack): LyricsLookupState.Success? {
+    private fun parseLrclibCandidate(obj: JSONObject?, track: MusicTrack): Pair<Int, LyricsLookupState.Success>? {
         if (obj == null) return null
         val syncedRaw = obj.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
         val plainRaw = obj.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
@@ -176,12 +232,28 @@ object MusicLyricsService {
         val effectivePlain = plainRaw
             ?: parsedSynced.joinToString("\n") { it.text }.takeIf { it.isNotBlank() }
             ?: return null
-        return LyricsLookupState.Success(
-            trackTitle = obj.optString("trackName").ifBlank { track.title },
-            artistName = obj.optString("artistName").ifBlank { track.artist },
+
+        val candTitle = obj.optString("trackName").ifBlank { track.title }
+        val candArtist = obj.optString("artistName").ifBlank { track.artist }
+        val candDurSec = obj.optDouble("duration", 0.0)
+        val isSynced = parsedSynced.isNotEmpty()
+
+        val score = LrcLyricsParser.scoreLyricsCandidate(
+            candidateTitle = candTitle,
+            candidateArtist = candArtist,
+            candidateDurationSec = candDurSec,
+            isSynced = isSynced,
+            targetTitle = track.title,
+            targetArtist = track.artist,
+            targetDurationMs = track.durationMillis
+        )
+
+        return score to LyricsLookupState.Success(
+            trackTitle = candTitle,
+            artistName = candArtist,
             syncedLines = parsedSynced,
             plainLyrics = effectivePlain,
-            isSynced = parsedSynced.isNotEmpty()
+            isSynced = isSynced
         )
     }
 

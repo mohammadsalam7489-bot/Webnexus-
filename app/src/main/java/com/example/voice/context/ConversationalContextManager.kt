@@ -1,5 +1,6 @@
 package com.example.voice.context
 
+import com.example.data.music.TasteProfileSummary
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
 import com.example.voice.stt.VoiceLanguageOption
@@ -42,7 +43,8 @@ data class VoiceConversationState(
     val lastMood: MusicMood? = null,
     val lastGenre: String? = null,
     val lastQuery: String? = null,
-    val nowPlaying: NowPlayingSnapshot = NowPlayingSnapshot()
+    val nowPlaying: NowPlayingSnapshot = NowPlayingSnapshot(),
+    val tasteProfile: TasteProfileSummary? = null
 )
 
 /**
@@ -80,6 +82,10 @@ class ConversationalContextManager {
                 volumePercent = volumePercent
             )
         )
+    }
+
+    fun updateTasteProfile(summary: TasteProfileSummary) {
+        _state.value = _state.value.copy(tasteProfile = summary)
     }
 
     fun appendUserTurn(text: String, languageTag: String = _state.value.activeLanguageTag) {
@@ -184,6 +190,17 @@ class ConversationalContextManager {
             }
             if (availablePlaylistNames.isNotEmpty()) {
                 appendLine("User Playlists: ${availablePlaylistNames.take(10).joinToString(", ")}")
+            }
+            st.tasteProfile?.let { taste ->
+                val artists = taste.topArtists.take(5)
+                val moods = taste.topMoods.take(4).map { it.label }
+                if (artists.isNotEmpty() || moods.isNotEmpty()) {
+                    appendLine(
+                        "User Personal Music Taste -> Top Artists: ${artists.joinToString(", ").ifBlank { "-" }}, " +
+                            "Favorite Moods: ${moods.joinToString(", ").ifBlank { "-" }}, " +
+                            "Preferred Tempo: ${taste.preferredBpm} BPM, Persona: ${taste.auraTitle}"
+                    )
+                }
             }
             if (!st.pendingClarificationTopic.isNullOrBlank()) {
                 appendLine(

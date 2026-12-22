@@ -4,12 +4,16 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.music.LrcLyricsParser
+import com.example.data.music.MusicAiDjService
 import com.example.data.music.MusicPlaylist
+import com.example.data.music.TasteProfileSummary
 import com.example.data.network.MusicOnlineSearchService
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
+import com.example.ui.components.WinterFrostIdleMath
 import com.example.ui.components.music.VoiceVisualizerMath
 import com.example.voice.AssistantPhase
 import com.example.voice.context.ConversationalContextManager
@@ -18,8 +22,12 @@ import com.example.voice.nlu.NaxoraVoiceIntent
 import com.example.voice.search.FreeFireGamingCatalog
 import com.example.voice.search.VoiceMusicSearchEngine
 import com.example.voice.service.NaxoraVoiceService
+import com.example.voice.service.NaxoraVoiceTileService
 import com.example.voice.stt.VoiceLanguageOption
 import com.example.voice.tts.NaxoraPersonalityPhrases
+import com.example.voice.tts.NaxoraTtsVoiceSelector
+import com.example.voice.tts.TtsVoiceDescriptor
+import com.example.voice.wakeword.WakeWordGuard
 import com.example.voice.wakeword.WakeWordMatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -346,5 +354,188 @@ class NaxoraVoiceUnitTest {
         )
         assertNotNull(ff)
         assertEquals(NaxoraVoiceIntent.PLAY_FREE_FIRE_MODE, ff?.intent)
+    }
+
+    @Test
+    fun wakeWordGuard_preventsOwnSttTeardownSelfBlockAndDetectsPhoneCalls() {
+        val sttEnd = 10_000L
+        assertFalse(
+            WakeWordGuard.shouldTreatAsExternalMicBusy(
+                ourMicActive = false,
+                activeRecordingCount = 1,
+                audioMode = AudioManager.MODE_NORMAL,
+                nowMs = sttEnd + 600L,
+                lastOurSttEndedMs = sttEnd
+            )
+        )
+        assertTrue(
+            WakeWordGuard.shouldTreatAsExternalMicBusy(
+                ourMicActive = false,
+                activeRecordingCount = 1,
+                audioMode = AudioManager.MODE_NORMAL,
+                nowMs = sttEnd + WakeWordGuard.OWN_STT_TEARDOWN_GRACE_MS + 100L,
+                lastOurSttEndedMs = sttEnd
+            )
+        )
+        assertTrue(
+            WakeWordGuard.shouldTreatAsExternalMicBusy(
+                ourMicActive = false,
+                activeRecordingCount = 0,
+                audioMode = AudioManager.MODE_IN_CALL,
+                nowMs = sttEnd + 100L,
+                lastOurSttEndedMs = sttEnd
+            )
+        )
+        assertTrue(WakeWordGuard.shouldPauseWakeForActiveMusic(isMusicActive = true))
+        assertFalse(WakeWordGuard.shouldPauseWakeForActiveMusic(isMusicActive = false))
+    }
+
+    @Test
+    fun expandedFallbackAndAiDjFallback_workWithoutPlayVerbsOrAppCheckErrors() {
+        val bareSong = MultilingualNluEngine.tryResolveDirectMusicFallback(
+            utterance = "Hass Hass",
+            preferredLanguage = VoiceLanguageOption.AUTO
+        )
+        assertNotNull(bareSong)
+        assertEquals(NaxoraVoiceIntent.PLAY_SONG, bareSong?.intent)
+        assertEquals("Hass Hass", bareSong?.searchQuery)
+
+        val discover = MultilingualNluEngine.tryResolveDirectMusicFallback(
+            utterance = "kuch naya sunao",
+            preferredLanguage = VoiceLanguageOption.AUTO
+        )
+        assertNotNull(discover)
+        assertEquals(NaxoraVoiceIntent.DISCOVER_NEW, discover?.intent)
+
+        val greetOnly = MultilingualNluEngine.tryResolveDirectMusicFallback(
+            utterance = "Hey Naxora",
+            preferredLanguage = VoiceLanguageOption.AUTO
+        )
+        assertNotNull(greetOnly)
+        assertEquals(NaxoraVoiceIntent.GREET, greetOnly?.intent)
+        assertTrue(greetOnly?.expectsFollowUpMic == true)
+
+        val safeErr = MultilingualNluEngine.sanitizeUserErrorMessage("Firebase App Check token is invalid.")
+        assertFalse(safeErr.contains("App Check", ignoreCase = true))
+        assertFalse(safeErr.contains("token is invalid", ignoreCase = true))
+
+        val djFallback = MusicAiDjService.buildTasteDrivenFallbackScript(
+            summary = TasteProfileSummary(
+                topArtists = listOf("Diljit Dosanjh", "Arijit Singh"),
+                topMoods = listOf(MusicMood.PUNJABI, MusicMood.ROMANTIC_LOVE)
+            ),
+            moodPromptOverride = null
+        )
+        assertTrue(djFallback.segments.size >= 4)
+        assertTrue(djFallback.discoverWeeklyQueries.size >= 4)
+    }
+
+    @Test
+    fun manifest_registersQuickSettingsTileAndMigratedHandsFreeDefaultOff() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tileInfo = runCatching {
+            context.packageManager.getServiceInfo(ComponentName(context, NaxoraVoiceTileService::class.java), 0)
+        }.getOrNull()
+        assertNotNull(tileInfo)
+
+        val prefs = context.getSharedPreferences("webnexus_music_prefs", Context.MODE_PRIVATE)
+        assertFalse(prefs.getBoolean("naxora_wake_handsfree_v2", false))
+    }
+
+    @Test
+    fun ttsVoiceSelector_prefersLocalHighQualityNeuralVoiceAndTempoFilterRejectsSpedUp() {
+        val voices = listOf(
+            TtsVoiceDescriptor("en-in-x-ahp-network", "en", "IN", 500, isNetworkRequired = true, hasMissingFeatures = false),
+            TtsVoiceDescriptor("en-in-x-enc-local", "en", "IN", 400, isNetworkRequired = false, hasMissingFeatures = false),
+            TtsVoiceDescriptor("en-in-x-low-local", "en", "IN", 200, isNetworkRequired = false, hasMissingFeatures = false)
+        )
+        assertEquals(
+            "en-in-x-enc-local",
+            NaxoraTtsVoiceSelector.selectBestVoiceName(voices, java.util.Locale("en", "IN"))
+        )
+
+        val spedUp = MusicTrack(
+            id = "webyt_sped1",
+            title = "Hass Hass (Sped Up)",
+            artist = "Diljit Dosanjh",
+            album = "YT",
+            mood = MusicMood.PUNJABI,
+            language = "Punjabi",
+            durationLabel = "2:10",
+            durationMillis = 130_000L,
+            bpm = 140,
+            artworkUrl = null,
+            previewAudioUrl = "webyt://sped1",
+            externalListenUrl = "",
+            accentHex = 0xFF24E38BL,
+            isOnlineLive = true,
+            isFullStream = true
+        )
+        assertFalse(MusicOnlineSearchService.isOriginalFullVocalSong(spedUp))
+        assertTrue(MusicOnlineSearchService.isOriginalFullVocalSong(spedUp, allowTempoVariants = true))
+    }
+
+    @Test
+    fun alexaTasteAwareConversation_picksFavoriteArtistAndInjectsPromptContext() {
+        val ctx = ConversationalContextManager()
+        val taste = TasteProfileSummary(
+            topArtists = listOf("Karan Aujla", "Arijit Singh"),
+            topMoods = listOf(MusicMood.PUNJABI, MusicMood.ROMANTIC_LOVE),
+            preferredBpm = 114,
+            auraTitle = "Punjabi Pulse"
+        )
+        ctx.updateTasteProfile(taste)
+
+        val promptContext = ctx.buildPromptContext(
+            availablePlaylistNames = listOf("Late Night Drive"),
+            isGamingModeActive = false
+        )
+        assertTrue(promptContext.contains("Karan Aujla"))
+        assertTrue(promptContext.contains("114 BPM"))
+        assertTrue(promptContext.contains("Punjabi Pulse"))
+
+        val personalHit = MultilingualNluEngine.tryResolveDirectMusicFallback(
+            utterance = "meri pasand ka kuch bajao",
+            preferredLanguage = VoiceLanguageOption.AUTO,
+            tasteProfile = taste
+        )
+        assertNotNull(personalHit)
+        assertEquals(NaxoraVoiceIntent.PLAY_ARTIST, personalHit?.intent)
+        assertEquals("Karan Aujla", personalHit?.artistName)
+        assertTrue(personalHit?.spokenResponse?.contains("Karan Aujla") == true)
+        assertFalse(personalHit?.expectsFollowUpMic == true)
+
+        val coldTasteMix = MultilingualNluEngine.tryResolveDirectMusicFallback(
+            utterance = "mood fresh kar do",
+            preferredLanguage = VoiceLanguageOption.AUTO,
+            tasteProfile = null
+        )
+        assertNotNull(coldTasteMix)
+        assertEquals(NaxoraVoiceIntent.DISCOVER_NEW, coldTasteMix?.intent)
+        assertFalse(coldTasteMix?.expectsFollowUpMic == true)
+    }
+
+    @Test
+    fun winterFrostIdleMath_rampsAfterIdleAndMeltsOnTouch() {
+        assertEquals(0f, WinterFrostIdleMath.computeTargetFreezeFraction(0L, enabled = true), 0.001f)
+        assertEquals(0f, WinterFrostIdleMath.computeTargetFreezeFraction(WinterFrostIdleMath.IDLE_DELAY_MS - 100L, enabled = true), 0.001f)
+
+        val midRamp = WinterFrostIdleMath.computeTargetFreezeFraction(
+            elapsedIdleMs = WinterFrostIdleMath.IDLE_DELAY_MS + (WinterFrostIdleMath.FREEZE_RAMP_MS / 2L),
+            enabled = true
+        )
+        assertTrue(midRamp in 0.45f..0.55f)
+
+        val fullFrost = WinterFrostIdleMath.computeTargetFreezeFraction(
+            elapsedIdleMs = WinterFrostIdleMath.IDLE_DELAY_MS + WinterFrostIdleMath.FREEZE_RAMP_MS + 2_000L,
+            enabled = true
+        )
+        assertEquals(1f, fullFrost, 0.001f)
+        assertEquals(0f, WinterFrostIdleMath.computeTargetFreezeFraction(50_000L, enabled = false), 0.001f)
+
+        assertTrue(WinterFrostIdleMath.computeHouseStageProgress(0.6f) >= 0.99f)
+        assertTrue(WinterFrostIdleMath.computeHouseStageProgress(0.2f) in 0.2f..0.5f)
+        assertTrue(WinterFrostIdleMath.shouldAcceptMeltRipple(0.25f))
+        assertFalse(WinterFrostIdleMath.shouldAcceptMeltRipple(0f))
     }
 }

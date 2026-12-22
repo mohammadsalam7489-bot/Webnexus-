@@ -5,8 +5,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Celebration
@@ -80,6 +83,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.example.ui.components.WinterFrostSheetBox
+import com.example.voice.AssistantPhase
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -631,7 +639,7 @@ fun SpotifyPillChip(
 }
 
 /**
- * Spotify Home Top Row: [Blue Avatar]  [All]  [Music]  [Podcasts]  [Radio]
+ * Spotify Home Top Row: [Blue Avatar]  [All]  [Music]  [Podcasts]  [Radio]   [Rotating Naxora Orb]
  */
 @Composable
 fun SpotifyHomeTopBarAndPills(
@@ -639,25 +647,61 @@ fun SpotifyHomeTopBarAndPills(
     selectedFilter: HomeFeedFilter,
     onOpenProfileTools: () -> Unit,
     onSelectFilter: (HomeFeedFilter) -> Unit,
+    isVoiceWakeActive: Boolean = false,
+    voicePhase: AssistantPhase = AssistantPhase.IDLE,
+    voiceRmsLevel: Float = 0f,
+    onOpenVoiceAssistant: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    LazyRow(
+    Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        item {
-            SpotifyAvatarCircle(
-                initial = userInitial,
-                onClick = onOpenProfileTools
-            )
+        LazyRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            item {
+                SpotifyAvatarCircle(
+                    initial = userInitial,
+                    onClick = onOpenProfileTools
+                )
+            }
+            items(HomeFeedFilter.entries) { filter ->
+                SpotifyPillChip(
+                    label = filter.label,
+                    selected = selectedFilter == filter,
+                    onClick = { onSelectFilter(filter) },
+                    modifier = Modifier.testTag("home_filter_${filter.name.lowercase()}")
+                )
+            }
         }
-        items(HomeFeedFilter.entries) { filter ->
-            SpotifyPillChip(
-                label = filter.label,
-                selected = selectedFilter == filter,
-                onClick = { onSelectFilter(filter) },
-                modifier = Modifier.testTag("home_filter_${filter.name.lowercase()}")
+
+        // Single rotating Naxora Assistant Orb logo in the top-right corner
+        val orbContentDesc = if (isVoiceWakeActive || voicePhase != AssistantPhase.IDLE) {
+            "Naxora Assistant active — tap to talk or stop"
+        } else {
+            "Tap Naxora Assistant orb to speak and play music"
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(48.dp)
+                .minimumInteractiveComponentSize()
+                .clip(CircleShape)
+                .semantics { contentDescription = orbContentDesc }
+                .clickable(
+                    role = Role.Button,
+                    onClick = onOpenVoiceAssistant
+                )
+                .testTag("home_naxora_voice_btn")
+        ) {
+            NaxoraVoiceVisualizerOrb(
+                phase = voicePhase,
+                rmsLevel = voiceRmsLevel,
+                size = 44.dp
             )
         }
     }
@@ -1349,6 +1393,7 @@ fun SpotifyProfileToolsSheet(
     userDisplayName: String,
     userEmail: String,
     userInitial: String,
+    isGuestMode: Boolean = false,
     isWakeWordActive: Boolean,
     sleepTimerRemainingSec: Long?,
     onOpenVoiceAssistant: () -> Unit,
@@ -1359,6 +1404,7 @@ fun SpotifyProfileToolsSheet(
     onOpenWrapped: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenCarRgb: () -> Unit,
+    onSignInWithGoogle: () -> Unit = {},
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1369,6 +1415,7 @@ fun SpotifyProfileToolsSheet(
         containerColor = Color(0xFF1F1F1F),
         contentColor = Color.White
     ) {
+        WinterFrostSheetBox(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1409,13 +1456,15 @@ fun SpotifyProfileToolsSheet(
                     Text(
                         text = if (userEmail.isNotBlank()) {
                             userEmail
+                        } else if (isGuestMode) {
+                            "Guest Mode • Local library only"
                         } else if (isWakeWordActive) {
                             "\"Hello Naxora\" listening"
                         } else {
                             "Google Account Connected"
                         },
                         fontSize = 12.5.sp,
-                        color = if (isWakeWordActive && userEmail.isBlank()) VerifiedGreen else TextSecondary,
+                        color = if (isWakeWordActive && userEmail.isBlank() && !isGuestMode) VerifiedGreen else TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1435,11 +1484,28 @@ fun SpotifyProfileToolsSheet(
             ProfileToolRow("Listening History", Icons.Rounded.History, Color.White) { onDismiss(); onOpenHistory() }
             ProfileToolRow("Car RGB Show", Icons.Rounded.GraphicEq, Color.White) { onDismiss(); onOpenCarRgb() }
             HorizontalDivider(color = Color(0x18FFFFFF), modifier = Modifier.padding(vertical = 4.dp))
-            ProfileToolRow("Log out", Icons.AutoMirrored.Rounded.Logout, Color(0xFFFF6B6B), testTag = "profile_logout_btn") {
+            if (isGuestMode) {
+                ProfileToolRow(
+                    title = "Sign in with Google",
+                    icon = Icons.Rounded.AccountCircle,
+                    tint = VerifiedGreen,
+                    testTag = "profile_guest_signin_btn"
+                ) {
+                    onDismiss()
+                    onSignInWithGoogle()
+                }
+            }
+            ProfileToolRow(
+                title = if (isGuestMode) "Exit Guest Mode" else "Log out",
+                icon = Icons.AutoMirrored.Rounded.Logout,
+                tint = Color(0xFFFF6B6B),
+                testTag = "profile_logout_btn"
+            ) {
                 onDismiss()
                 onSignOut()
             }
             Spacer(modifier = Modifier.height(10.dp))
+        }
         }
     }
 }

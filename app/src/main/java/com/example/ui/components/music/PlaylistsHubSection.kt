@@ -67,6 +67,7 @@ import coil.compose.AsyncImage
 import com.example.data.music.ListeningHistoryEntry
 import com.example.data.music.MusicPlaylist
 import com.example.model.MusicTrack
+import com.example.ui.components.WinterFrostSheetBox
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ErrorCoral
 import com.example.ui.theme.MidnightBg
@@ -383,6 +384,7 @@ fun PlaylistDetailSheet(
         sheetState = sheetState,
         containerColor = MidnightBg
     ) {
+        WinterFrostSheetBox(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -543,6 +545,7 @@ fun PlaylistDetailSheet(
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
+        }
     }
 
     if (showRenameDialog) {
@@ -577,6 +580,7 @@ fun AddToPlaylistPickerSheet(
         sheetState = sheetState,
         containerColor = MidnightBg
     ) {
+        WinterFrostSheetBox(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -636,6 +640,7 @@ fun AddToPlaylistPickerSheet(
             }
             Spacer(modifier = Modifier.height(6.dp))
         }
+        }
     }
 
     if (showNewDialog) {
@@ -662,6 +667,7 @@ fun ListeningHistorySheet(
         sheetState = sheetState,
         containerColor = MidnightBg
     ) {
+        WinterFrostSheetBox(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -721,6 +727,7 @@ fun ListeningHistorySheet(
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
+        }
         }
     }
 }

@@ -117,6 +117,15 @@ object MusicOnlineSearchService {
         return if (System.currentTimeMillis() - entry.second < YT_CACHE_TTL_MS) entry.first else null
     }
 
+    fun invalidateCachedStream(rawUrl: String?) {
+        val raw = rawUrl?.trim().orEmpty()
+        if (raw.isBlank()) return
+        if (raw.startsWith(WEBYT_SCHEME)) {
+            resolvedYtStreamCache.remove(raw.removePrefix(WEBYT_SCHEME))
+        }
+        upgradedStreamCache.remove(raw)
+    }
+
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(3, TimeUnit.SECONDS)
@@ -137,7 +146,15 @@ object MusicOnlineSearchService {
         RegexOption.IGNORE_CASE
     )
 
-    internal fun isOriginalFullVocalSong(track: MusicTrack): Boolean {
+    private val alteredTempoOrEffectPattern = Regex(
+        "\\b(sped\\s*up|speed\\s*up|slowed(\\s*\\+?\\s*reverb)?|slow\\s*\\+?\\s*reverb|reverb\\s+version|nightcore|daycore|chipmunk|pitch\\s+shifted|2x\\s+speed|1\\.25x|1\\.5x)\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    internal fun isOriginalFullVocalSong(track: MusicTrack): Boolean =
+        isOriginalFullVocalSong(track, allowTempoVariants = false)
+
+    internal fun isOriginalFullVocalSong(track: MusicTrack, allowTempoVariants: Boolean): Boolean {
         if (track.isLiveRadio || !track.isFullStream) return false
         if (track.previewAudioUrl.isNullOrBlank()) return false
         if (track.id.startsWith("audius_") ||
@@ -155,6 +172,7 @@ object MusicOnlineSearchService {
         val combinedMeta = "${track.title} ${track.artist} ${track.album} ${track.language}"
         if (aiTrackPattern.containsMatchIn(combinedMeta)) return false
         if (nonVocalOrInstrumentalPattern.containsMatchIn(combinedMeta)) return false
+        if (!allowTempoVariants && alteredTempoOrEffectPattern.containsMatchIn(combinedMeta)) return false
         return true
     }
 
@@ -353,12 +371,13 @@ object MusicOnlineSearchService {
 
             val saavnHits = (saavnPrimaryDeferred.await() + saavnSimplifiedDeferred.await())
                 .distinctBy { it.id }
-                .filter(::isOriginalFullVocalSong)
-            var ytHits = ytPrimaryDeferred.await().filter(::isOriginalFullVocalSong)
+                .filter { isOriginalFullVocalSong(it, allowTempoVariants = preserveMixVariants) }
+            var ytHits = ytPrimaryDeferred.await()
+                .filter { isOriginalFullVocalSong(it, allowTempoVariants = preserveMixVariants) }
             if (ytHits.isEmpty() && saavnHits.size < 6 && simplified.isNotBlank() && !simplified.equals(cleaned, ignoreCase = true)) {
                 ytHits = withTimeoutOrNull(1800L) {
                     searchYoutubeAudioTracksConcurrently(simplified, limit = 8)
-                }.orEmpty().filter(::isOriginalFullVocalSong)
+                }.orEmpty().filter { isOriginalFullVocalSong(it, allowTempoVariants = preserveMixVariants) }
             }
 
             val fullSongs = interleaveSearchResults(
@@ -495,7 +514,7 @@ object MusicOnlineSearchService {
 
     private fun hasExplicitVariantModifier(query: String): Boolean {
         val q = query.lowercase()
-        return listOf("lofi", "lo-fi", "slowed", "reverb", "remix", "unplugged", "dj", "mashup")
+        return listOf("lofi", "lo-fi", "slowed", "sped up", "speed up", "reverb", "remix", "nightcore", "unplugged", "dj", "mashup")
             .any { it in q }
     }
 
@@ -1061,6 +1080,16 @@ object MusicOnlineSearchService {
         return null
     }
 
+    private fun selectHighestQualityStreamUrl(candidates: List<Triple<String, Int, Boolean>>): String? {
+        if (candidates.isEmpty()) return null
+        val studioGrade = candidates.filter { it.second >= 96_000 }
+        val pool = if (studioGrade.isNotEmpty()) studioGrade else candidates
+        return pool.sortedWith(
+            compareByDescending<Triple<String, Int, Boolean>> { it.third }
+                .thenByDescending { it.second }
+        ).firstOrNull()?.first
+    }
+
     @Suppress("UNCHECKED_CAST")
     internal fun parsePipedAudioStreamsJson(rawJson: String): String? {
         return try {
@@ -1076,10 +1105,7 @@ object MusicOnlineSearchService {
                 val isMp4 = "mp4" in mime || "m4a" in mime || "aac" in mime
                 Triple(url, bitrate, isMp4)
             }
-            candidates.sortedWith(
-                compareByDescending<Triple<String, Int, Boolean>> { it.third }
-                    .thenByDescending { it.second }
-            ).firstOrNull()?.first
+            selectHighestQualityStreamUrl(candidates)
         } catch (_: Exception) {
             null
         }
@@ -1101,10 +1127,7 @@ object MusicOnlineSearchService {
                 val isMp4 = "mp4" in type || "m4a" in type
                 Triple(url, bitrate, isMp4)
             }
-            candidates.sortedWith(
-                compareByDescending<Triple<String, Int, Boolean>> { it.third }
-                    .thenByDescending { it.second }
-            ).firstOrNull()?.first
+            selectHighestQualityStreamUrl(candidates)
         } catch (_: Exception) {
             null
         }
@@ -1387,28 +1410,16 @@ object MusicOnlineSearchService {
     }
 
     /**
-     * Background pre-warmer for upcoming tracks in the playback queue:
-     * 1) Pre-resolves `webyt://` YouTube streams so Next starts instantaneously.
-     * 2) Upgrades any non-full (30s preview) upcoming track to a full stream via [registerStreamUpgrade].
+     * Gentle background pre-warmer for the next 1-2 upcoming tracks in the playback queue
+     * so mobile bandwidth is never congested while the active track is buffering.
      */
     suspend fun prewarmTrackStreams(tracks: List<MusicTrack>) = withContext(Dispatchers.IO) {
         tracks.asSequence()
-            .take(3)
+            .take(2)
             .forEach { track ->
                 val raw = track.previewAudioUrl.orEmpty()
-                when {
-                    raw.startsWith(WEBYT_SCHEME) -> {
-                        runCatching { resolveFinalStreamUrl(raw, false) }
-                    }
-                    !track.isFullStream && !track.isLiveRadio && raw.startsWith("http") -> {
-                        runCatching {
-                            if (lookupUpgradedStreamUrl(raw) == null) {
-                                findFirstPlayableFullStream(track.title, track.artist)?.let { fullUrl ->
-                                    registerStreamUpgrade(raw, fullUrl)
-                                }
-                            }
-                        }
-                    }
+                if (raw.startsWith(WEBYT_SCHEME)) {
+                    runCatching { resolveFinalStreamUrl(raw, false) }
                 }
             }
     }

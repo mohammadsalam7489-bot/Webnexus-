@@ -106,6 +106,26 @@ object WakeWordMatcher {
     }
 }
 
+internal object WakeWordGuard {
+    const val OWN_STT_TEARDOWN_GRACE_MS = 1_800L
+
+    fun shouldPauseWakeForActiveMusic(isMusicActive: Boolean): Boolean = isMusicActive
+
+    fun shouldTreatAsExternalMicBusy(
+        ourMicActive: Boolean,
+        activeRecordingCount: Int,
+        audioMode: Int,
+        nowMs: Long,
+        lastOurSttEndedMs: Long
+    ): Boolean {
+        if (audioMode == AudioManager.MODE_IN_CALL || audioMode == AudioManager.MODE_IN_COMMUNICATION) {
+            return true
+        }
+        if (ourMicActive || activeRecordingCount <= 0) return false
+        return (nowMs - lastOurSttEndedMs) >= OWN_STT_TEARDOWN_GRACE_MS
+    }
+}
+
 /**
  * Module 1: Battery-optimized Wake Word Detection Engine.
  * Runs duty-cycled short speech recognition sweeps (no tight always-on raw PCM polling loop),
@@ -144,25 +164,25 @@ class WakeWordDetectionEngine(
 
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
-            val activeConfigs = configs.orEmpty()
-            val ourMicActive = sttEngine.isListening.value
-            val ourUid = android.os.Process.myUid()
-            val otherAppRecording = activeConfigs.any { cfg ->
-                // On API 29+, clientUid is hidden; rely on sttEngine.isListening plus non-empty guard
-                !ourMicActive && activeConfigs.isNotEmpty()
-            }
-            if (otherAppRecording && activeConfigs.isNotEmpty()) {
+            val activeCount = configs?.size ?: 0
+            val mode = audioManager?.mode ?: AudioManager.MODE_NORMAL
+            val blocked = WakeWordGuard.shouldTreatAsExternalMicBusy(
+                ourMicActive = sttEngine.isListening.value,
+                activeRecordingCount = activeCount,
+                audioMode = mode,
+                nowMs = System.currentTimeMillis(),
+                lastOurSttEndedMs = sttEngine.lastListeningEndedMs
+            )
+            if (blocked) {
                 externalMicHeld = true
                 _statusNote.value = "Mic busy in another app — will auto-resume"
-            } else if ((activeConfigs.isEmpty() || ourMicActive) && externalMicHeld) {
+            } else if (externalMicHeld && (activeCount == 0 || sttEngine.isListening.value)) {
                 externalMicHeld = false
                 if (_isEnabled.value && !_isPaused.value) {
                     _statusNote.value = "Mic free — listening for \"Hey Naxora\""
                     restartLoop()
                 }
             }
-            @Suppress("UNUSED_VARIABLE")
-            val ignored = ourUid
         }
     }
 
@@ -255,16 +275,31 @@ class WakeWordDetectionEngine(
         loopJob?.cancel()
         if (!_isEnabled.value || _isPaused.value) return
         loopJob = scope.launch {
-            var backoffMs = if (batteryEcoMode) 350L else 150L
+            var backoffMs = if (batteryEcoMode) 220L else 110L
             while (isActive && _isEnabled.value) {
                 if (_isPaused.value) {
-                    delay(250L)
+                    delay(200L)
                     continue
                 }
                 if (externalMicHeld) {
-                    _statusNote.value = "Mic busy in another app — will auto-resume"
-                    delay(1_400L)
-                    continue
+                    // Re-verify directly in case OEM omitted release callback
+                    val activeNow = runCatching { audioManager?.activeRecordingConfigurations?.size ?: 0 }.getOrDefault(0)
+                    val modeNow = audioManager?.mode ?: AudioManager.MODE_NORMAL
+                    val stillBusy = WakeWordGuard.shouldTreatAsExternalMicBusy(
+                        ourMicActive = sttEngine.isListening.value,
+                        activeRecordingCount = activeNow,
+                        audioMode = modeNow,
+                        nowMs = System.currentTimeMillis(),
+                        lastOurSttEndedMs = sttEngine.lastListeningEndedMs
+                    )
+                    if (!stillBusy) {
+                        externalMicHeld = false
+                        _statusNote.value = "Listening for \"Hey Naxora\""
+                    } else {
+                        _statusNote.value = "Mic busy in another app — will auto-resume"
+                        delay(1_000L)
+                        continue
+                    }
                 }
                 if (!sttEngine.hasMicPermission()) {
                     _isEnabled.value = false
@@ -273,21 +308,26 @@ class WakeWordDetectionEngine(
                     break
                 }
 
-                val cycleResult = runSingleWakeSweep()
+                val musicPlayingNow = runCatching { audioManager?.isMusicActive == true }.getOrDefault(false)
+                if (WakeWordGuard.shouldPauseWakeForActiveMusic(musicPlayingNow)) {
+                    _statusNote.value = "Paused during music — tap mic to talk"
+                    delay(900L)
+                    continue
+                }
+                val baseIdleDelayMs = if (batteryEcoMode) 280L else 180L
+                val cycleResult = runSingleWakeSweep(musicPlayingNow = false)
                 when (cycleResult) {
                     SweepOutcome.TRIGGERED -> {
-                        backoffMs = if (batteryEcoMode) 350L else 150L
-                        // Pause while conversation manager handles the wake turn
-                        delay(300L)
+                        backoffMs = baseIdleDelayMs
+                        delay(250L)
                     }
                     SweepOutcome.NO_SPEECH_OR_MISS -> {
-                        // Tight gap so user doesn't have to shout 3 times to catch a sweep window
-                        backoffMs = if (batteryEcoMode) 350L else 150L
+                        backoffMs = baseIdleDelayMs
                         delay(backoffMs)
                     }
                     SweepOutcome.MIC_BUSY -> {
                         _statusNote.value = "Mic busy (game/call) — auto-resuming"
-                        backoffMs = (backoffMs * 2L).coerceIn(1_500L, 5_000L)
+                        backoffMs = (backoffMs * 2L).coerceIn(1_200L, 4_000L)
                         delay(backoffMs)
                     }
                     SweepOutcome.FATAL_ERROR -> {
@@ -306,23 +346,38 @@ class WakeWordDetectionEngine(
         FATAL_ERROR
     }
 
-    private suspend fun runSingleWakeSweep(): SweepOutcome {
+    private suspend fun runSingleWakeSweep(musicPlayingNow: Boolean): SweepOutcome {
         val deferred = kotlinx.coroutines.CompletableDeferred<SweepOutcome>()
+        var pendingPartialJob: Job? = null
+        var latestPartialMatch: WakeWordMatch? = null
+
         sttEngine.startListening(
             language = activeLanguage,
-            silenceCompleteMs = 1_800L,
+            silenceCompleteMs = if (musicPlayingNow) 1_900L else 2_800L,
             preferShortWakePhrase = true,
             onPartial = { partial ->
                 val quickMatch = WakeWordMatcher.evaluate(partial, allowBareName = false)
                 if (quickMatch.matched && !deferred.isCompleted && canTriggerNow()) {
-                    lastTriggerMillis = System.currentTimeMillis()
-                    _isPaused.value = true
-                    sttEngine.cancel()
-                    listener?.onWakeDetected(quickMatch)
-                    deferred.complete(SweepOutcome.TRIGGERED)
+                    latestPartialMatch = quickMatch
+                    // Wait briefly so inline commands like "Hey Naxora, play Kesariya"
+                    // are NEVER chopped off right after the wake phrase!
+                    pendingPartialJob?.cancel()
+                    pendingPartialJob = scope.launch {
+                        val waitMs = if (quickMatch.trailingCommand.isNullOrBlank()) 850L else 650L
+                        delay(waitMs)
+                        val matchToFire = latestPartialMatch ?: quickMatch
+                        if (!deferred.isCompleted && canTriggerNow()) {
+                            lastTriggerMillis = System.currentTimeMillis()
+                            _isPaused.value = true
+                            sttEngine.cancel()
+                            listener?.onWakeDetected(matchToFire)
+                            deferred.complete(SweepOutcome.TRIGGERED)
+                        }
+                    }
                 }
             },
             onFinal = { finalText ->
+                pendingPartialJob?.cancel()
                 if (!deferred.isCompleted) {
                     val match = WakeWordMatcher.evaluate(finalText, allowBareName = true)
                     if (match.matched && canTriggerNow()) {
@@ -336,6 +391,17 @@ class WakeWordDetectionEngine(
                 }
             },
             onError = { kind, msg ->
+                pendingPartialJob?.cancel()
+                val partialSnap = latestPartialMatch
+                if (!deferred.isCompleted && partialSnap != null && canTriggerNow() &&
+                    (kind == SpeechErrorKind.NO_SPEECH || kind == SpeechErrorKind.NO_MATCH)
+                ) {
+                    lastTriggerMillis = System.currentTimeMillis()
+                    _isPaused.value = true
+                    listener?.onWakeDetected(partialSnap)
+                    deferred.complete(SweepOutcome.TRIGGERED)
+                    return@startListening
+                }
                 if (!deferred.isCompleted) {
                     when (kind) {
                         SpeechErrorKind.PERMISSION_DENIED,

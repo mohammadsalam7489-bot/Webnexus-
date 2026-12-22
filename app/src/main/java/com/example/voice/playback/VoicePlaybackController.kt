@@ -6,6 +6,7 @@ import android.media.AudioManager
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -334,6 +335,7 @@ class VoicePlaybackController(private val context: Context) {
         val started = withContext(Dispatchers.Main) {
             bridge?.setShuffle(shuffle)
             controller.shuffleModeEnabled = shuffle
+            controller.playbackParameters = PlaybackParameters.DEFAULT
             controller.setMediaItems(mediaItems, 0, 0L)
             controller.prepare()
             controller.play()

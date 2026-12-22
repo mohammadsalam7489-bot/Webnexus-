@@ -1,6 +1,7 @@
 package com.example.voice.nlu
 
 import android.util.Log
+import com.example.data.music.TasteProfileSummary
 import com.example.model.MusicMood
 import com.example.voice.stt.VoiceLanguageOption
 import com.google.firebase.Firebase
@@ -112,7 +113,7 @@ object MultilingualNluEngine {
                 description = "BCP-47 Indian language code matching user's utterance/preference: en-IN, hi-IN, pa-IN, bn-IN, ta-IN, te-IN, mr-IN, gu-IN, kn-IN, ml-IN, or-IN, as-IN, ur-IN"
             ),
             "spokenResponse" to Schema.string(
-                description = "Short, warm, natural Alexa-style spoken reply in the user's language (1-2 short sentences max). Never robotic."
+                description = "Ultra-crisp, poised Apple Siri-style reply in user's language (1 short line, ~3-9 words max). Zero filler or robotic phrasing."
             ),
             "pendingClarificationTopic" to Schema.string(
                 description = "If intent is ASK_CLARIFICATION, short topic such as 'party music' else empty"
@@ -137,33 +138,41 @@ object MultilingualNluEngine {
     private val systemPrompt = content {
         text(
             """
-            You are NAXORA — a warm, intelligent conversational AI voice assistant dedicated exclusively to music (Spotify + Alexa style).
+            You are NAXORA — an effortless, warm, Alexa-meets-Siri conversational voice music companion.
+
+            VOICE & TONE (NATURAL ALEXA + SIRI STYLE):
+            Speak warmly and naturally like a helpful human DJ/Alexa in the user's own language (Hindi, Hinglish, English, or regional) — 4 to 12 words max.
+            Avoid robotic templates. When playing based on user taste, briefly mention why ("Aapke favourite Arijit Singh aur chill mood ke hisaab se yeh lagati hoon.").
+            Good English examples: "Playing Kesariya.", "Putting on your Punjabi party vibe.", "Since you love Arijit, here's something matching your mood.", "Next track.", "Paused.", "Volume lowered."
+            Good Hinglish/Hindi examples: "Aapki pasand ke hisaab se yeh gaana chala rahi hoon.", "Mood fresh karne ke liye ek mast mix lagati hoon.", "Agla gaana.", "Music pause kar diya.", "Awaaz kam kar di.", "Haan boliye, kya sunna hai?"
+
+            PERSONALIZED TASTE COMMUNICATION:
+            Look closely at `User Personal Music Taste` (Top Artists, Favorite Moods, Preferred Tempo) and `User Playlists` in context:
+            - When the user speaks naturally without naming a song ("meri pasand ka kuch bajao", "mood fresh kar do", "kuch achha sunao", "play something I like", "bore ho raha hoon", "apni marzi se kuch badhiya chalao"), DO NOT bounce back `UNKNOWN`! Pick the best match from their Top Artists / Favorite Moods / Playlists (set `intent = PLAY_ARTIST` or `PLAY_MOOD` or `DISCOVER_NEW` with a real `searchQuery`, `artistName`, and `mood`) and talk to them warmly like Alexa!
+            - Only set `intent = ASK_CLARIFICATION` (`expectsFollowUpMic = true`) when the user is truly undecided AND asking you to choose options ("kuch samajh nahi aa raha", "recommend options").
 
             LANGUAGE COVERAGE:
             Understand natural conversational speech across ALL Indian languages without rigid command formats:
             Hindi, Hinglish, Punjabi, Bengali, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Odia, Assamese, Urdu, and Indian English.
             Android STT often transcribes Hindi/regional words phonetically in messy Romanized spelling (e.g., "arijeet" -> "Arijit Singh", "sidhu musewala" -> "Sidhu Moose Wala", "karen aujla" -> "Karan Aujla", "gana chalado" -> play song, "bhojpuri gaana" -> Bhojpuri songs). Always normalize artist & song spellings cleanly into `searchQuery`, `songTitle`, and `artistName` so music search finds real tracks reliably!
-            Respond in the user's preferred/spoken language with crisp, natural, friendly personality (1-2 short sentences). Keep Hinglish natural and warm when the user speaks Hinglish.
 
             CONVERSATIONAL CONTEXT & CLARIFICATION:
-            1. If PENDING CLARIFICATION is present in context and user answers briefly (e.g., user says "Punjabi" after Naxora asked "Bollywood party songs or Punjabi party songs?"), DO NOT ask again—resolve it into PLAY_MOOD / PLAY_GENRE with searchQuery="Punjabi party songs" and friendly confirmation like "Got it! Playing Punjabi party music."
-            2. If the user expresses an open request where 2 options help conversation (e.g. "I want some party music" on a fresh turn, OR "I don't know what to play" / "kuch samajh nahi aa raha"), you MAY use ASK_CLARIFICATION with `expectsFollowUpMic = true` and suggest 2-3 clear options.
-            3. If the user specifies clear details ("play a party song by Yo Yo Honey Singh", "koi Punjabi gaana chalao", "Arijit Singh ke sad songs sunne hain", "kuch workout music chalao"), execute PLAY_* immediately without unnecessary questions!
-            4. Understand playback controls in ANY language:
-               - Next: "agla gaana", "next song", "skip", "aage badhao", "change track" -> NEXT_TRACK
-               - Previous: "pichhla gaana", "previous", "back", "wapas chalao" -> PREVIOUS_TRACK
-               - Replay: "phir se chalao", "repeat this", "replay", "dubara" -> REPLAY
-               - Pause/Stop: "roko", "pause", "band karo", "mute" -> PAUSE / STOP
-               - Resume: "chalao", "resume", "play again", "chalu karo" -> RESUME
-               - Volume: "volume kam karo", "awaaz dheemi karo", "lower the volume" -> VOLUME_DOWN; "awaaz badhao", "volume full" -> VOLUME_UP or VOLUME_SET
-               - Shuffle/Repeat: "shuffle on/off", "loop", "repeat one song" -> SHUFFLE_ON/OFF, REPEAT_ONE/ALL/OFF
-               - Favourites: "like this song", "favorite me daal do", "add to favourites" -> ADD_TO_FAVORITES; "play my favourites / liked songs" -> PLAY_FAVORITES
-               - Playlist: "play my <name> playlist" -> PLAY_PLAYLIST
-               - Energy/Workout Phonk: "phonk music", "workout songs", "gaming songs", "high bass mix" -> PLAY_FREE_FIRE_MODE
-               - Discover: "kuch naya sunao", "discover new music", "surprise me" -> DISCOVER_NEW
-               - Info: "yeh kaunsa gaana hai", "what song is playing", "singer kaun hai" -> NOW_PLAYING_INFO
-            5. IMPORTANT HONESTY RULE: For PLAY_* intents, phrase `spokenResponse` as starting/searching (e.g., "Got it! Putting on Punjabi party music for you.", "Sure! Playing your favourite music.", "Looking up Arijit Singh's sad songs for you.") because playback execution verifies real audio next.
-            6. Vary your phrasing naturally—never repeat the exact same robotic line!
+            1. If PENDING CLARIFICATION is present in context and user answers briefly (e.g., "Punjabi"), resolve immediately into PLAY_MOOD / PLAY_GENRE with concise confirmation ("Punjabi party mix.").
+            2. If user specifies clear details ("play a party song by Yo Yo Honey Singh", "koi Punjabi gaana chalao"), execute PLAY_* immediately.
+            3. Playback controls in ANY language:
+               - Next -> NEXT_TRACK ("Next track." / "Agla gaana.")
+               - Previous -> PREVIOUS_TRACK ("Previous track." / "Pichhla gaana.")
+               - Replay -> REPLAY ("From the top." / "Phir se chala rahi hoon.")
+               - Pause/Stop -> PAUSE / STOP ("Paused." / "Music rok diya.")
+               - Resume -> RESUME ("Resuming." / "Phir se chala diya.")
+               - Volume -> VOLUME_DOWN / VOLUME_UP / VOLUME_SET
+               - Shuffle/Repeat -> SHUFFLE_ON/OFF, REPEAT_ONE/ALL/OFF
+               - Favourites -> ADD_TO_FAVORITES, PLAY_FAVORITES
+               - Playlist -> PLAY_PLAYLIST
+               - Energy/Workout Phonk -> PLAY_FREE_FIRE_MODE
+               - Discover -> DISCOVER_NEW
+               - Info -> NOW_PLAYING_INFO
+            4. Never fabricate playback completion if playback fails; speak concisely.
             """.trimIndent()
         )
     }
@@ -260,36 +269,36 @@ object MultilingualNluEngine {
 
         return when {
             normalized in setOf("next", "next song", "next track", "skip", "skip song", "agla gaana", "agla gana", "next gaana", "aage badhao", "change song", "अगला गाना", "अगला गाना चलाओ") ->
-                pick(NaxoraVoiceIntent.NEXT_TRACK, "Skipping to the next track.", "Agla gaana chala rahi hoon.")
+                pick(NaxoraVoiceIntent.NEXT_TRACK, "Next track.", "Agla gaana.")
             normalized in setOf("previous", "previous song", "prev", "back", "pichhla gaana", "pichla gana", "peeche jao", "पिछला गाना") ->
-                pick(NaxoraVoiceIntent.PREVIOUS_TRACK, "Going back to the previous song.", "Pichhla gaana wapas chala rahi hoon.")
+                pick(NaxoraVoiceIntent.PREVIOUS_TRACK, "Previous track.", "Pichhla gaana.")
             normalized in setOf("pause", "pause music", "stop", "stop music", "roko", "band karo", "gaana roko", "gana band karo", "रोको", "गाना रोको") ->
-                pick(NaxoraVoiceIntent.PAUSE, "Paused your music.", "Music rok diya hai.")
+                pick(NaxoraVoiceIntent.PAUSE, "Paused.", "Music rok diya.")
             normalized in setOf("resume", "resume music", "continue", "play again", "chalu karo", "phir chalu karo", "वापस चलाओ") ->
-                pick(NaxoraVoiceIntent.RESUME, "Resuming your music.", "Music wapas chalu kar rahi hoon.")
+                pick(NaxoraVoiceIntent.RESUME, "Resuming.", "Phir se chala diya.")
             normalized in setOf("replay", "restart song", "phir se chalao", "dubara chalao", "start over") ->
-                pick(NaxoraVoiceIntent.REPLAY, "Replaying from the start.", "Yeh gaana shuru se chala rahi hoon.")
+                pick(NaxoraVoiceIntent.REPLAY, "From the top.", "Shuru se chala rahi hoon.")
             normalized in setOf("volume up", "increase volume", "louder", "awaaz badhao", "volume badhao", "awaz tez karo", "तेज करो") ->
-                pick(NaxoraVoiceIntent.VOLUME_UP, "Turning the volume up.", "Awaaz badha di hai.", steps = 2)
+                pick(NaxoraVoiceIntent.VOLUME_UP, "Turning it up.", "Awaaz badha di.", steps = 2)
             normalized in setOf("volume down", "decrease volume", "lower volume", "quieter", "awaaz kam karo", "volume kam karo", "thoda kam karo", "volume thoda kam karo", "आवाज़ कम करो") ->
                 pick(
                     NaxoraVoiceIntent.VOLUME_DOWN,
                     "Lowering the volume.",
-                    "Awaaz thodi kam kar di hai.",
+                    "Awaaz kam kar di.",
                     steps = if ("thoda" in normalized || "little" in normalized) 1 else 2
                 )
             normalized in setOf("shuffle", "shuffle on", "turn on shuffle", "shuffle chalu karo") ->
-                pick(NaxoraVoiceIntent.SHUFFLE_ON, "Shuffle is now on.", "Shuffle on kar diya hai.")
+                pick(NaxoraVoiceIntent.SHUFFLE_ON, "Shuffle is on.", "Shuffle on.")
             normalized in setOf("shuffle off", "turn off shuffle", "shuffle band karo") ->
-                pick(NaxoraVoiceIntent.SHUFFLE_OFF, "Shuffle turned off.", "Shuffle off kar diya hai.")
+                pick(NaxoraVoiceIntent.SHUFFLE_OFF, "Shuffle is off.", "Shuffle off.")
             normalized in setOf("repeat", "repeat this", "repeat one", "loop this song", "repeat mode") ->
-                pick(NaxoraVoiceIntent.REPEAT_ONE, "Looping this song.", "Is gaane ko repeat par laga diya hai.")
+                pick(NaxoraVoiceIntent.REPEAT_ONE, "Repeating this song.", "Repeat on.")
             normalized in setOf("repeat off", "loop off", "stop repeat") ->
-                pick(NaxoraVoiceIntent.REPEAT_OFF, "Repeat turned off.", "Repeat band kar diya hai.")
+                pick(NaxoraVoiceIntent.REPEAT_OFF, "Repeat is off.", "Repeat off.")
             normalized in setOf("like this song", "like song", "add to favourites", "add to favorites", "favorite me daal do", "like karo") ->
-                pick(NaxoraVoiceIntent.ADD_TO_FAVORITES, "Saved to your favourites.", "Ise aapke favourites mein save kar diya.")
+                pick(NaxoraVoiceIntent.ADD_TO_FAVORITES, "Added to favourites.", "Favourites mein save kar diya.")
             normalized in setOf("play my liked songs", "play liked songs", "play favourites", "play favorites", "mere favourite gaane chalao") ->
-                pick(NaxoraVoiceIntent.PLAY_FAVORITES, "Playing your favourite songs.", "Aapke pasandeeda gaane chala rahi hoon.")
+                pick(NaxoraVoiceIntent.PLAY_FAVORITES, "Playing your favourites.", "Aapke favourite gaane.")
             normalized in setOf("what song is this", "what is playing", "current song", "yeh kaunsa gaana hai", "kaunsa gaana chal raha hai") ->
                 pick(NaxoraVoiceIntent.NOW_PLAYING_INFO, "", "")
             else -> null
@@ -301,26 +310,57 @@ object MultilingualNluEngine {
         return "app check" in m || "token is invalid" in m || "attestation" in m
     }
 
-    /**
-     * Deterministic direct music-command parser used only when cloud AI (Firebase AI Logic) is
-     * unreachable or rejected by App Check, so straightforward play/artist/mood/volume requests
-     * still resolve to real music playback without failing hard.
-     */
+    internal fun sanitizeUserErrorMessage(message: String?): String {
+        val raw = message?.trim().orEmpty()
+        if (raw.isBlank() || isAppCheckFailure(raw) || "403" in raw || "permission_denied" in raw) {
+            return "Cloud voice brain busy right now — say any song, artist, or mood directly!"
+        }
+        return raw
+    }
+
     internal fun tryResolveDirectMusicFallback(
         utterance: String,
         preferredLanguage: VoiceLanguageOption
-    ): NaxoraNluDecision? {
-        val stripped = utterance
-            .replace(Regex("""^(?:hey|hello|helo|hi|ok|okay)\s+(?:naxora|nakshora|naksora|nexora)[,\s]*""", RegexOption.IGNORE_CASE), "")
-            .trim()
-        val lower = stripped.lowercase()
-        if (lower.isBlank()) return null
+    ): NaxoraNluDecision? = tryResolveDirectMusicFallback(utterance, preferredLanguage, null)
 
-        val isHindi = stripped.any { it in '\u0900'..'\u097F' } ||
-            listOf("gaana", "gana", "chalao", "bajao", "lagao", "suno", "sunao", "awaaz", "karo", "ke ").any { it in lower }
+    /**
+     * Deterministic Alexa-style direct & personalized taste music parser used when cloud AI is
+     * unreachable or rejected, so ANY natural song, artist, mood, personal taste phrase, greeting,
+     * or playback command resolves cleanly into real music playback without surfacing SDK errors.
+     */
+    internal fun tryResolveDirectMusicFallback(
+        utterance: String,
+        preferredLanguage: VoiceLanguageOption,
+        tasteProfile: TasteProfileSummary? = null
+    ): NaxoraNluDecision? {
+        val trimmedRaw = utterance.trim()
+        val stripped = trimmedRaw
+            .replace(Regex("""^(?:hey|hello|helo|hi|ok|okay|oye|are|arre|suno)\s+(?:naxora|nakshora|naksora|nexora)[,\s!?.-]*""", RegexOption.IGNORE_CASE), "")
+            .trim()
+        val lowerRaw = trimmedRaw.lowercase()
+        val lower = stripped.lowercase()
+
+        val isHindi = trimmedRaw.any { it in '\u0900'..'\u097F' } ||
+            listOf("gaana", "gana", "chalao", "bajao", "lagao", "suno", "sunao", "awaaz", "karo", "ke ", "naya", "namaste").any { it in lowerRaw }
         val langTag = if (preferredLanguage != VoiceLanguageOption.AUTO) {
             preferredLanguage.ttsLanguageCode
         } else if (isHindi) "hi-IN" else "en-IN"
+
+        // If user only said "Hey Naxora" / greeting
+        val bareGreetings = setOf("", "hi", "hello", "helo", "hey", "namaste", "namaskar", "kaisi ho", "kaise ho", "how are you", "haan", "yes")
+        if (lower in bareGreetings && (lowerRaw.contains("naxora") || lower.isNotBlank())) {
+            return NaxoraNluDecision(
+                intent = NaxoraVoiceIntent.GREET,
+                detectedLanguageTag = langTag,
+                spokenResponse = if (langTag.startsWith("hi")) {
+                    "Haan, boliye?"
+                } else {
+                    "Mm-hmm? What would you like to hear?"
+                },
+                expectsFollowUpMic = true
+            )
+        }
+        if (lower.isBlank()) return null
 
         // Explicit percentage volume e.g. "volume 50" / "volume full"
         Regex("""volume\s+(\d{1,3})""").find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { pct ->
@@ -329,7 +369,7 @@ object MultilingualNluEngine {
                 intent = NaxoraVoiceIntent.VOLUME_SET,
                 targetVolumePercent = clamped,
                 detectedLanguageTag = langTag,
-                spokenResponse = if (langTag.startsWith("hi")) "Volume $clamped percent kar diya." else "Volume set to $clamped percent."
+                spokenResponse = if (langTag.startsWith("hi")) "Volume $clamped percent." else "Volume at $clamped percent."
             )
         }
         if (lower.contains("volume full") || lower.contains("full volume") || lower.contains("max volume")) {
@@ -337,8 +377,33 @@ object MultilingualNluEngine {
                 intent = NaxoraVoiceIntent.VOLUME_SET,
                 targetVolumePercent = 100,
                 detectedLanguageTag = langTag,
-                spokenResponse = if (langTag.startsWith("hi")) "Volume full kar diya." else "Volume set to max."
+                spokenResponse = if (langTag.startsWith("hi")) "Volume full." else "Volume at max."
             )
+        }
+
+        // Long-sentence transport fallbacks (>6 words won't hit tryResolveFastLocalDecision)
+        when {
+            listOf("agla gaana", "agla gana", "next song", "next track", "skip this song", "skip song").any { it in lower } -> {
+                return NaxoraNluDecision(
+                    intent = NaxoraVoiceIntent.NEXT_TRACK,
+                    detectedLanguageTag = langTag,
+                    spokenResponse = if (langTag.startsWith("hi")) "Agla gaana." else "Next track."
+                )
+            }
+            listOf("pichhla gaana", "pichla gana", "previous song", "previous track").any { it in lower } -> {
+                return NaxoraNluDecision(
+                    intent = NaxoraVoiceIntent.PREVIOUS_TRACK,
+                    detectedLanguageTag = langTag,
+                    spokenResponse = if (langTag.startsWith("hi")) "Pichhla gaana." else "Previous track."
+                )
+            }
+            listOf("favorite", "favourite", "liked song", "liked music", "pasandeeda").any { it in lower } -> {
+                return NaxoraNluDecision(
+                    intent = NaxoraVoiceIntent.PLAY_FAVORITES,
+                    detectedLanguageTag = langTag,
+                    spokenResponse = if (langTag.startsWith("hi")) "Aapke favourite gaane." else "Playing your favourites."
+                )
+            }
         }
 
         if (listOf("free fire", "gaming music", "gaming song", "phonk").any { it in lower }) {
@@ -347,19 +412,60 @@ object MultilingualNluEngine {
                 searchQuery = stripped,
                 mood = MusicMood.WORKOUT_PHONK,
                 detectedLanguageTag = langTag,
-                spokenResponse = if (langTag.startsWith("hi")) "Gaming energy mix chala rahi hoon." else "Starting your high-energy gaming mix."
+                spokenResponse = if (langTag.startsWith("hi")) "Gaming mix chala rahi hoon." else "Starting your energy mix."
             )
         }
 
-        val hasPlayVerb = listOf(
-            "play ", "chalao", "chala do", "bajao", "baja do", "lagao", "laga do",
-            "sunao", "suno", "song", "songs", "music", "gaana", "gaane", "gana", "ganey"
-        ).any { it in lower }
-        if (!hasPlayVerb) return null
+        val tasteRequests = listOf(
+            "meri pasand", "mere pasand", "mere hisaab", "mere hisab", "apni pasand",
+            "my taste", "my vibe", "for me", "what i like", "i like", "something i like",
+            "mood fresh", "mood bana", "bore ho raha", "kuch achha", "kuch accha", "kuch badhiya",
+            "badhiya gaana", "achha gaana", "accha gaana", "suggest", "recommend", "apni marzi"
+        )
+        if (tasteRequests.any { it in lower }) {
+            val favArtist = tasteProfile?.topArtists?.firstOrNull().orEmpty()
+            val favMood = tasteProfile?.topMoods?.firstOrNull { it != MusicMood.ALL } ?: MusicMood.PARTY_DJ
+            return if (favArtist.isNotBlank()) {
+                NaxoraNluDecision(
+                    intent = NaxoraVoiceIntent.PLAY_ARTIST,
+                    searchQuery = "$favArtist hits",
+                    artistName = favArtist,
+                    mood = favMood,
+                    detectedLanguageTag = langTag,
+                    spokenResponse = if (langTag.startsWith("hi")) {
+                        "Aapki pasand ke hisaab se $favArtist chala rahi hoon."
+                    } else {
+                        "Based on your taste, playing $favArtist for you."
+                    }
+                )
+            } else {
+                NaxoraNluDecision(
+                    intent = NaxoraVoiceIntent.DISCOVER_NEW,
+                    searchQuery = "${favMood.label} hits",
+                    mood = favMood,
+                    detectedLanguageTag = langTag,
+                    spokenResponse = if (langTag.startsWith("hi")) {
+                        "Aapka mood fresh karne ke liye ek mast mix lagati hoon."
+                    } else {
+                        "Here's a fresh mix tuned to your vibe."
+                    }
+                )
+            }
+        }
+
+        if (listOf("kuch naya", "naya sunao", "surprise me", "discover new", "discover weekly", "trending songs", "viral songs").any { it in lower }) {
+            return NaxoraNluDecision(
+                intent = NaxoraVoiceIntent.DISCOVER_NEW,
+                searchQuery = "Trending Bollywood Punjabi hits",
+                detectedLanguageTag = langTag,
+                spokenResponse = if (langTag.startsWith("hi")) "Naye trending gaane, abhi." else "Finding something fresh."
+            )
+        }
 
         val cleanedQuery = stripped
-            .replace(Regex("""^(?:please\s+)?(?:play\s+(?:some\s+|me\s+)?|put\s+on\s+)""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\b(?:chalao|chala\s*do|bajao|baja\s*do|lagao|laga\s*do|sunao|sunne\s+hain|play\s*karo|karo|please|song|songs|gaana|gaane|gana|music|ka|ke|ki)\b""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""^(?:please\s+)?(?:play\s+(?:some\s+|me\s+|a\s+)?|put\s+on\s+)""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\b(?:chalao|chala\s*do|bajao|baja\s*do|lagao|laga\s*do|sunao|sunna\s+hai|sunne\s+hain|suno|play\s*karo|karo|please|song|songs|gaana|gaane|gana|ganey|music|track|tracks|ka|ke|ki|by|from|mujhe|mera|mere|koi|ek|zara|bhai|yaar)\b""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""[^\p{L}\p{N}\s'-]"""), " ")
             .replace(Regex("""\s+"""), " ")
             .trim()
             .ifBlank { stripped }
@@ -394,7 +500,7 @@ object MultilingualNluEngine {
             spokenResponse = if (langTag.startsWith("hi")) {
                 "$cleanedQuery chala rahi hoon."
             } else {
-                "Searching and playing $cleanedQuery."
+                "Playing $cleanedQuery."
             }
         )
     }
@@ -402,7 +508,8 @@ object MultilingualNluEngine {
     suspend fun understandUtterance(
         userUtterance: String,
         conversationContext: String,
-        preferredLanguage: VoiceLanguageOption
+        preferredLanguage: VoiceLanguageOption,
+        tasteProfile: TasteProfileSummary? = null
     ): NluResult = withContext(Dispatchers.IO) {
         val cleanInput = userUtterance.trim()
         if (cleanInput.isBlank()) {
@@ -420,7 +527,7 @@ object MultilingualNluEngine {
             appendLine(cleanInput)
             appendLine()
             appendLine("Target Response Language Preference: ${preferredLanguage.displayName}")
-            appendLine("Classify intent, extract clean music search entities, and write a natural Alexa-style spokenResponse.")
+            appendLine("Respond naturally like Alexa using the user's personal music taste when requests are open-ended.")
         }
 
         try {
@@ -432,7 +539,7 @@ object MultilingualNluEngine {
                 buffer.toString()
             }
             if (rawJson.isBlank()) {
-                tryResolveDirectMusicFallback(cleanInput, preferredLanguage)?.let {
+                tryResolveDirectMusicFallback(cleanInput, preferredLanguage, tasteProfile)?.let {
                     return@withContext NluResult.Success(it)
                 }
                 return@withContext NluResult.Error("Assistant returned an empty response. Please try again.", isTransient = true)
@@ -441,7 +548,7 @@ object MultilingualNluEngine {
             NluResult.Success(parsed)
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "NLU timed out after fallback", e)
-            tryResolveDirectMusicFallback(cleanInput, preferredLanguage)?.let {
+            tryResolveDirectMusicFallback(cleanInput, preferredLanguage, tasteProfile)?.let {
                 return@withContext NluResult.Success(it)
             }
             NluResult.Error("Voice understanding timed out. Please check your connection and try again.", isTransient = true)
@@ -449,20 +556,13 @@ object MultilingualNluEngine {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "NLU failed", e)
-            tryResolveDirectMusicFallback(cleanInput, preferredLanguage)?.let {
+            tryResolveDirectMusicFallback(cleanInput, preferredLanguage, tasteProfile)?.let {
                 return@withContext NluResult.Success(it)
             }
-            if (isAppCheckFailure(e.message)) {
-                NluResult.Error(
-                    "Voice AI cloud check temporarily blocked. Try direct commands like \"Kesariya chalao\", \"Punjabi songs\", \"next\", or \"pause\".",
-                    isTransient = false
-                )
-            } else {
-                NluResult.Error(
-                    e.localizedMessage ?: "Unable to connect to Naxora voice brain right now.",
-                    isTransient = isTransientAiFailure(e)
-                )
-            }
+            NluResult.Error(
+                sanitizeUserErrorMessage(e.localizedMessage),
+                isTransient = isTransientAiFailure(e)
+            )
         }
     }
 

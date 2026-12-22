@@ -178,19 +178,26 @@ object MusicAiDjService {
             appendLine("Generate the personalized DJ Set + Discover Weekly queries now.")
         }
 
-        val rawJson = runWithFallback { model ->
-            val sb = StringBuilder()
-            model.generateContentStream(userPrompt).collect { chunk ->
-                chunk.text?.let { sb.append(it) }
+        val rawJson = try {
+            runWithFallback { model ->
+                val sb = StringBuilder()
+                model.generateContentStream(userPrompt).collect { chunk ->
+                    chunk.text?.let { sb.append(it) }
+                }
+                sb.toString()
             }
-            sb.toString()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "AI DJ cloud unavailable (${e.message}); using taste-profile smart curation", e)
+            ""
         }
 
-        if (rawJson.isBlank()) {
-            throw IllegalStateException("AI DJ returned an empty script. Please try again.")
-        }
-
-        val parsed = parseAiDjJson(rawJson)
+        val parsed = if (rawJson.isNotBlank()) {
+            runCatching { parseAiDjJson(rawJson) }.getOrNull()
+        } else {
+            null
+        } ?: buildTasteDrivenFallbackScript(summary, moodPromptOverride)
 
         // Resolve queries into REAL playable tracks using MusicOnlineSearchService
         coroutineScope {
@@ -213,6 +220,59 @@ object MusicAiDjService {
                 discoverWeeklyTracks = discoverTracks
             )
         }
+    }
+
+    internal fun buildTasteDrivenFallbackScript(
+        summary: TasteProfileSummary,
+        moodPromptOverride: String?
+    ): AiDjShowPayload {
+        val artists = summary.topArtists.ifEmpty { listOf("Diljit Dosanjh", "Arijit Singh", "Karan Aujla") }
+        val moods = summary.topMoods.ifEmpty { listOf(MusicMood.PUNJABI, MusicMood.BOLLYWOOD, MusicMood.PARTY_DJ) }
+        val focusLabel = moodPromptOverride?.takeIf { it.isNotBlank() } ?: moods.first().label
+
+        val baseQueries = buildList {
+            if (!moodPromptOverride.isNullOrBlank()) {
+                add("$moodPromptOverride latest hits")
+            }
+            artists.take(3).forEach { artist ->
+                add("$artist best songs")
+            }
+            moods.take(2).forEach { mood ->
+                add("${mood.label} superhit songs")
+            }
+        }.distinct().take(5)
+
+        val segments = baseQueries.mapIndexed { index, q ->
+            val mood = moods.getOrElse(index % moods.size) { MusicMood.ALL }
+            val intro = when (index) {
+                0 -> "Swagat hai DJ Naxora booth mein! Shuru karte hain $focusLabel vibe ke saath."
+                1 -> "Aapke favourite artist mix se agla dhamakedar track aa raha hai."
+                2 -> "Speed aur rhythm ko set rakhne ke liye ek fresh pick!"
+                else -> "Yeh track aapke listening mood se bilkul match karega."
+            }
+            AiDjSegment(
+                introLine = intro,
+                vibeTitle = if (index == 0) focusLabel else mood.label,
+                searchQuery = q,
+                mood = mood
+            )
+        }
+
+        val weeklyQueries = listOf(
+            "${artists.firstOrNull() ?: "Diljit Dosanjh"} new trending song",
+            "${artists.getOrNull(1) ?: "Arijit Singh"} soulful hit",
+            "${moods.first().label} viral hits",
+            "Karan Aujla latest Punjabi track",
+            "Bollywood chill drive songs",
+            "Shreya Ghoshal romantic hit"
+        ).distinct()
+
+        return AiDjShowPayload(
+            hostGreeting = "Hey! DJ Naxora ready hai — aapki pasand ke hisaab se live $focusLabel mix taiyaar hai.",
+            mixHeadline = "$focusLabel Mix",
+            segments = segments,
+            discoverWeeklyQueries = weeklyQueries
+        )
     }
 
     private suspend fun resolveQueryToPlayableTrack(query: String): MusicTrack? {

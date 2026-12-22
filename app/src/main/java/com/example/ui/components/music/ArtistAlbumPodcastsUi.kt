@@ -57,6 +57,7 @@ import com.example.data.music.ArtistAlbumSummary
 import com.example.data.music.ArtistProfileBundle
 import com.example.data.music.PodcastShow
 import com.example.model.MusicTrack
+import com.example.ui.components.WinterFrostSheetBox
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
 import com.example.ui.theme.MidnightBg
@@ -89,6 +90,7 @@ fun ArtistProfileSheet(
         sheetState = sheetState,
         containerColor = MidnightBg
     ) {
+        WinterFrostSheetBox(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -273,6 +275,7 @@ fun ArtistProfileSheet(
             }
             Spacer(modifier = Modifier.height(6.dp))
         }
+        }
     }
 }
 
@@ -291,6 +294,7 @@ fun AlbumDetailSheet(
         sheetState = sheetState,
         containerColor = MidnightBg
     ) {
+        WinterFrostSheetBox(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -377,6 +381,7 @@ fun AlbumDetailSheet(
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
+        }
         }
     }
 }
