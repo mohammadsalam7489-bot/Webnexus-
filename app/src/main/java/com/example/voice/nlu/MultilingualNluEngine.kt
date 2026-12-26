@@ -156,6 +156,10 @@ object MultilingualNluEngine {
             Hindi, Hinglish, Punjabi, Bengali, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Odia, Assamese, Urdu, and Indian English.
             Android STT often transcribes Hindi/regional words phonetically in messy Romanized spelling (e.g., "arijeet" -> "Arijit Singh", "sidhu musewala" -> "Sidhu Moose Wala", "karen aujla" -> "Karan Aujla", "gana chalado" -> play song, "bhojpuri gaana" -> Bhojpuri songs). Always normalize artist & song spellings cleanly into `searchQuery`, `songTitle`, and `artistName` so music search finds real tracks reliably!
 
+            LYRIC-LINE RECOGNITION (LIKE SPOTIFY & YOUTUBE):
+            If the user speaks, hums, or quotes a LYRIC LINE instead of the song title (e.g., "woh jo pal pal jeena muhal wala gaana bajao", "jo tu mera humdard hai chalao", "woh lamhe woh baatein play karo", "baby doll main sone di"), identify the REAL official song and singer immediately!
+            Put the exact official song name in `songTitle`, the primary singer in `artistName`, and set `searchQuery = "<Song Title> <Artist>"` so the music player finds the exact original track on the very first try.
+
             CONVERSATIONAL CONTEXT & CLARIFICATION:
             1. If PENDING CLARIFICATION is present in context and user answers briefly (e.g., "Punjabi"), resolve immediately into PLAY_MOOD / PLAY_GENRE with concise confirmation ("Punjabi party mix.").
             2. If user specifies clear details ("play a party song by Yo Yo Honey Singh", "koi Punjabi gaana chalao"), execute PLAY_* immediately.

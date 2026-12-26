@@ -600,7 +600,12 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
                     statusBadge = "No Results"
                     shouldOpenFollowUpMic = true
                 } else {
-                    when (val exec = playbackController.playTracksVerified(resolution.tracks, resolution.shuffleByDefault)) {
+                    when (val exec = playbackController.playTracksVerified(
+                        rawTracks = resolution.tracks,
+                        shuffle = resolution.shuffleByDefault,
+                        fillSpotifyRadioUpNext = resolution.isSingleSongRadio,
+                        excludeTitleHints = resolution.excludeTitleHints
+                    )) {
                         is PlaybackExecutionResult.Success -> {
                             attachedTrack = exec.track
                             contextManager.recordResolvedMusicFocus(

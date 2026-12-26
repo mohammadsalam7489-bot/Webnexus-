@@ -10,6 +10,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.example.data.local.MusicCatalogRepository
 import com.example.data.music.BlockedTracksStore
 import com.example.data.music.MusicLocalPlaylistStore
 import com.example.data.music.MusicPlaylist
@@ -305,7 +306,9 @@ class VoicePlaybackController(private val context: Context) {
      */
     suspend fun playTracksVerified(
         rawTracks: List<MusicTrack>,
-        shuffle: Boolean = false
+        shuffle: Boolean = false,
+        fillSpotifyRadioUpNext: Boolean = false,
+        excludeTitleHints: Set<String> = emptySet()
     ): PlaybackExecutionResult {
         prewarmJob?.cancel()
         prewarmJob = null
@@ -316,7 +319,7 @@ class VoicePlaybackController(private val context: Context) {
         if (allowed.isEmpty()) {
             return PlaybackExecutionResult.Failure("No matching unblocked tracks were found.")
         }
-        val deduplicated = TrackFilterLogic.deduplicateBySongTitle(allowed)
+        val deduplicated = TrackFilterLogic.deduplicateBySimilarTitle(allowed)
         val ordered = if (shuffle) deduplicated.shuffled() else deduplicated
         val controller = getOrConnectController()
             ?: return PlaybackExecutionResult.Failure("Playback service is not connected right now.")
@@ -337,17 +340,25 @@ class VoicePlaybackController(private val context: Context) {
             "Unable to load an audio stream for \"${ordered.first().title}\"."
         )
 
+        val allTitleHints = (excludeTitleHints + leadTrack.title)
+            .map { it.trim() }
+            .filter { it.length >= 3 }
+            .toSet()
+
         val smartQueue = if (shuffle) {
-            listOf(leadTrack) + ordered.filterNot {
-                it.id == leadTrack.id ||
-                    TrackFilterLogic.canonicalTitleKey(it.title) == TrackFilterLogic.canonicalTitleKey(leadTrack.title)
-            }
+            listOf(leadTrack) + TrackFilterLogic.deduplicateBySimilarTitle(
+                ordered.filterNot { cand ->
+                    cand.id == leadTrack.id ||
+                        allTitleHints.any { hint -> TrackFilterLogic.titlesAreTooSimilar(hint, cand.title) }
+                }
+            )
         } else {
             TrackFilterLogic.buildSameLanguageMoodQueue(
                 leadTrack = leadTrack,
                 candidatePool = ordered,
                 blockedIds = blockedIds,
-                blockedKeys = blockedKeys
+                blockedKeys = blockedKeys,
+                extraBlockedTitleHints = allTitleHints
             )
         }
 
@@ -381,12 +392,16 @@ class VoicePlaybackController(private val context: Context) {
             )
         }
 
-        // Prewarm remaining queue items strictly in the background so Naxora confirms playback immediately!
+        // Prewarm remaining queue items AND fetch Spotify-style different-name Up-Next Radio
+        // strictly in the background so Naxora confirms playback instantly!
+        val leadId = leadTrack.id
         val remainingWebYt = smartQueue.drop(1).filter {
             it.previewAudioUrl.isNullOrBlank() || it.previewAudioUrl.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)
         }.take(8)
-        if (remainingWebYt.isNotEmpty()) {
-            val leadId = leadTrack.id
+        val shouldFetchRadio = fillSpotifyRadioUpNext || smartQueue.size < 6
+        if (remainingWebYt.isNotEmpty() || shouldFetchRadio) {
+            val initialIds = smartQueue.map { it.id }.toMutableSet()
+            val initialTitles = smartQueue.map { it.title }.toMutableList().apply { addAll(allTitleHints) }
             prewarmJob = prewarmScope.launch {
                 for (pending in remainingWebYt) {
                     if (!isActive) break
@@ -403,6 +418,59 @@ class VoicePlaybackController(private val context: Context) {
                                 runCatching {
                                     if (controller.currentMediaItem?.mediaId == leadId) {
                                         controller.addMediaItem(item)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (shouldFetchRadio && isActive) {
+                    val detectedMood = MusicCatalogRepository.detectGroupFromTrackOrQuery(
+                        trackTitle = leadTrack.title,
+                        trackArtist = leadTrack.artist,
+                        trackLanguage = leadTrack.language,
+                        trackMood = leadTrack.mood,
+                        queryHint = null
+                    )
+                    val radioHits = MusicOnlineSearchService.fetchSmartUpNextTracks(
+                        seedTrack = leadTrack,
+                        detectedMood = detectedMood,
+                        excludeCanonicalKeys = initialTitles.map { TrackFilterLogic.canonicalTitleKey(it) }.toSet(),
+                        page = 0,
+                        excludeTitleHints = initialTitles.toSet()
+                    )
+                    if (!isActive) return@launch
+                    val curBlockedIds = getBlockedIds()
+                    val curBlockedKeys = getBlockedKeys()
+                    val acceptedTitles = initialTitles.toMutableList()
+                    val freshRadio = radioHits.filter { cand ->
+                        cand.id !in initialIds &&
+                            !cand.isLiveRadio &&
+                            !TrackFilterLogic.isBlocked(cand, curBlockedIds, curBlockedKeys) &&
+                            acceptedTitles.none { prev -> TrackFilterLogic.titlesAreTooSimilar(prev, cand.title) } &&
+                            run {
+                                initialIds += cand.id
+                                acceptedTitles += cand.title
+                                true
+                            }
+                    }.take(12)
+
+                    for (radioTrack in freshRadio) {
+                        if (!isActive) break
+                        val resolved = resolveTrackPlayableUrl(radioTrack)
+                        if (!isActive) break
+                        if (resolved.isNotBlank() && !resolved.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                            val item = MusicMediaMapper.toMediaItem(
+                                radioTrack.copy(previewAudioUrl = resolved, isFullStream = true),
+                                resolved
+                            )
+                            if (item != null) {
+                                withContext(Dispatchers.Main) {
+                                    runCatching {
+                                        if (controller.currentMediaItem?.mediaId == leadId) {
+                                            controller.addMediaItem(item)
+                                        }
                                     }
                                 }
                             }

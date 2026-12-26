@@ -25,7 +25,9 @@ sealed interface MusicOnlineSearchState {
     data class Loading(val query: String) : MusicOnlineSearchState
     data class Results(
         val query: String,
-        val tracks: List<MusicTrack>
+        val tracks: List<MusicTrack>,
+        val matchedByLyrics: Boolean = false,
+        val lyricMatchLabel: String? = null
     ) : MusicOnlineSearchState
     data class Empty(val query: String, val message: String) : MusicOnlineSearchState
 }
@@ -86,6 +88,7 @@ object MusicOnlineSearchService {
 
     private val resolvedYtStreamCache = ConcurrentHashMap<String, Pair<String, Long>>()
     private val searchResultCache = ConcurrentHashMap<String, Pair<List<MusicTrack>, Long>>()
+    private val searchLyricMetaCache = ConcurrentHashMap<String, Pair<String, Long>>()
     private val upgradedStreamCache = ConcurrentHashMap<String, Pair<String, Long>>()
     private val hostCooldownUntilMs = ConcurrentHashMap<String, Long>()
     private val hostSuccessBonus = ConcurrentHashMap<String, Long>()
@@ -286,20 +289,40 @@ object MusicOnlineSearchService {
     }
 
     /**
-     * Fetches fresh, varied, non-duplicate Spotify-style Up-Next recommendations tailored
-     * to a seed track and its mood — never repeating identical titles from search results.
+     * Fetches fresh, varied, Spotify-style Radio Up-Next recommendations tailored
+     * to a seed track's artist style, language, and mood — strictly rejecting
+     * identical OR similar-named variants (e.g., "Sahiba" never queues "O Sahiba" or "Sahiba Aye Ghar").
      */
     suspend fun fetchSmartUpNextTracks(
         seedTrack: MusicTrack,
         detectedMood: MusicMood,
         excludeCanonicalKeys: Set<String>,
-        page: Int = 0
+        page: Int = 0,
+        excludeTitleHints: Set<String> = emptySet()
     ): List<MusicTrack> = withContext(Dispatchers.IO) {
         val seedKey = canonicalTrackKey(seedTrack)
         val blockedKeys = excludeCanonicalKeys + seedKey
+        val titleHints = (excludeTitleHints + seedTrack.title)
+            .map { it.trim() }
+            .filter { it.length >= 3 }
+            .toSet()
         val relatedMoods = MusicCatalogRepository.relatedMoodsFor(detectedMood)
         val targetMood = if (page == 0) detectedMood else relatedMoods[(page - 1) % relatedMoods.size]
         val moodQuery = MusicCatalogRepository.getSaavnMoodQuery(targetMood, page)
+        val leadLang = com.example.data.music.TrackFilterLogic.detectLanguageBucket(seedTrack)
+        val moodWord = targetMood.label
+            .replace(Regex("[^A-Za-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .takeIf { !it.equals("All Vibes", ignoreCase = true) }
+            .orEmpty()
+        val langMoodQuery = if (leadLang.isNotBlank()) {
+            listOf(leadLang, moodWord, if (page % 2 == 0) "hit songs" else "trending songs")
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+        } else {
+            ""
+        }
         val artistQuery = seedTrack.artist
             .split(",", "&", "feat.", "ft.")
             .firstOrNull()
@@ -308,31 +331,43 @@ object MusicOnlineSearchService {
 
         coroutineScope {
             val moodDeferred = async { searchSaavnSongsConcurrently(moodQuery, limit = 18) }
+            val langMoodDeferred = async {
+                if (langMoodQuery.isNotBlank() && !langMoodQuery.equals(moodQuery, ignoreCase = true)) {
+                    searchSaavnSongsConcurrently(langMoodQuery, limit = 18)
+                } else {
+                    emptyList()
+                }
+            }
             val artistMixDeferred = async {
                 if (!artistQuery.isNullOrBlank()) {
-                    searchSaavnSongsConcurrently("$artistQuery top songs", limit = 10)
+                    searchSaavnSongsConcurrently("$artistQuery top songs", limit = 12)
                 } else {
                     emptyList()
                 }
             }
             val relatedDeferred = async {
                 val altMood = relatedMoods.firstOrNull() ?: MusicMood.BOLLYWOOD
-                searchSaavnSongsConcurrently(MusicCatalogRepository.getSaavnMoodQuery(altMood, page), limit = 10)
+                searchSaavnSongsConcurrently(MusicCatalogRepository.getSaavnMoodQuery(altMood, page), limit = 12)
             }
 
-            val combined = com.example.data.music.TrackFilterLogic.deduplicateBySongTitle(
-                (artistMixDeferred.await().take(4) + moodDeferred.await() + relatedDeferred.await())
-                    .filter(::isOriginalFullVocalSong)
-            )
+            val combined = (
+                artistMixDeferred.await().take(6) +
+                    langMoodDeferred.await() +
+                    moodDeferred.await() +
+                    relatedDeferred.await()
+                ).filter(::isOriginalFullVocalSong)
+
             val filtered = combined.filter { candidate ->
                 canonicalTrackKey(candidate) !in blockedKeys &&
                     com.example.data.music.TrackFilterLogic.canonicalTitleKey(candidate.title) !in blockedKeys &&
-                    com.example.data.music.TrackFilterLogic.canonicalTitleKey(candidate.title) !=
-                    com.example.data.music.TrackFilterLogic.canonicalTitleKey(seedTrack.title)
+                    titleHints.none { hint ->
+                        com.example.data.music.TrackFilterLogic.titlesAreTooSimilar(hint, candidate.title)
+                    }
             }
             com.example.data.music.TrackFilterLogic.buildSameLanguageMoodQueue(
                 leadTrack = seedTrack,
-                candidatePool = filtered
+                candidatePool = filtered,
+                extraBlockedTitleHints = titleHints
             ).drop(1)
         }
     }
@@ -352,7 +387,15 @@ object MusicOnlineSearchService {
         searchResultCache[cacheKey]?.let { (cached, ts) ->
             val filteredCached = cached.filter(::isOriginalFullVocalSong)
             if (now - ts < SEARCH_CACHE_TTL_MS && filteredCached.isNotEmpty()) {
-                return@withContext MusicOnlineSearchState.Results(query = query.trim(), tracks = filteredCached)
+                val cachedMeta = searchLyricMetaCache[cacheKey]
+                    ?.takeIf { now - it.second < SEARCH_CACHE_TTL_MS }
+                    ?.first
+                return@withContext MusicOnlineSearchState.Results(
+                    query = query.trim(),
+                    tracks = filteredCached,
+                    matchedByLyrics = cachedMeta != null,
+                    lyricMatchLabel = cachedMeta
+                )
             }
         }
 
@@ -401,16 +444,88 @@ object MusicOnlineSearchService {
             )
         }
 
-        if (combined.isNotEmpty()) {
+        var finalTracks = combined
+        var matchedByLyrics = false
+        var lyricMatchLabel: String? = null
+
+        if (com.example.data.music.LyricMatchLogic.needsLyricResolution(cleaned, combined)) {
+            val lyricHints = com.example.data.music.LyricSongResolver.resolveSongHints(cleaned)
+            if (lyricHints.isNotEmpty()) {
+                val resolvedPairs = coroutineScope {
+                    lyricHints.take(3).map { hint ->
+                        async {
+                            val hintQuery = listOf(hint.title, hint.artist)
+                                .filter { it.isNotBlank() }
+                                .joinToString(" ")
+                                .trim()
+                            if (hintQuery.length < 2) return@async hint to emptyList<MusicTrack>()
+                            var hits = searchSaavnSongsConcurrently(hintQuery, limit = 6)
+                                .filter { isOriginalFullVocalSong(it, allowTempoVariants = preserveMixVariants) }
+                            if (hits.isEmpty()) {
+                                hits = withTimeoutOrNull(1800L) {
+                                    searchYoutubeAudioTracksConcurrently(hintQuery, limit = 4)
+                                }.orEmpty().filter { isOriginalFullVocalSong(it, allowTempoVariants = preserveMixVariants) }
+                            }
+                            val hintTitleKey = com.example.data.music.TrackFilterLogic.canonicalTitleKey(hint.title)
+                            val hintArtistTokens = com.example.data.music.LyricMatchLogic.normalizeTokens(hint.artist)
+                            val ranked = hits.sortedByDescending { track ->
+                                val tKey = com.example.data.music.TrackFilterLogic.canonicalTitleKey(track.title)
+                                val artistNorm = track.artist.lowercase()
+                                var score = 0
+                                if (hintTitleKey.isNotBlank() && tKey == hintTitleKey) score += 200
+                                else if (hintTitleKey.isNotBlank() && (tKey.startsWith(hintTitleKey) || hintTitleKey in tKey)) score += 110
+                                else if (hintTitleKey.isNotBlank() && com.example.data.music.TrackFilterLogic.titlesAreTooSimilar(hint.title, track.title)) score += 70
+                                if (hintArtistTokens.isNotEmpty() && hintArtistTokens.any { it in artistNorm }) score += 80
+                                if (track.isFullStream && !track.previewAudioUrl.isNullOrBlank()) score += 15
+                                score
+                            }
+                            hint to ranked.take(3)
+                        }
+                    }.awaitAll()
+                }
+
+                val winningPair = resolvedPairs.firstOrNull { it.second.isNotEmpty() }
+                if (winningPair != null) {
+                    val lyricTracks = resolvedPairs.flatMap { it.second }
+                    finalTracks = deduplicateTracks(
+                        tracks = lyricTracks + combined,
+                        preserveVariantTags = preserveMixVariants
+                    )
+                    matchedByLyrics = true
+                    val topHint = winningPair.first
+                    lyricMatchLabel = buildString {
+                        append(topHint.title)
+                        if (topHint.artist.isNotBlank()) {
+                            append(" • ")
+                            append(topHint.artist)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (finalTracks.isNotEmpty()) {
             if (searchResultCache.size > 40) {
                 searchResultCache.clear()
+                searchLyricMetaCache.clear()
             }
-            searchResultCache[cacheKey] = combined to System.currentTimeMillis()
-            MusicOnlineSearchState.Results(query = query.trim(), tracks = combined)
+            val savedAt = System.currentTimeMillis()
+            searchResultCache[cacheKey] = finalTracks to savedAt
+            if (matchedByLyrics && !lyricMatchLabel.isNullOrBlank()) {
+                searchLyricMetaCache[cacheKey] = lyricMatchLabel to savedAt
+            } else {
+                searchLyricMetaCache.remove(cacheKey)
+            }
+            MusicOnlineSearchState.Results(
+                query = query.trim(),
+                tracks = finalTracks,
+                matchedByLyrics = matchedByLyrics,
+                lyricMatchLabel = lyricMatchLabel
+            )
         } else {
             MusicOnlineSearchState.Empty(
                 query = query.trim(),
-                message = "No full original song found for \"${query.trim()}\". Try song or singer name."
+                message = "No full original song found for \"${query.trim()}\". Try song, singer, or another lyric line."
             )
         }
     }

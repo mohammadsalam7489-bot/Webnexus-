@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -174,7 +175,12 @@ import com.example.ui.components.music.SpotifyPillChip
 import com.example.ui.components.music.SpotifyProfileToolsSheet
 import com.example.ui.components.music.SpotifySearchTopAndWhiteBar
 import com.example.ui.components.music.SpotifyStudioCollageHero
+import com.example.data.update.GitHubReleaseInfo
+import com.example.data.update.GitHubUpdateChecker
+import com.example.data.update.GitHubUpdateLogic
+import com.example.data.update.UpdateCheckResult
 import com.example.ui.components.music.TrackOptionsBottomSheet
+import com.example.ui.components.music.UpdateAvailableDialog
 import com.example.ui.components.music.VoiceAssistantOverlay
 import com.example.voice.AssistantPhase
 import com.example.voice.NaxoraVoiceAssistantManager
@@ -245,6 +251,9 @@ fun MusicPremiumScreen(
     var showCreateMenu by remember { mutableStateOf(false) }
     var showProfileToolsSheet by remember { mutableStateOf(false) }
     var showBlockedSongsSheet by remember { mutableStateOf(false) }
+    var availableGitHubUpdate by remember { mutableStateOf<GitHubReleaseInfo?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
     var isLibraryGridView by rememberSaveable { mutableStateOf(false) }
     var librarySortOrder by rememberSaveable { mutableStateOf(LibrarySortOrder.RECENTS) }
     var socialJamInitialTab by remember { mutableIntStateOf(0) }
@@ -487,7 +496,13 @@ fun MusicPremiumScreen(
         mutableStateOf(deserializeRecentTracks(prefs.getString("recent_tracks_json", null)))
     }
     val recordRecentTrack: (MusicTrack) -> Unit = { track ->
-        val updated = (listOf(track) + recentTracks.filterNot { it.id == track.id }).take(10)
+        val canonicalKey = TrackFilterLogic.canonicalTitleKey(track.title)
+        val updated = (
+            listOf(track) + recentTracks.filterNot { existing ->
+                existing.id == track.id ||
+                    (canonicalKey.isNotBlank() && TrackFilterLogic.canonicalTitleKey(existing.title) == canonicalKey)
+            }
+            ).take(10)
         recentTracks = updated
         prefs.edit().putString("recent_tracks_json", serializeRecentTracks(updated)).apply()
     }
@@ -591,6 +606,46 @@ fun MusicPremiumScreen(
         isLoadingTrending = false
     }
 
+    // Automatic GitHub Releases update check (throttled to once every 30 minutes)
+    LaunchedEffect(Unit) {
+        delay(2500L)
+        val result = GitHubUpdateChecker.checkForUpdate(context = context, isManual = false)
+        if (result is UpdateCheckResult.UpdateAvailable) {
+            availableGitHubUpdate = result.release
+            if (!GitHubUpdateChecker.isTagDismissed(context, result.release.tagName)) {
+                showUpdateDialog = true
+            }
+        }
+    }
+
+    val triggerManualUpdateCheck: () -> Unit = {
+        if (!isCheckingUpdate) {
+            isCheckingUpdate = true
+            Toast.makeText(context, "Checking GitHub for updates…", Toast.LENGTH_SHORT).show()
+            scope.launch {
+                val result = GitHubUpdateChecker.checkForUpdate(context = context, isManual = true)
+                isCheckingUpdate = false
+                when (result) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        availableGitHubUpdate = result.release
+                        showUpdateDialog = true
+                    }
+                    is UpdateCheckResult.UpToDate -> {
+                        val vLabel = GitHubUpdateLogic.formatDisplayVersion(result.currentVersion)
+                        Toast.makeText(context, "You're on the latest version ($vLabel)", Toast.LENGTH_SHORT).show()
+                    }
+                    is UpdateCheckResult.Error -> {
+                        Toast.makeText(context, "${result.message} Opening latest releases…", Toast.LENGTH_SHORT).show()
+                        GitHubUpdateChecker.openReleaseUrl(
+                            context = context,
+                            preferredUrl = result.fallbackReleasesUrl
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     val triggerOnlineSearch: (String) -> Unit = { queryToRun ->
         val cleaned = queryToRun.trim()
         if (cleaned.length >= 2) {
@@ -606,7 +661,12 @@ fun MusicPremiumScreen(
                         TrackFilterLogic.filterOutBlocked(res.tracks, blockedIds, blockedKeys)
                     )
                     if (cleanTracks.isNotEmpty()) {
-                        MusicOnlineSearchState.Results(res.query, cleanTracks)
+                        MusicOnlineSearchState.Results(
+                            query = res.query,
+                            tracks = cleanTracks,
+                            matchedByLyrics = res.matchedByLyrics,
+                            lyricMatchLabel = res.lyricMatchLabel
+                        )
                     } else {
                         MusicOnlineSearchState.Empty(res.query, "No unblocked songs found for \"${res.query}\".")
                     }
@@ -628,7 +688,8 @@ fun MusicPremiumScreen(
                 else -> null
             }
             if (!cleaned.equals(currentLoadedQuery, ignoreCase = true)) {
-                delay(260L)
+                val wordCount = cleaned.split(Regex("\\s+")).size
+                delay(if (wordCount >= 3) 420L else 260L)
                 triggerOnlineSearch(cleaned)
             }
         }
@@ -672,7 +733,11 @@ fun MusicPremiumScreen(
 
     val visibleRecentTracks by remember(recentTracks, blockedIds, blockedKeys) {
         derivedStateOf {
-            TrackFilterLogic.filterOutBlocked(recentTracks, blockedIds, blockedKeys)
+            TrackFilterLogic.deduplicateBySongTitle(
+                TrackFilterLogic.filterOutBlocked(recentTracks, blockedIds, blockedKeys)
+            ).distinctBy { track ->
+                track.artworkUrl?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: track.id
+            }
         }
     }
 
@@ -748,7 +813,7 @@ fun MusicPremiumScreen(
         derivedStateOf {
             val pool = TrackFilterLogic.deduplicateBySongTitle(
                 TrackFilterLogic.filterOutBlocked(
-                    (recentTracks + visibleFavorites + viralReelTracks + activeMoodTracks + trendingAdFreeTracks)
+                    (viralReelTracks + trendingAdFreeTracks + activeMoodTracks + visibleFavorites + recentTracks)
                         .distinctBy { it.id },
                     blockedIds,
                     blockedKeys
@@ -1163,11 +1228,19 @@ fun MusicPremiumScreen(
             controller.seekToNextMediaItem()
             controller.play()
         } else {
-            val pool = activePlaybackPool()
-            val currIdx = pool.indexOfFirst { it.id == activePlayerTrack?.id }
+            val currentTitle = activePlayerTrack?.title.orEmpty()
+            val rawPool = if (activeTab == SpotifyNavTab.SEARCH) {
+                visibleTrendingTracks + visibleDiscoverTracks + visibleViralReelTracks
+            } else {
+                activePlaybackPool()
+            }
+            val pool = TrackFilterLogic.filterOutBlocked(rawPool, blockedIds, blockedKeys)
+                .filter { cand ->
+                    cand.id != activePlayerTrack?.id &&
+                        (currentTitle.isBlank() || !TrackFilterLogic.titlesAreTooSimilar(currentTitle, cand.title))
+                }
             if (pool.isNotEmpty()) {
-                val next = pool[(currIdx + 1).coerceAtLeast(0) % pool.size]
-                playTrack(next)
+                playTrack(pool.first())
             }
         }
     }
@@ -1208,30 +1281,36 @@ fun MusicPremiumScreen(
                 val nextPage = (groupAutoPageMap[groupMood] ?: moodPageCache[groupMood] ?: 0) + 1
                 val existingIds = mutableSetOf<String>()
                 val existingKeys = mutableSetOf<String>()
+                val existingTitles = mutableSetOf<String>()
+                existingTitles += track.title
+                if (searchQuery.trim().length >= 3) existingTitles += searchQuery.trim()
                 for (i in 0 until controller.mediaItemCount) {
                     val item = controller.getMediaItemAt(i)
                     existingIds += item.mediaId
                     MusicMediaMapper.fromMediaItem(item)?.let { mapped ->
                         existingKeys += TrackFilterLogic.canonicalTitleKey(mapped.title)
+                        existingTitles += mapped.title
                     }
                 }
                 val fetched = MusicOnlineSearchService.fetchSmartUpNextTracks(
                     seedTrack = track,
                     detectedMood = groupMood,
                     excludeCanonicalKeys = existingKeys,
-                    page = nextPage
+                    page = nextPage,
+                    excludeTitleHints = existingTitles
                 )
                 if (fetched.isNotEmpty()) {
                     groupAutoPageMap[groupMood] = nextPage
                     val merged = (moodTracksCache[groupMood].orEmpty() + fetched).distinctBy { it.id }
                     moodTracksCache[groupMood] = merged
-                    val freshTracks = TrackFilterLogic.deduplicateBySongTitle(
+                    val freshTracks = TrackFilterLogic.deduplicateBySimilarTitle(
                         TrackFilterLogic.filterOutBlocked(
-                            fetched.filter {
-                                it.id !in existingIds &&
-                                    TrackFilterLogic.canonicalTitleKey(it.title) !in existingKeys &&
-                                    !it.previewAudioUrl.isNullOrBlank() &&
-                                    !it.isLiveRadio
+                            fetched.filter { cand ->
+                                cand.id !in existingIds &&
+                                    TrackFilterLogic.canonicalTitleKey(cand.title) !in existingKeys &&
+                                    existingTitles.none { prev -> TrackFilterLogic.titlesAreTooSimilar(prev, cand.title) } &&
+                                    !cand.previewAudioUrl.isNullOrBlank() &&
+                                    !cand.isLiveRadio
                             },
                             blockedIds,
                             blockedKeys
@@ -1300,6 +1379,13 @@ fun MusicPremiumScreen(
                         emptyList()
                     }
 
+                    val titleHints = buildSet {
+                        add(updatedTrack.title)
+                        if (startedFromSearch && searchQuery.trim().length >= 3) {
+                            add(searchQuery.trim())
+                        }
+                    }
+
                     val candidatePool = buildList {
                         if (autoGroupRadioEnabled && detectedGroup != null && !isLocalContent && !track.isLiveRadio) {
                             addAll(cachedGroupPool)
@@ -1307,9 +1393,11 @@ fun MusicPremiumScreen(
                             if (!startedFromSearch) {
                                 addAll(poolSnapshot)
                             } else {
+                                // Spotify-style: NEVER pull other matching-name songs from Search results!
                                 addAll(trendingAdFreeTracks)
+                                addAll(viralReelTracks)
                             }
-                        } else {
+                        } else if (!startedFromSearch) {
                             addAll(poolSnapshot)
                         }
                     }.filter { !it.previewAudioUrl.isNullOrBlank() }
@@ -1319,7 +1407,8 @@ fun MusicPremiumScreen(
                             leadTrack = updatedTrack,
                             candidatePool = candidatePool,
                             blockedIds = blockedIds,
-                            blockedKeys = blockedKeys
+                            blockedKeys = blockedKeys,
+                            extraBlockedTitleHints = titleHints
                         ).take(16)
                     } else {
                         listOf(updatedTrack) + TrackFilterLogic.filterOutBlocked(
@@ -1332,6 +1421,7 @@ fun MusicPremiumScreen(
                         .map { TrackFilterLogic.canonicalTitleKey(it.title) }
                         .filter { it.isNotBlank() }
                         .toMutableSet()
+                    val seenTitles = (combinedQueue.map { it.title } + titleHints).toMutableSet()
 
                     val mediaItems = combinedQueue.mapNotNull { item ->
                         MusicMediaMapper.toMediaItem(
@@ -1365,15 +1455,16 @@ fun MusicPremiumScreen(
                             }
 
                             // Defer Smart Spotify Up-Next enrichment slightly so initial track buffers uncontested
-                            if (autoGroupRadioEnabled && detectedGroup != null && !isLocalContent && !track.isLiveRadio && mediaItems.size < 10) {
+                            if (autoGroupRadioEnabled && detectedGroup != null && !isLocalContent && !track.isLiveRadio && (startedFromSearch || mediaItems.size < 10)) {
                                 scope.launch {
-                                    delay(2_000L)
+                                    delay(1_400L)
                                     if (activePlayerTrack?.id != targetId) return@launch
                                     val smartNext = MusicOnlineSearchService.fetchSmartUpNextTracks(
                                         seedTrack = updatedTrack,
                                         detectedMood = detectedGroup,
                                         excludeCanonicalKeys = seenKeys,
-                                        page = 0
+                                        page = 0,
+                                        excludeTitleHints = seenTitles
                                     )
                                     if (activePlayerTrack?.id != targetId) return@launch
                                     if (smartNext.isNotEmpty()) {
@@ -1386,12 +1477,17 @@ fun MusicPremiumScreen(
                                                 cand.id !in queuedIds &&
                                                     !cand.previewAudioUrl.isNullOrBlank() &&
                                                     !cand.isLiveRadio &&
-                                                    TrackFilterLogic.canonicalTitleKey(cand.title) !in seenKeys
+                                                    TrackFilterLogic.canonicalTitleKey(cand.title) !in seenKeys &&
+                                                    seenTitles.none { prev -> TrackFilterLogic.titlesAreTooSimilar(prev, cand.title) }
                                             },
                                             blockedIds = blockedIds,
-                                            blockedKeys = blockedKeys
+                                            blockedKeys = blockedKeys,
+                                            extraBlockedTitleHints = seenTitles
                                         ).drop(1)
-                                        freshAdditions.forEach { seenKeys.add(TrackFilterLogic.canonicalTitleKey(it.title)) }
+                                        freshAdditions.forEach {
+                                            seenKeys.add(TrackFilterLogic.canonicalTitleKey(it.title))
+                                            seenTitles.add(it.title)
+                                        }
                                         val extraItems = freshAdditions.mapNotNull { MusicMediaMapper.toMediaItem(it) }
                                         if (extraItems.isNotEmpty()) {
                                             controller.addMediaItems(extraItems)
@@ -1693,13 +1789,15 @@ fun MusicPremiumScreen(
                 seedTrack = seed,
                 detectedMood = detected,
                 excludeCanonicalKeys = setOf(seedKey),
-                page = 0
+                page = 0,
+                excludeTitleHints = setOf(seed.title)
             )
             val radioQueue = TrackFilterLogic.buildSameLanguageMoodQueue(
                 leadTrack = seed,
                 candidatePool = upNext,
                 blockedIds = blockedIds,
-                blockedKeys = blockedKeys
+                blockedKeys = blockedKeys,
+                extraBlockedTitleHints = setOf(seed.title)
             )
             playTracksQueue(radioQueue, false)
         }
@@ -2052,11 +2150,20 @@ fun MusicPremiumScreen(
             ?: if (isGuestMode) "G" else "N"
     }
 
-    val collageArtworks by remember(recentTracks, viralReelTracks, activeMoodTracks, trendingAdFreeTracks) {
+    val collageArtworks by remember(visibleRecentTracks, viralReelTracks, activeMoodTracks, trendingAdFreeTracks, visibleFavorites) {
         derivedStateOf {
-            (recentTracks + viralReelTracks + trendingAdFreeTracks + activeMoodTracks)
-                .mapNotNull { it.artworkUrl }
-                .distinct()
+            val topRecentArt = visibleRecentTracks.firstOrNull()?.artworkUrl?.trim()?.lowercase()
+            val uniqueCatalogArts = TrackFilterLogic.deduplicateBySongTitle(
+                viralReelTracks + trendingAdFreeTracks + activeMoodTracks + visibleFavorites + visibleRecentTracks
+            ).mapNotNull { it.artworkUrl?.trim()?.takeIf(String::isNotEmpty) }
+                .distinctBy { it.lowercase() }
+            // Keep the hero "Jump back in" song's cover out of the top quick tiles when enough diverse artwork exists
+            val withoutTopRecent = if (!topRecentArt.isNullOrEmpty() && uniqueCatalogArts.size >= 8) {
+                uniqueCatalogArts.filterNot { it.lowercase() == topRecentArt }
+            } else {
+                uniqueCatalogArts
+            }
+            withoutTopRecent
         }
     }
 
@@ -2370,6 +2477,11 @@ fun MusicPremiumScreen(
                                                 MadeForYouSection(
                                                     summary = tasteProfileSummary,
                                                     mixes = madeForYouMixes,
+                                                    reservedArtworks = buildSet {
+                                                        visibleRecentTracks.take(2).mapNotNullTo(this) { it.artworkUrl }
+                                                        collageArtworks.firstOrNull()?.let(::add)
+                                                    },
+                                                    fallbackArtworks = collageArtworks.drop(1) + collageArtworks,
                                                     onPlayMix = { mix ->
                                                         if (mix.tracks.isNotEmpty()) {
                                                             playTracksQueue(mix.tracks, false)
@@ -2724,11 +2836,41 @@ fun MusicPremiumScreen(
                                                 TrackFilterLogic.filterOutBlocked(st.tracks, blockedIds, blockedKeys)
                                             )
                                             item {
-                                                Text(
-                                                    text = "Results (${displayTracks.size})",
-                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                                    color = VerifiedGreen
-                                                )
+                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    if (st.matchedByLyrics && !st.lyricMatchLabel.isNullOrBlank()) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(999.dp),
+                                                            color = VerifiedGreen.copy(alpha = 0.14f),
+                                                            border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.38f)),
+                                                            modifier = Modifier.testTag("lyric_match_badge")
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.GraphicEq,
+                                                                    contentDescription = null,
+                                                                    tint = VerifiedGreen,
+                                                                    modifier = Modifier.size(16.dp)
+                                                                )
+                                                                Text(
+                                                                    text = "Found from lyrics • ${st.lyricMatchLabel}",
+                                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                                    color = VerifiedGreen,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = "Results (${displayTracks.size})",
+                                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                        color = VerifiedGreen
+                                                    )
+                                                }
                                             }
                                             items(displayTracks, key = { it.id }) { track ->
                                                 MusicTrackRowCard(
@@ -3587,6 +3729,17 @@ fun MusicPremiumScreen(
             onOpenCarRgb = { MusicRgbStateHolder.setActive(true) },
             blockedCount = blockedTracks.size,
             onOpenBlockedSongs = { showBlockedSongsSheet = true },
+            currentVersionName = GitHubUpdateChecker.currentVersionName,
+            availableUpdateVersion = availableGitHubUpdate?.let { GitHubUpdateLogic.formatDisplayVersion(it.tagName) },
+            isCheckingUpdate = isCheckingUpdate,
+            onCheckForUpdates = {
+                val existing = availableGitHubUpdate
+                if (existing != null) {
+                    showUpdateDialog = true
+                } else {
+                    triggerManualUpdateCheck()
+                }
+            },
             onSignInWithGoogle = {
                 NaxoraVoiceService.stop(context)
                 voiceManager.stopWakeWordLoop()
@@ -3606,6 +3759,33 @@ fun MusicPremiumScreen(
                 }
             },
             onDismiss = { showProfileToolsSheet = false }
+        )
+    }
+
+    if (showUpdateDialog && availableGitHubUpdate != null) {
+        val release = availableGitHubUpdate!!
+        UpdateAvailableDialog(
+            release = release,
+            currentVersion = GitHubUpdateChecker.currentVersionName,
+            onDownloadUpdate = {
+                showUpdateDialog = false
+                GitHubUpdateChecker.openReleaseUrl(
+                    context = context,
+                    preferredUrl = release.preferredOpenUrl,
+                    fallbackUrl = release.htmlUrl
+                )
+            },
+            onOpenReleasePage = {
+                showUpdateDialog = false
+                GitHubUpdateChecker.openReleaseUrl(
+                    context = context,
+                    preferredUrl = release.htmlUrl
+                )
+            },
+            onDismissLater = {
+                GitHubUpdateChecker.dismissTag(context, release.tagName)
+                showUpdateDialog = false
+            }
         )
     }
 

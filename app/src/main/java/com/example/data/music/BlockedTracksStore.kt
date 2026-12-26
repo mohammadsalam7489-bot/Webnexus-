@@ -187,34 +187,166 @@ object TrackFilterLogic {
         }
     }
 
+    private val titleStopwords = setOf(
+        "o", "oh", "a", "an", "the", "my", "to", "of", "in", "on", "at", "for", "with", "by", "from", "and", "or",
+        "aye", "ai", "aa", "mere", "meri", "mera", "tera", "teri", "tere", "tu", "tum", "tujhe", "tujh", "mujhe",
+        "re", "ve", "ye", "yeh", "wo", "woh", "hai", "hain", "ho", "ki", "ke", "ka", "na", "nahi", "se", "pe",
+        "mein", "main", "hum", "humne", "ya", "bhi", "ek", "do", "dil", "pyar", "pyaar", "ishq", "love", "song",
+        "songs", "gana", "gaana", "part", "pt", "vol", "chapter", "title", "track", "new", "old", "hit", "hits",
+        "sad", "romantic", "club", "dj", "mix", "slow", "fast", "female", "male", "version", "reprise", "original"
+    )
+
+    private fun extractDistinctiveTokens(title: String): List<String> {
+        val canonical = canonicalTitleKey(title)
+        if (canonical.isBlank()) return emptyList()
+        val words = canonical.split(multiSpaceRegex).filter { it.isNotBlank() }
+        val distinctive = words.filter { it.length >= 3 && it !in titleStopwords }
+        return if (distinctive.isNotEmpty()) distinctive else words.filter { it.length >= 2 }
+    }
+
+    private fun collapseRepeatedLetters(word: String): String {
+        if (word.length <= 2) return word
+        return buildString(word.length) {
+            var prev = '\u0000'
+            for (ch in word) {
+                if (ch != prev) {
+                    append(ch)
+                    prev = ch
+                }
+            }
+        }
+    }
+
+    private fun levenshteinDistance(a: String, b: String): Int {
+        if (a == b) return 0
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
+        val prev = IntArray(b.length + 1) { it }
+        val curr = IntArray(b.length + 1)
+        for (i in a.indices) {
+            curr[0] = i + 1
+            for (j in b.indices) {
+                val cost = if (a[i] == b[j]) 0 else 1
+                curr[j + 1] = minOf(
+                    curr[j] + 1,
+                    prev[j + 1] + 1,
+                    prev[j] + cost
+                )
+            }
+            System.arraycopy(curr, 0, prev, 0, prev.size)
+        }
+        return prev[b.length]
+    }
+
+    private fun wordsSoundSimilar(a: String, b: String): Boolean {
+        if (a == b) return true
+        val ca = collapseRepeatedLetters(a)
+        val cb = collapseRepeatedLetters(b)
+        if (ca == cb) return true
+        val minLen = minOf(ca.length, cb.length)
+        val maxLen = maxOf(ca.length, cb.length)
+        if (minLen < 4) return false
+        // Reject only when edit distance is tiny relative to length (e.g., sahiba vs saahiba/sahib)
+        val dist = levenshteinDistance(ca, cb)
+        return (dist <= 1 && minLen >= 5) || (dist.toFloat() / maxLen.toFloat() <= 0.22f && maxLen >= 6)
+    }
+
     /**
-     * Keeps [leadTrack] first, strips blocked songs & any duplicate versions with the
-     * same song title as [leadTrack] or each other, and ranks remaining tracks so
-     * same-language + same-mood songs always play next.
+     * Spotify-grade check returning true when two song titles are too similar to play
+     * back-to-back in Up-Next / Radio (e.g., "Sahiba" vs "O Sahiba", "Sahiba Aye Ghar",
+     * "Saahiba", "Mere Sahiba", "Tum Hi Ho" vs "Tum Hi Ho Sad Version").
+     */
+    fun titlesAreTooSimilar(first: String, second: String): Boolean {
+        val k1 = canonicalTitleKey(first)
+        val k2 = canonicalTitleKey(second)
+        if (k1.isBlank() || k2.isBlank()) return false
+        if (k1 == k2) return true
+
+        // 1) Whole canonical title similarity (catches spelling tweaks like Sahiba / Saahiba / Sahibaa)
+        val c1 = collapseRepeatedLetters(k1.replace(" ", ""))
+        val c2 = collapseRepeatedLetters(k2.replace(" ", ""))
+        if (c1 == c2) return true
+        val maxWholeLen = maxOf(c1.length, c2.length)
+        if (maxWholeLen >= 5) {
+            val wholeSim = 1f - (levenshteinDistance(c1, c2).toFloat() / maxWholeLen.toFloat())
+            if (wholeSim >= 0.78f) return true
+        }
+
+        // 2) Phrase containment for multi-char canonical titles (e.g. "sahiba" in "sahiba aye ghar")
+        val padded1 = " $k1 "
+        val padded2 = " $k2 "
+        if (k1.length >= 4 && padded2.contains(padded1)) return true
+        if (k2.length >= 4 && padded1.contains(padded2)) return true
+
+        // 3) Distinctive word matching (catches "O Sahiba" vs "Sahiba Tu", "Mere Saahiba", etc.)
+        val t1 = extractDistinctiveTokens(first)
+        val t2 = extractDistinctiveTokens(second)
+        if (t1.isEmpty() || t2.isEmpty()) return false
+
+        val shorter = if (t1.size <= t2.size) t1 else t2
+        val longer = if (t1.size <= t2.size) t2 else t1
+
+        // Single distinctive word (like "sahiba" in "Sahiba" or "O Sahiba") matching any distinctive word
+        if (shorter.size == 1 && shorter[0].length >= 4) {
+            if (longer.any { wordsSoundSimilar(shorter[0], it) }) return true
+        }
+
+        // All distinctive words of shorter title appear similarly in longer title
+        val matchedCount = shorter.count { sw -> longer.any { lw -> wordsSoundSimilar(sw, lw) } }
+        if (matchedCount == shorter.size) return true
+
+        // Strong Jaccard overlap on multi-word titles
+        val unionSize = (t1.size + t2.size - matchedCount).coerceAtLeast(1)
+        return matchedCount >= 2 && (matchedCount.toFloat() / unionSize.toFloat()) >= 0.55f
+    }
+
+    /**
+     * Removes both exact duplicates AND similar-named variants (e.g., "Sahiba Aye Ghar",
+     * "O Sahiba", "Saahiba") from Up-Next queues and radio mixes.
+     */
+    fun deduplicateBySimilarTitle(tracks: List<MusicTrack>): List<MusicTrack> {
+        if (tracks.size <= 1) return tracks
+        val accepted = mutableListOf<MusicTrack>()
+        for (track in tracks) {
+            if (track.isLiveRadio) {
+                accepted += track
+                continue
+            }
+            if (accepted.none { !it.isLiveRadio && titlesAreTooSimilar(it.title, track.title) }) {
+                accepted += track
+            }
+        }
+        return accepted
+    }
+
+    /**
+     * Keeps [leadTrack] first, strips blocked songs & ANY similar-named song sharing the
+     * name/theme words of [leadTrack], [extraBlockedTitleHints], or each other, and ranks
+     * remaining tracks so same-language + same-mood songs always play next.
      */
     fun buildSameLanguageMoodQueue(
         leadTrack: MusicTrack,
         candidatePool: List<MusicTrack>,
         blockedIds: Set<String> = emptySet(),
-        blockedKeys: Set<String> = emptySet()
+        blockedKeys: Set<String> = emptySet(),
+        extraBlockedTitleHints: Set<String> = emptySet()
     ): List<MusicTrack> {
-        val leadTitleKey = canonicalTitleKey(leadTrack.title)
         val leadLang = detectLanguageBucket(leadTrack)
         val leadMood = leadTrack.mood
+        val cleanHints = extraBlockedTitleHints.map { it.trim() }.filter { it.length >= 3 }
 
         val seenIds = mutableSetOf(leadTrack.id)
-        val seenTitles = mutableSetOf<String>().apply {
-            if (leadTitleKey.isNotBlank()) add(leadTitleKey)
-        }
+        val acceptedTitles = mutableListOf(leadTrack.title)
 
         val uniqueCandidates = candidatePool.filter { cand ->
             if (cand.isLiveRadio) return@filter false
             if (cand.id in seenIds) return@filter false
             if (isBlocked(cand, blockedIds, blockedKeys)) return@filter false
-            val titleKey = canonicalTitleKey(cand.title)
-            if (titleKey.isNotBlank() && titleKey in seenTitles) return@filter false
+            if (titlesAreTooSimilar(leadTrack.title, cand.title)) return@filter false
+            if (cleanHints.any { hint -> titlesAreTooSimilar(hint, cand.title) }) return@filter false
+            if (acceptedTitles.any { prevTitle -> titlesAreTooSimilar(prevTitle, cand.title) }) return@filter false
             seenIds += cand.id
-            if (titleKey.isNotBlank()) seenTitles += titleKey
+            acceptedTitles += cand.title
             true
         }
 

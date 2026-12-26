@@ -14,7 +14,9 @@ import com.example.voice.nlu.NaxoraVoiceIntent
 data class VoiceSearchResolution(
     val tracks: List<MusicTrack>,
     val label: String,
-    val shuffleByDefault: Boolean = false
+    val shuffleByDefault: Boolean = false,
+    val isSingleSongRadio: Boolean = false,
+    val excludeTitleHints: Set<String> = emptySet()
 )
 
 /**
@@ -145,7 +147,48 @@ object VoiceMusicSearchEngine {
                 )
             }
 
-            NaxoraVoiceIntent.PLAY_SONG,
+            NaxoraVoiceIntent.PLAY_SONG -> {
+                val rawQ = buildCompositeSearchQuery(decision)
+                val isPhonk = "phonk" in rawQ.lowercase()
+                val primaryHits = if (isPhonk) {
+                    MusicOnlineSearchService.searchGamingTracks(rawQ, limit = 12)
+                } else {
+                    searchOnlineTracks(rawQ)
+                }
+                val fallbackHits = if (primaryHits.isEmpty() && decision.artistName.isNotBlank()) {
+                    searchOnlineTracks(decision.artistName)
+                } else if (primaryHits.isEmpty() && decision.mood != MusicMood.ALL) {
+                    MusicOnlineSearchService.fetchLiveMoodFeed(decision.mood, page = 0)
+                } else {
+                    emptyList()
+                }
+                val allowed = TrackFilterLogic.filterOutBlocked(
+                    (primaryHits + fallbackHits).distinctBy { it.id },
+                    blockedIds,
+                    blockedKeys
+                )
+                val leadTrack = allowed.firstOrNull()
+                if (leadTrack == null) {
+                    VoiceSearchResolution(tracks = emptyList(), label = rawQ.ifBlank { "Music" })
+                } else {
+                    // Spotify-style: NEVER queue the other "Sahiba..." search results!
+                    // Start playing ONLY the requested song instantly; VoicePlaybackController
+                    // populates Up-Next Radio in the background with different-named songs
+                    // matching the same language, artist vibe, and mood.
+                    val hints = setOf(leadTrack.title, decision.songTitle, rawQ)
+                        .map { it.trim() }
+                        .filter { it.length >= 3 }
+                        .toSet()
+                    VoiceSearchResolution(
+                        tracks = listOf(leadTrack),
+                        label = leadTrack.title,
+                        shuffleByDefault = false,
+                        isSingleSongRadio = true,
+                        excludeTitleHints = hints
+                    )
+                }
+            }
+
             NaxoraVoiceIntent.PLAY_ARTIST,
             NaxoraVoiceIntent.PLAY_ALBUM_OR_MOVIE -> {
                 val rawQ = buildCompositeSearchQuery(decision)
@@ -162,7 +205,7 @@ object VoiceMusicSearchEngine {
                 } else {
                     emptyList()
                 }
-                val allowedDistinct = TrackFilterLogic.deduplicateBySongTitle(
+                val allowedDistinct = TrackFilterLogic.deduplicateBySimilarTitle(
                     TrackFilterLogic.filterOutBlocked(
                         (primaryHits + fallbackHits).distinctBy { it.id },
                         blockedIds,
@@ -173,44 +216,19 @@ object VoiceMusicSearchEngine {
                     emptyList()
                 } else {
                     val leadTrack = allowedDistinct.first()
-                    val candidatePool = mutableListOf<MusicTrack>()
-                    candidatePool.addAll(allowedDistinct.drop(1))
-                    candidatePool.addAll(cachedMoodTracks)
-
-                    // If searching by song name produced fewer than 6 unique titles, enrich
-                    // with same-language & same-mood songs instead of repeating the same song name.
-                    if (allowedDistinct.size < 6) {
-                        val leadLang = TrackFilterLogic.detectLanguageBucket(leadTrack)
-                        val detectedMood = decision.mood.takeIf { it != MusicMood.ALL }
-                            ?: leadTrack.mood.takeIf { it != MusicMood.ALL }
-                            ?: MusicCatalogRepository.detectGroupFromTrackOrQuery(
-                                trackTitle = leadTrack.title,
-                                trackArtist = leadTrack.artist,
-                                trackLanguage = leadTrack.language,
-                                trackMood = leadTrack.mood,
-                                queryHint = rawQ
-                            )
-                        val langMoodQuery = listOf(leadLang, detectedMood.label.takeIf { detectedMood != MusicMood.ALL }.orEmpty(), "hits")
-                            .filter { it.isNotBlank() }
-                            .joinToString(" ")
-                        val enrichment = if (leadLang.isNotBlank()) {
-                            searchOnlineTracks(langMoodQuery)
-                        } else {
-                            MusicOnlineSearchService.fetchLiveMoodFeed(detectedMood, page = 0)
-                        }
-                        candidatePool.addAll(enrichment)
-                    }
-
                     TrackFilterLogic.buildSameLanguageMoodQueue(
                         leadTrack = leadTrack,
-                        candidatePool = candidatePool,
+                        candidatePool = allowedDistinct.drop(1) + cachedMoodTracks,
                         blockedIds = blockedIds,
-                        blockedKeys = blockedKeys
+                        blockedKeys = blockedKeys,
+                        extraBlockedTitleHints = setOf(leadTrack.title)
                     )
                 }
                 VoiceSearchResolution(
                     tracks = finalQueue,
-                    label = rawQ.ifBlank { decision.artistName.ifBlank { "Music" } }
+                    label = rawQ.ifBlank { decision.artistName.ifBlank { "Music" } },
+                    isSingleSongRadio = finalQueue.size < 6,
+                    excludeTitleHints = finalQueue.firstOrNull()?.let { setOf(it.title) }.orEmpty()
                 )
             }
 

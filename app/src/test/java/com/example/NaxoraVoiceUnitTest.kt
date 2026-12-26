@@ -8,15 +8,21 @@ import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.music.BlockedTracksStore
 import com.example.data.music.LrcLyricsParser
+import com.example.data.music.LyricMatchLogic
+import com.example.data.music.LyricSongHint
 import com.example.data.music.MusicAiDjService
 import com.example.data.music.MusicPlaylist
 import com.example.data.music.TasteProfileSummary
 import com.example.data.music.TrackFilterLogic
+import com.example.data.music.MadeForYouMix
+import com.example.data.music.MusicTasteLogic
+import com.example.data.update.GitHubUpdateLogic
 import com.example.data.network.MusicOnlineSearchService
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
 import com.example.ui.components.WinterFrostIdleMath
 import com.example.ui.components.music.VoiceVisualizerMath
+import com.example.ui.components.music.assignUniqueMixArtworks
 import com.example.voice.AssistantPhase
 import com.example.voice.context.ConversationalContextManager
 import com.example.voice.nlu.MultilingualNluEngine
@@ -633,5 +639,189 @@ class NaxoraVoiceUnitTest {
             store.loadBlockedIds(),
             store.loadBlockedKeys()
         ).size)
+    }
+
+    @Test
+    fun titlesAreTooSimilar_blocksSahibaVariantsWhileAllowingDifferentSongs() {
+        assertTrue(TrackFilterLogic.titlesAreTooSimilar("Sahiba", "Sahiba (Phillauri)"))
+        assertTrue(TrackFilterLogic.titlesAreTooSimilar("Sahiba", "O Sahiba"))
+        assertTrue(TrackFilterLogic.titlesAreTooSimilar("Sahiba", "Sahiba Aye Ghar"))
+        assertTrue(TrackFilterLogic.titlesAreTooSimilar("Sahiba", "Mere Sahiba"))
+        assertTrue(TrackFilterLogic.titlesAreTooSimilar("Sahiba", "Saahiba"))
+        assertTrue(TrackFilterLogic.titlesAreTooSimilar("Sahiba", "Sahiba Reprise"))
+        assertTrue(TrackFilterLogic.titlesAreTooSimilar("Tum Hi Ho", "Tum Hi Ho (Sad Version)"))
+
+        assertFalse(TrackFilterLogic.titlesAreTooSimilar("Sahiba", "Faasle"))
+        assertFalse(TrackFilterLogic.titlesAreTooSimilar("Sahiba", "Samjho Na"))
+        assertFalse(TrackFilterLogic.titlesAreTooSimilar("Sahiba", "Jo Tum Mere Ho"))
+        assertFalse(TrackFilterLogic.titlesAreTooSimilar("Sahiba", "Husn"))
+        assertFalse(TrackFilterLogic.titlesAreTooSimilar("Sahiba", "Channa Mereya"))
+
+        val lead = testTrack("s1", "Sahiba", "Aditya Rikhari", language = "Hindi", mood = MusicMood.ROMANTIC_LOVE)
+        val queue = TrackFilterLogic.buildSameLanguageMoodQueue(
+            leadTrack = lead,
+            candidatePool = listOf(
+                testTrack("s2", "O Sahiba", "Other Singer", language = "Hindi", mood = MusicMood.ROMANTIC_LOVE),
+                testTrack("s3", "Sahiba Aye Ghar", "Phillauri Cast", language = "Hindi", mood = MusicMood.ROMANTIC_LOVE),
+                testTrack("s4", "Saahiba", "Indie Artist", language = "Hindi", mood = MusicMood.ROMANTIC_LOVE),
+                testTrack("s5", "Mere Sahiba", "Unknown", language = "Hindi", mood = MusicMood.ROMANTIC_LOVE),
+                testTrack("d1", "Jo Tum Mere Ho", "Anuv Jain", language = "Hindi", mood = MusicMood.ROMANTIC_LOVE),
+                testTrack("d2", "Faasle", "Aditya Rikhari", language = "Hindi", mood = MusicMood.ROMANTIC_LOVE),
+                testTrack("d3", "Husn", "Anuv Jain", language = "Hindi", mood = MusicMood.ROMANTIC_LOVE)
+            ),
+            extraBlockedTitleHints = setOf("Sahiba")
+        )
+        assertEquals(listOf("s1", "d1", "d2", "d3"), queue.map { it.id })
+    }
+
+    @Test
+    fun lyricMatchLogic_triggersForLyricLinesAndSkipsExactTitles() {
+        val exactSahiba = listOf(testTrack("1", "Sahiba", "Aditya Rikhari", language = "Hindi"))
+        assertFalse(LyricMatchLogic.needsLyricResolution("Sahiba", exactSahiba))
+
+        val weakHitForLyric = listOf(testTrack("2", "Pal", "Other Singer", language = "Hindi"))
+        assertTrue(LyricMatchLogic.needsLyricResolution("pal pal jeena muhal", weakHitForLyric))
+        assertTrue(LyricMatchLogic.needsLyricResolution("jo tu mera humdard hai", emptyList()))
+        assertTrue(LyricMatchLogic.needsLyricResolution("woh lamhe woh baatein", weakHitForLyric))
+        assertTrue(LyricMatchLogic.looksLikeLyricPhrase("jo tu mera humdard hai"))
+        assertFalse(LyricMatchLogic.looksLikeLyricPhrase("Sahiba"))
+    }
+
+    @Test
+    fun lyricMatchLogic_scoresLrclibLyricsAndParsesAiJsonAndBoostsConsensus() {
+        val lyrics = """
+            Pal pal jeena muhal mera tere bina
+            Yeh saare nashe bekaar teri aankhon ke siwa
+        """.trimIndent()
+        val exactScore = LyricMatchLogic.scoreLrclibLyricHit(
+            query = "pal pal jeena muhal",
+            trackName = "Pal Pal",
+            artistName = "Afusic",
+            lyricsText = lyrics
+        )
+        val unrelatedScore = LyricMatchLogic.scoreLrclibLyricHit(
+            query = "pal pal jeena muhal",
+            trackName = "Blinding Lights",
+            artistName = "The Weeknd",
+            lyricsText = "I been tryna call I been on my own for long enough"
+        )
+        assertTrue(exactScore > 500)
+        assertEquals(0, unrelatedScore)
+
+        val aiJson = """
+            ```json
+            {"matches":[{"title":"Pal Pal","artist":"Afusic","confidence":92},{"title":"Low Conf","artist":"X","confidence":25}]}
+            ```
+        """.trimIndent()
+        val parsed = LyricMatchLogic.parseAiHintsJson(aiJson)
+        assertEquals(1, parsed.size)
+        assertEquals("Pal Pal", parsed[0].title)
+        assertEquals("Afusic", parsed[0].artist)
+
+        val merged = LyricMatchLogic.mergeAndDedupeHints(
+            aiHints = parsed,
+            lrclibHints = listOf(
+                LyricSongHint(title = "Pal Pal", artist = "Afusic", source = "lrclib", confidence = 90),
+                LyricSongHint(title = "Different Song", artist = "Other", source = "lrclib", confidence = 85)
+            )
+        )
+        assertEquals("Pal Pal", merged.first().title)
+        assertEquals("both", merged.first().source)
+        assertTrue(merged.first().confidence > 95)
+    }
+
+    @Test
+    fun gitHubUpdateLogic_comparesCiTagsAndAvoidsSelfPromptingInstalledBuild() {
+        assertTrue(GitHubUpdateLogic.isNewerRelease("1.0.0", "v1.0.14-20261226153012"))
+        assertTrue(GitHubUpdateLogic.isNewerRelease("1.0.14", "v1.0.15-20261226160000"))
+        assertTrue(GitHubUpdateLogic.isNewerRelease("1.0.14", "v1.1.0"))
+        assertTrue(
+            GitHubUpdateLogic.isNewerRelease("v1.0.14-20261226100000", "v1.0.14-20261226153012")
+        )
+        // Freshly installed CI APK has versionName "1.0.14" (without timestamp suffix)
+        assertFalse(GitHubUpdateLogic.isNewerRelease("1.0.14", "v1.0.14-20261226153012"))
+        assertFalse(GitHubUpdateLogic.isNewerRelease("1.0.16", "v1.0.15-20261226153012"))
+        assertEquals("v1.0.14", GitHubUpdateLogic.formatDisplayVersion("v1.0.14-20261226153012"))
+        assertEquals("v1.0.0", GitHubUpdateLogic.formatDisplayVersion("1.0.0"))
+    }
+
+    @Test
+    fun gitHubUpdateLogic_parsesReleaseJsonAndValidatesGitHubUrls() {
+        val sampleJson = """
+            {
+              "tag_name": "v1.0.21-20261226153012",
+              "name": "Naxora Music v1.0.21-20261226153012",
+              "body": "## Fixes\nAdded lyric-to-song search and update checker.",
+              "html_url": "https://github.com/mohammadsalam7489-bot/Naxora-Music/releases/tag/v1.0.21-20261226153012",
+              "published_at": "2026-12-26T15:30:12Z",
+              "draft": false,
+              "assets": [
+                {
+                  "name": "NaxoraMusic-v1.0.21-20261226153012.apk",
+                  "browser_download_url": "https://github.com/mohammadsalam7489-bot/Naxora-Music/releases/download/v1.0.21-20261226153012/NaxoraMusic-v1.0.21-20261226153012.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val release = GitHubUpdateLogic.parseReleaseJson(
+            sampleJson,
+            "https://github.com/mohammadsalam7489-bot/Naxora-Music/releases/latest"
+        )
+        assertNotNull(release)
+        assertEquals("v1.0.21-20261226153012", release!!.tagName)
+        assertEquals("2026-12-26", release.publishedAt)
+        assertTrue(release.apkDownloadUrl!!.endsWith(".apk"))
+        assertEquals(release.apkDownloadUrl, release.preferredOpenUrl)
+        assertFalse(release.notes.startsWith("##"))
+
+        assertTrue(GitHubUpdateLogic.isSafeGitHubUrl("https://github.com/mohammadsalam7489-bot/Naxora-Music/releases/latest"))
+        assertFalse(GitHubUpdateLogic.isSafeGitHubUrl("http://github.com/evil/repo"))
+        assertFalse(GitHubUpdateLogic.isSafeGitHubUrl("https://evil.example.com/fake.apk"))
+
+        val draftJson = """{"tag_name":"v1.0.99","draft":true}"""
+        assertNull(
+            GitHubUpdateLogic.parseReleaseJson(
+                draftJson,
+                "https://github.com/mohammadsalam7489-bot/Naxora-Music/releases/latest"
+            )
+        )
+    }
+
+    @Test
+    fun madeForYouStations_neverRepeatSameArtworkAcrossCards() {
+        val teriOre = testTrack("t1", "Teri Ore", "Shreya Ghoshal", language = "Hindi", mood = MusicMood.ROMANTIC_LOVE)
+            .copy(artworkUrl = "https://img.example.com/teri_ore.jpg")
+        val kesariya = testTrack("t2", "Kesariya", "Arijit Singh", language = "Hindi", mood = MusicMood.ROMANTIC_LOVE)
+            .copy(artworkUrl = "https://img.example.com/kesariya.jpg")
+        val softly = testTrack("t3", "Softly", "Karan Aujla", language = "Punjabi", mood = MusicMood.PUNJABI)
+            .copy(artworkUrl = "https://img.example.com/softly.jpg")
+        val husn = testTrack("t4", "Husn", "Anuv Jain", language = "Hindi", mood = MusicMood.LOFI_CHILL)
+            .copy(artworkUrl = "https://img.example.com/husn.jpg")
+
+        val summary = MusicTasteLogic.computeTasteProfile(emptyList(), emptyList(), emptySet())
+        val mixes = MusicTasteLogic.generateMadeForYouMixes(summary, listOf(teriOre, kesariya, softly, husn))
+
+        val assigned = assignUniqueMixArtworks(
+            mixes = mixes,
+            reservedArtworks = setOf("https://img.example.com/teri_ore.jpg"),
+            fallbackArtworks = listOf(
+                "https://img.example.com/kesariya.jpg",
+                "https://img.example.com/softly.jpg",
+                "https://img.example.com/husn.jpg"
+            )
+        )
+        val nonNullArts = assigned.values.filterNotNull()
+        assertFalse(nonNullArts.contains("https://img.example.com/teri_ore.jpg"))
+        assertEquals(nonNullArts.size, nonNullArts.distinct().size)
+
+        // When only a single song exists in the entire pool, do NOT duplicate its image onto every card
+        val singleSongMixes = listOf(
+            MadeForYouMix("m1", "Mix 1", "", MusicMood.BOLLYWOOD, emptyList(), 0xFF24E38BL, listOf(teriOre)),
+            MadeForYouMix("m2", "Mix 2", "", MusicMood.BOLLYWOOD, emptyList(), 0xFF2CE6FFL, listOf(teriOre))
+        )
+        val singleAssigned = assignUniqueMixArtworks(singleSongMixes)
+        assertEquals("https://img.example.com/teri_ore.jpg", singleAssigned["m1"])
+        assertNull(singleAssigned["m2"])
     }
 }

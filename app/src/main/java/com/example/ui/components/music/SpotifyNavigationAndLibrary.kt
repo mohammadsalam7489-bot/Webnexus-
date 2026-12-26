@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Button
@@ -783,7 +784,7 @@ fun SpotifySearchTopAndWhiteBar(
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
                         Text(
-                            text = "What do you want to listen to?",
+                            text = "Song, artist, or any lyric line...",
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFF535353),
@@ -1411,6 +1412,10 @@ fun SpotifyProfileToolsSheet(
     onOpenCarRgb: () -> Unit,
     blockedCount: Int = 0,
     onOpenBlockedSongs: () -> Unit = {},
+    currentVersionName: String = "1.0.0",
+    availableUpdateVersion: String? = null,
+    isCheckingUpdate: Boolean = false,
+    onCheckForUpdates: () -> Unit = {},
     onSignInWithGoogle: () -> Unit = {},
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
@@ -1496,6 +1501,17 @@ fun SpotifyProfileToolsSheet(
                 tint = Color(0xFFFF6B6B),
                 testTag = "profile_blocked_songs_btn"
             ) { onDismiss(); onOpenBlockedSongs() }
+            val currentLabel = com.example.data.update.GitHubUpdateLogic.formatDisplayVersion(currentVersionName)
+            ProfileToolRow(
+                title = when {
+                    isCheckingUpdate -> "Checking for updates..."
+                    !availableUpdateVersion.isNullOrBlank() -> "Update Available ($availableUpdateVersion)"
+                    else -> "Check for Updates ($currentLabel)"
+                },
+                icon = Icons.Rounded.SystemUpdate,
+                tint = if (!availableUpdateVersion.isNullOrBlank()) VerifiedGreen else Color.White,
+                testTag = "profile_check_updates_btn"
+            ) { onDismiss(); onCheckForUpdates() }
             HorizontalDivider(color = Color(0x18FFFFFF), modifier = Modifier.padding(vertical = 4.dp))
             if (isGuestMode) {
                 ProfileToolRow(

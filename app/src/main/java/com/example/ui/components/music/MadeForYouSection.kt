@@ -60,6 +60,41 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.VerifiedGreenBg
 
+/**
+ * Pure helper ensuring every Recommended Station card displays a distinct cover image
+ * instead of repeating the same song's artwork across every station.
+ */
+fun assignUniqueMixArtworks(
+    mixes: List<MadeForYouMix>,
+    reservedArtworks: Set<String> = emptySet(),
+    fallbackArtworks: List<String> = emptyList()
+): Map<String, String?> {
+    val usedUrls = reservedArtworks
+        .map { it.trim().lowercase() }
+        .filter { it.isNotEmpty() }
+        .toMutableSet()
+    val result = linkedMapOf<String, String?>()
+
+    mixes.forEach { mix ->
+        val freshFromMix = mix.tracks
+            .mapNotNull { it.artworkUrl?.trim()?.takeIf(String::isNotEmpty) }
+            .firstOrNull { it.lowercase() !in usedUrls }
+        val chosen = freshFromMix ?: fallbackArtworks
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .firstOrNull { it.lowercase() !in usedUrls }
+
+        if (chosen != null) {
+            usedUrls.add(chosen.lowercase())
+            result[mix.id] = chosen
+        } else {
+            // Leave null so the card renders its unique accent gradient + icon instead of duplicating another song's art
+            result[mix.id] = null
+        }
+    }
+    return result
+}
+
 @Suppress("UNUSED_PARAMETER")
 @Composable
 fun MadeForYouSection(
@@ -70,9 +105,16 @@ fun MadeForYouSection(
     onOpenWrapped: () -> Unit,
     onOpenPlaylists: () -> Unit,
     onOpenSocialJam: () -> Unit,
+    reservedArtworks: Set<String> = emptySet(),
+    fallbackArtworks: List<String> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     if (mixes.isEmpty()) return
+    val coverArtByMixId = assignUniqueMixArtworks(
+        mixes = mixes,
+        reservedArtworks = reservedArtworks,
+        fallbackArtworks = fallbackArtworks
+    )
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -88,7 +130,7 @@ fun MadeForYouSection(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(mixes, key = { it.id }) { mix ->
                 val accent = Color(mix.accentHex)
-                val coverArt = mix.tracks.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl
+                val coverArt = coverArtByMixId[mix.id]
                 Column(
                     modifier = Modifier
                         .width(152.dp)

@@ -160,27 +160,58 @@ object MusicTasteLogic {
         val topArtist = summary.topArtists.firstOrNull() ?: "Arijit Singh"
         val secondArtist = summary.topArtists.getOrNull(1) ?: "Karan Aujla"
 
-        val distinctKnown = knownTracks.filter { !it.isLiveRadio }.distinctBy { it.id }
+        val distinctKnown = TrackFilterLogic.deduplicateBySongTitle(
+            knownTracks.filter { !it.isLiveRadio }.distinctBy { it.id }
+        )
 
-        val dailyMix1Tracks = distinctKnown.filter {
-            it.mood == topMood || it.artist.contains(topArtist, ignoreCase = true)
-        }.ifEmpty { distinctKnown.take(8) }
+        val usedLeadKeys = mutableSetOf<String>()
+        fun diversifyMixTracks(candidates: List<MusicTrack>, limit: Int = 12): List<MusicTrack> {
+            val unique = TrackFilterLogic.deduplicateBySongTitle(candidates)
+            val freshLeadIdx = unique.indexOfFirst { track ->
+                val key = TrackFilterLogic.canonicalTitleKey(track.title)
+                val art = track.artworkUrl?.trim()?.lowercase().orEmpty()
+                key !in usedLeadKeys && (art.isEmpty() || art !in usedLeadKeys)
+            }
+            val ordered = if (freshLeadIdx > 0) {
+                listOf(unique[freshLeadIdx]) + unique.filterIndexed { i, _ -> i != freshLeadIdx }
+            } else {
+                unique
+            }
+            ordered.firstOrNull()?.let { lead ->
+                val key = TrackFilterLogic.canonicalTitleKey(lead.title)
+                if (key.isNotBlank()) usedLeadKeys.add(key)
+                lead.artworkUrl?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { usedLeadKeys.add(it) }
+            }
+            return ordered.take(limit)
+        }
 
-        val artistSpotlightTracks = distinctKnown.filter {
-            it.artist.contains(topArtist, ignoreCase = true) ||
-                it.artist.contains(secondArtist, ignoreCase = true)
-        }.ifEmpty { distinctKnown.take(8) }
+        val dailyMix1Tracks = diversifyMixTracks(
+            distinctKnown.filter {
+                it.mood == topMood || it.artist.contains(topArtist, ignoreCase = true)
+            }.ifEmpty { distinctKnown.take(12) }
+        )
 
-        val discoveryTracks = distinctKnown.filter {
-            it.mood == secondMood || kotlin.math.abs(it.bpm - summary.preferredBpm) <= 22
-        }.ifEmpty { distinctKnown.reversed().take(8) }
+        val artistSpotlightTracks = diversifyMixTracks(
+            distinctKnown.filter {
+                it.artist.contains(topArtist, ignoreCase = true) ||
+                    it.artist.contains(secondArtist, ignoreCase = true)
+            }.ifEmpty { distinctKnown.drop(1).ifEmpty { distinctKnown }.take(12) }
+        )
 
-        val midnightTracks = distinctKnown.filter {
-            it.mood == MusicMood.LOFI_CHILL ||
-                it.mood == MusicMood.ROMANTIC_LOVE ||
-                it.mood == MusicMood.SAD_HEARTBREAK ||
-                it.bpm <= 105
-        }.ifEmpty { distinctKnown.take(6) }
+        val discoveryTracks = diversifyMixTracks(
+            distinctKnown.filter {
+                it.mood == secondMood || kotlin.math.abs(it.bpm - summary.preferredBpm) <= 22
+            }.ifEmpty { distinctKnown.reversed().take(12) }
+        )
+
+        val midnightTracks = diversifyMixTracks(
+            distinctKnown.filter {
+                it.mood == MusicMood.LOFI_CHILL ||
+                    it.mood == MusicMood.ROMANTIC_LOVE ||
+                    it.mood == MusicMood.SAD_HEARTBREAK ||
+                    it.bpm <= 105
+            }.ifEmpty { distinctKnown.reversed().drop(1).ifEmpty { distinctKnown }.take(10) }
+        )
 
         return listOf(
             MadeForYouMix(
@@ -190,7 +221,7 @@ object MusicTasteLogic {
                 mood = topMood,
                 queryTerms = listOf("$topArtist top songs", "${topMood.label} hits"),
                 accentHex = 0xFF24E38BL,
-                tracks = dailyMix1Tracks.take(12)
+                tracks = dailyMix1Tracks
             ),
             MadeForYouMix(
                 id = "mix_artist_spotlight",
@@ -199,7 +230,7 @@ object MusicTasteLogic {
                 mood = topMood,
                 queryTerms = listOf("$topArtist hits", "$secondArtist hits"),
                 accentHex = 0xFF2CE6FFL,
-                tracks = artistSpotlightTracks.take(12)
+                tracks = artistSpotlightTracks
             ),
             MadeForYouMix(
                 id = "mix_discover_aura",
@@ -208,7 +239,7 @@ object MusicTasteLogic {
                 mood = secondMood,
                 queryTerms = listOf("${secondMood.label} trending", "$secondArtist new"),
                 accentHex = 0xFFA77BFFL,
-                tracks = discoveryTracks.take(12)
+                tracks = discoveryTracks
             ),
             MadeForYouMix(
                 id = "mix_after_hours",
@@ -217,7 +248,7 @@ object MusicTasteLogic {
                 mood = MusicMood.LOFI_CHILL,
                 queryTerms = listOf("arijit singh unplugged acoustic", "anuv jain chill"),
                 accentHex = 0xFFEFC66DL,
-                tracks = midnightTracks.take(12)
+                tracks = midnightTracks
             )
         )
     }
