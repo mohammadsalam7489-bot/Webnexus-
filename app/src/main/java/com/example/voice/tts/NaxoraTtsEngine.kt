@@ -204,7 +204,7 @@ class NaxoraTtsEngine(context: Context) {
         speak(clean, languageTag) {
             if (!deferred.isCompleted) deferred.complete(Unit)
         }
-        withTimeoutOrNull(8_500L) {
+        withTimeoutOrNull(4_500L) {
             deferred.await()
         }
         _isSpeaking.value = false
@@ -256,7 +256,7 @@ class NaxoraTtsEngine(context: Context) {
         }
 
         scope.launch {
-            val estimatedMs = (clean.length * 72L).coerceIn(2_200L, 9_000L)
+            val estimatedMs = (clean.length * 60L).coerceIn(1_800L, 4_500L)
             delay(estimatedMs)
             val leftover = synchronized(pendingCallbacks) { pendingCallbacks.remove(uttId) }
             if (leftover != null) {

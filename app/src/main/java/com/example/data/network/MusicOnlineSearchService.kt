@@ -320,13 +320,20 @@ object MusicOnlineSearchService {
                 searchSaavnSongsConcurrently(MusicCatalogRepository.getSaavnMoodQuery(altMood, page), limit = 10)
             }
 
-            val combined = deduplicateTracks(
+            val combined = com.example.data.music.TrackFilterLogic.deduplicateBySongTitle(
                 (artistMixDeferred.await().take(4) + moodDeferred.await() + relatedDeferred.await())
                     .filter(::isOriginalFullVocalSong)
             )
-            combined.filter { candidate ->
-                canonicalTrackKey(candidate) !in blockedKeys
+            val filtered = combined.filter { candidate ->
+                canonicalTrackKey(candidate) !in blockedKeys &&
+                    com.example.data.music.TrackFilterLogic.canonicalTitleKey(candidate.title) !in blockedKeys &&
+                    com.example.data.music.TrackFilterLogic.canonicalTitleKey(candidate.title) !=
+                    com.example.data.music.TrackFilterLogic.canonicalTitleKey(seedTrack.title)
             }
+            com.example.data.music.TrackFilterLogic.buildSameLanguageMoodQueue(
+                leadTrack = seedTrack,
+                candidatePool = filtered
+            ).drop(1)
         }
     }
 

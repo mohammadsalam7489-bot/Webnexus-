@@ -111,6 +111,7 @@ import com.example.data.local.OfflineMusicManager
 import com.example.data.music.AiDjUiState
 import com.example.data.music.ArtistAlbumSummary
 import com.example.data.music.ArtistProfileBundle
+import com.example.data.music.BlockedTracksStore
 import com.example.data.music.CloudListState
 import com.example.data.music.DjVoiceSpeaker
 import com.example.data.music.LyricsLookupState
@@ -126,6 +127,7 @@ import com.example.data.music.MusicTasteEngine
 import com.example.data.music.MusicTasteLogic
 import com.example.data.music.PodcastShow
 import com.example.data.music.TasteSignalType
+import com.example.data.music.TrackFilterLogic
 import com.example.data.music.WrappedCardExporter
 import com.example.data.music.authStateFlow
 import com.example.data.music.signOutFromMusicCloud
@@ -143,6 +145,7 @@ import com.example.ui.components.music.AddToPlaylistPickerSheet
 import com.example.ui.components.music.AiDjAndWeeklySheet
 import com.example.ui.components.music.AlbumDetailSheet
 import com.example.ui.components.music.ArtistProfileSheet
+import com.example.ui.components.music.BlockedSongsSheet
 import com.example.ui.components.music.CreateOrEditPlaylistDialog
 import com.example.ui.components.music.CustomPlaylistRowCard
 import com.example.ui.components.music.FollowedArtistsRowCard
@@ -241,6 +244,7 @@ fun MusicPremiumScreen(
     var showVoiceOverlay by remember { mutableStateOf(false) }
     var showCreateMenu by remember { mutableStateOf(false) }
     var showProfileToolsSheet by remember { mutableStateOf(false) }
+    var showBlockedSongsSheet by remember { mutableStateOf(false) }
     var isLibraryGridView by rememberSaveable { mutableStateOf(false) }
     var librarySortOrder by rememberSaveable { mutableStateOf(LibrarySortOrder.RECENTS) }
     var socialJamInitialTab by remember { mutableIntStateOf(0) }
@@ -252,6 +256,7 @@ fun MusicPremiumScreen(
         enabled = !isRgbShowActive && (
             showCreateMenu ||
                 showProfileToolsSheet ||
+                showBlockedSongsSheet ||
                 activeTab != SpotifyNavTab.HOME ||
                 homeFilter != HomeFeedFilter.ALL ||
                 libraryFilter != LibrarySectionFilter.ALL ||
@@ -259,6 +264,7 @@ fun MusicPremiumScreen(
             )
     ) {
         when {
+            showBlockedSongsSheet -> showBlockedSongsSheet = false
             showCreateMenu -> showCreateMenu = false
             showProfileToolsSheet -> showProfileToolsSheet = false
             activeTab == SpotifyNavTab.LIBRARY && libraryFilter != LibrarySectionFilter.ALL -> {
@@ -374,6 +380,21 @@ fun MusicPremiumScreen(
     var listeningHistory by remember { mutableStateOf(tasteEngine.loadHistory()) }
     var followedArtists by remember { mutableStateOf(tasteEngine.loadFollowedArtists()) }
     var customPlaylists by remember { mutableStateOf(localPlaylistStore.loadAll()) }
+    val blockedTracksStore = remember(context) { BlockedTracksStore(context) }
+    var blockedTracks by remember { mutableStateOf(blockedTracksStore.loadAll()) }
+    val blockedIds by remember(blockedTracks) {
+        derivedStateOf { blockedTracks.map { it.id }.toSet() }
+    }
+    val blockedKeys by remember(blockedTracks) {
+        derivedStateOf { blockedTracks.map { it.canonicalKey }.filter { it.isNotBlank() }.toSet() }
+    }
+    val visibleCustomPlaylists by remember(customPlaylists, blockedIds, blockedKeys) {
+        derivedStateOf {
+            customPlaylists.map { pl ->
+                pl.copy(tracks = TrackFilterLogic.filterOutBlocked(pl.tracks, blockedIds, blockedKeys))
+            }
+        }
+    }
 
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var activeDetailPlaylistId by remember { mutableStateOf<String?>(null) }
@@ -579,10 +600,20 @@ fun MusicPremiumScreen(
             onlineSearchState = MusicOnlineSearchState.Loading(cleaned)
             scope.launch {
                 val res = MusicOnlineSearchService.searchOnlineSongs(query = cleaned)
-                if (res is MusicOnlineSearchState.Results) {
+                val normalizedRes = if (res is MusicOnlineSearchState.Results) {
                     res.tracks.forEach { if (it.id in favoriteIds) favoriteTracksMap[it.id] = it }
+                    val cleanTracks = TrackFilterLogic.deduplicateBySongTitle(
+                        TrackFilterLogic.filterOutBlocked(res.tracks, blockedIds, blockedKeys)
+                    )
+                    if (cleanTracks.isNotEmpty()) {
+                        MusicOnlineSearchState.Results(res.query, cleanTracks)
+                    } else {
+                        MusicOnlineSearchState.Empty(res.query, "No unblocked songs found for \"${res.query}\".")
+                    }
+                } else {
+                    res
                 }
-                onlineSearchState = res
+                onlineSearchState = normalizedRes
             }
         }
     }
@@ -605,13 +636,16 @@ fun MusicPremiumScreen(
 
     val activeMoodTracks = moodTracksCache[selectedMood].orEmpty()
 
-    val visibleDiscoverTracks by remember(activeMoodTracks, searchQuery) {
+    val visibleDiscoverTracks by remember(activeMoodTracks, searchQuery, blockedIds, blockedKeys) {
         derivedStateOf {
+            val allowed = TrackFilterLogic.deduplicateBySongTitle(
+                TrackFilterLogic.filterOutBlocked(activeMoodTracks, blockedIds, blockedKeys)
+            )
             val q = searchQuery.trim().lowercase()
             if (q.isBlank()) {
-                activeMoodTracks
+                allowed
             } else {
-                activeMoodTracks.filter { t ->
+                allowed.filter { t ->
                     t.title.lowercase().contains(q) ||
                         t.artist.lowercase().contains(q) ||
                         t.album.lowercase().contains(q)
@@ -620,13 +654,39 @@ fun MusicPremiumScreen(
         }
     }
 
-    val visibleOfflineTracks by remember(searchQuery, savedPhoneTracks.size, downloadedTracks, offlineFilterMode) {
+    val visibleViralReelTracks by remember(viralReelTracks, blockedIds, blockedKeys) {
         derivedStateOf {
-            val base = when (offlineFilterMode) {
-                "DOWNLOADED" -> downloadedTracks
-                "DEVICE" -> savedPhoneTracks.toList()
-                else -> (downloadedTracks + savedPhoneTracks).distinctBy { it.id }
-            }
+            TrackFilterLogic.deduplicateBySongTitle(
+                TrackFilterLogic.filterOutBlocked(viralReelTracks, blockedIds, blockedKeys)
+            )
+        }
+    }
+
+    val visibleTrendingTracks by remember(trendingAdFreeTracks, blockedIds, blockedKeys) {
+        derivedStateOf {
+            TrackFilterLogic.deduplicateBySongTitle(
+                TrackFilterLogic.filterOutBlocked(trendingAdFreeTracks, blockedIds, blockedKeys)
+            )
+        }
+    }
+
+    val visibleRecentTracks by remember(recentTracks, blockedIds, blockedKeys) {
+        derivedStateOf {
+            TrackFilterLogic.filterOutBlocked(recentTracks, blockedIds, blockedKeys)
+        }
+    }
+
+    val visibleOfflineTracks by remember(searchQuery, savedPhoneTracks.size, downloadedTracks, offlineFilterMode, blockedIds, blockedKeys) {
+        derivedStateOf {
+            val base = TrackFilterLogic.filterOutBlocked(
+                when (offlineFilterMode) {
+                    "DOWNLOADED" -> downloadedTracks
+                    "DEVICE" -> savedPhoneTracks.toList()
+                    else -> (downloadedTracks + savedPhoneTracks).distinctBy { it.id }
+                },
+                blockedIds,
+                blockedKeys
+            )
             val q = searchQuery.trim().lowercase()
             if (q.isBlank()) {
                 base
@@ -644,7 +704,7 @@ fun MusicPremiumScreen(
         derivedStateOf { visibleOfflineTracks }
     }
 
-    val visibleFavorites by remember(favoriteIds, activeMoodTracks, viralReelTracks, trendingAdFreeTracks, downloadedTracks) {
+    val visibleFavorites by remember(favoriteIds, activeMoodTracks, viralReelTracks, trendingAdFreeTracks, downloadedTracks, blockedIds, blockedKeys) {
         derivedStateOf {
             val allKnown = (
                 viralReelTracks +
@@ -654,7 +714,11 @@ fun MusicPremiumScreen(
                     downloadedTracks +
                     favoriteTracksMap.values
                 ).associateBy { it.id }
-            favoriteIds.mapNotNull { allKnown[it] }
+            TrackFilterLogic.filterOutBlocked(
+                favoriteIds.mapNotNull { allKnown[it] },
+                blockedIds,
+                blockedKeys
+            )
         }
     }
 
@@ -677,11 +741,19 @@ fun MusicPremiumScreen(
         activeMoodTracks,
         viralReelTracks,
         trendingAdFreeTracks,
-        recentTracks
+        recentTracks,
+        blockedIds,
+        blockedKeys
     ) {
         derivedStateOf {
-            val pool = (recentTracks + visibleFavorites + viralReelTracks + activeMoodTracks + trendingAdFreeTracks)
-                .distinctBy { it.id }
+            val pool = TrackFilterLogic.deduplicateBySongTitle(
+                TrackFilterLogic.filterOutBlocked(
+                    (recentTracks + visibleFavorites + viralReelTracks + activeMoodTracks + trendingAdFreeTracks)
+                        .distinctBy { it.id },
+                    blockedIds,
+                    blockedKeys
+                )
+            )
             MusicTasteLogic.generateMadeForYouMixes(tasteProfileSummary, pool)
         }
     }
@@ -1057,23 +1129,24 @@ fun MusicPremiumScreen(
     }
 
     val activePlaybackPool: () -> List<MusicTrack> = {
-        when (activeTab) {
+        val rawPool = when (activeTab) {
             SpotifyNavTab.SEARCH -> (onlineSearchState as? MusicOnlineSearchState.Results)?.tracks
-                ?: trendingAdFreeTracks
-            SpotifyNavTab.STUDIO -> madeForYouMixes.firstOrNull()?.tracks.orEmpty().ifEmpty { viralReelTracks }
+                ?: visibleTrendingTracks
+            SpotifyNavTab.STUDIO -> madeForYouMixes.firstOrNull()?.tracks.orEmpty().ifEmpty { visibleViralReelTracks }
             SpotifyNavTab.LIBRARY -> when (libraryFilter) {
-                LibrarySectionFilter.PLAYLISTS -> customPlaylists.firstOrNull()?.tracks.orEmpty()
+                LibrarySectionFilter.PLAYLISTS -> visibleCustomPlaylists.firstOrNull()?.tracks.orEmpty()
                 LibrarySectionFilter.LIKED -> visibleFavorites
                 LibrarySectionFilter.PODCASTS -> podcastEpisodes
                 LibrarySectionFilter.OFFLINE -> visiblePhoneTracks
-                else -> (visibleFavorites + customPlaylists.firstOrNull()?.tracks.orEmpty() + visiblePhoneTracks).distinctBy { it.id }
+                else -> (visibleFavorites + visibleCustomPlaylists.firstOrNull()?.tracks.orEmpty() + visiblePhoneTracks).distinctBy { it.id }
             }
             SpotifyNavTab.HOME -> when (homeFilter) {
                 HomeFeedFilter.PODCASTS -> podcastEpisodes
                 HomeFeedFilter.RADIO -> liveRadioStations
-                else -> visibleDiscoverTracks.ifEmpty { viralReelTracks }
+                else -> visibleDiscoverTracks.ifEmpty { visibleViralReelTracks }
             }
         }
+        TrackFilterLogic.filterOutBlocked(rawPool, blockedIds, blockedKeys)
     }
 
     lateinit var playTrack: (MusicTrack) -> Unit
@@ -1139,7 +1212,7 @@ fun MusicPremiumScreen(
                     val item = controller.getMediaItemAt(i)
                     existingIds += item.mediaId
                     MusicMediaMapper.fromMediaItem(item)?.let { mapped ->
-                        existingKeys += MusicOnlineSearchService.canonicalTrackKey(mapped)
+                        existingKeys += TrackFilterLogic.canonicalTitleKey(mapped.title)
                     }
                 }
                 val fetched = MusicOnlineSearchService.fetchSmartUpNextTracks(
@@ -1152,12 +1225,18 @@ fun MusicPremiumScreen(
                     groupAutoPageMap[groupMood] = nextPage
                     val merged = (moodTracksCache[groupMood].orEmpty() + fetched).distinctBy { it.id }
                     moodTracksCache[groupMood] = merged
-                    val freshTracks = fetched.filter {
-                        it.id !in existingIds &&
-                            MusicOnlineSearchService.canonicalTrackKey(it) !in existingKeys &&
-                            !it.previewAudioUrl.isNullOrBlank() &&
-                            !it.isLiveRadio
-                    }
+                    val freshTracks = TrackFilterLogic.deduplicateBySongTitle(
+                        TrackFilterLogic.filterOutBlocked(
+                            fetched.filter {
+                                it.id !in existingIds &&
+                                    TrackFilterLogic.canonicalTitleKey(it.title) !in existingKeys &&
+                                    !it.previewAudioUrl.isNullOrBlank() &&
+                                    !it.isLiveRadio
+                            },
+                            blockedIds,
+                            blockedKeys
+                        )
+                    )
                     val extras = freshTracks.mapNotNull { MusicMediaMapper.toMediaItem(it) }
                     if (extras.isNotEmpty()) {
                         controller.addMediaItems(extras)
@@ -1208,7 +1287,6 @@ fun MusicPremiumScreen(
                     playerStatusNote = "Stream busy right now. Try Next or another song."
                 } else {
                     val updatedTrack = track.copy(previewAudioUrl = resolvedUrl)
-                    val seedKey = MusicOnlineSearchService.canonicalTrackKey(updatedTrack)
                     val cachedGroupPool = if (autoGroupRadioEnabled && detectedGroup != null) {
                         moodTracksCache[detectedGroup].orEmpty().filter { !it.isLiveRadio }
                     } else {
@@ -1222,42 +1300,38 @@ fun MusicPremiumScreen(
                         emptyList()
                     }
 
-                    val seenKeys = mutableSetOf(seedKey)
-                    val combinedQueue = buildList {
-                        add(updatedTrack)
+                    val candidatePool = buildList {
                         if (autoGroupRadioEnabled && detectedGroup != null && !isLocalContent && !track.isLiveRadio) {
-                            // 1) Mood-matched songs first (from mood cache, avoiding duplicate search hits of same song!)
-                            val moodMatched = (cachedGroupPool + relatedMoodPool).filter { cand ->
-                                val key = MusicOnlineSearchService.canonicalTrackKey(cand)
-                                cand.id != updatedTrack.id &&
-                                    !cand.previewAudioUrl.isNullOrBlank() &&
-                                    !cand.isLiveRadio &&
-                                    seenKeys.add(key)
-                            }
-                            addAll(moodMatched.take(10))
-
-                            // 2) If NOT from search (e.g., Discover/Liked/Local), also include distinct songs from current list
+                            addAll(cachedGroupPool)
+                            addAll(relatedMoodPool)
                             if (!startedFromSearch) {
-                                poolSnapshot.forEach { cand ->
-                                    val key = MusicOnlineSearchService.canonicalTrackKey(cand)
-                                    if (cand.id != updatedTrack.id &&
-                                        !cand.previewAudioUrl.isNullOrBlank() &&
-                                        !cand.isLiveRadio &&
-                                        seenKeys.add(key)
-                                    ) {
-                                        add(cand)
-                                    }
-                                }
+                                addAll(poolSnapshot)
+                            } else {
+                                addAll(trendingAdFreeTracks)
                             }
                         } else {
-                            poolSnapshot.forEach { cand ->
-                                val key = MusicOnlineSearchService.canonicalTrackKey(cand)
-                                if (cand.id != updatedTrack.id && !cand.previewAudioUrl.isNullOrBlank() && seenKeys.add(key)) {
-                                    add(cand)
-                                }
-                            }
+                            addAll(poolSnapshot)
                         }
-                    }.distinctBy { it.id }
+                    }.filter { !it.previewAudioUrl.isNullOrBlank() }
+
+                    val combinedQueue = if (!isLocalContent && !track.isLiveRadio) {
+                        TrackFilterLogic.buildSameLanguageMoodQueue(
+                            leadTrack = updatedTrack,
+                            candidatePool = candidatePool,
+                            blockedIds = blockedIds,
+                            blockedKeys = blockedKeys
+                        ).take(16)
+                    } else {
+                        listOf(updatedTrack) + TrackFilterLogic.filterOutBlocked(
+                            poolSnapshot.filter { it.id != updatedTrack.id && !it.previewAudioUrl.isNullOrBlank() },
+                            blockedIds,
+                            blockedKeys
+                        )
+                    }
+                    val seenKeys = combinedQueue
+                        .map { TrackFilterLogic.canonicalTitleKey(it.title) }
+                        .filter { it.isNotBlank() }
+                        .toMutableSet()
 
                     val mediaItems = combinedQueue.mapNotNull { item ->
                         MusicMediaMapper.toMediaItem(
@@ -1306,12 +1380,18 @@ fun MusicPremiumScreen(
                                         val existingMerged = (moodTracksCache[detectedGroup].orEmpty() + smartNext).distinctBy { it.id }
                                         moodTracksCache[detectedGroup] = existingMerged
                                         val queuedIds = mediaItems.map { it.mediaId }.toSet()
-                                        val freshAdditions = smartNext.filter { cand ->
-                                            cand.id !in queuedIds &&
-                                                !cand.previewAudioUrl.isNullOrBlank() &&
-                                                !cand.isLiveRadio &&
-                                                seenKeys.add(MusicOnlineSearchService.canonicalTrackKey(cand))
-                                        }
+                                        val freshAdditions = TrackFilterLogic.buildSameLanguageMoodQueue(
+                                            leadTrack = updatedTrack,
+                                            candidatePool = smartNext.filter { cand ->
+                                                cand.id !in queuedIds &&
+                                                    !cand.previewAudioUrl.isNullOrBlank() &&
+                                                    !cand.isLiveRadio &&
+                                                    TrackFilterLogic.canonicalTitleKey(cand.title) !in seenKeys
+                                            },
+                                            blockedIds = blockedIds,
+                                            blockedKeys = blockedKeys
+                                        ).drop(1)
+                                        freshAdditions.forEach { seenKeys.add(TrackFilterLogic.canonicalTitleKey(it.title)) }
                                         val extraItems = freshAdditions.mapNotNull { MusicMediaMapper.toMediaItem(it) }
                                         if (extraItems.isNotEmpty()) {
                                             controller.addMediaItems(extraItems)
@@ -1359,7 +1439,9 @@ fun MusicPremiumScreen(
 
     playTrack = { track ->
         val controller = mediaController
-        if (activePlayerTrack?.id == track.id && controller != null && controller.mediaItemCount > 0 && !isAudioBuffering) {
+        if (TrackFilterLogic.isBlocked(track, blockedIds, blockedKeys)) {
+            playerStatusNote = "\"${track.title}\" is blocked. Unblock it in Profile → Blocked Songs."
+        } else if (activePlayerTrack?.id == track.id && controller != null && controller.mediaItemCount > 0 && !isAudioBuffering) {
             if (controller.isPlaying) {
                 controller.pause()
             } else {
@@ -1412,7 +1494,9 @@ fun MusicPremiumScreen(
 
     val addToQueue: (MusicTrack) -> Unit = { track ->
         val controller = mediaController
-        if (controller == null || controller.mediaItemCount == 0) {
+        if (TrackFilterLogic.isBlocked(track, blockedIds, blockedKeys)) {
+            playerStatusNote = "\"${track.title}\" is blocked."
+        } else if (controller == null || controller.mediaItemCount == 0) {
             playTrack(track)
         } else {
             val rawUrl = track.previewAudioUrl
@@ -1445,7 +1529,9 @@ fun MusicPremiumScreen(
 
     val playNextInQueue: (MusicTrack) -> Unit = { track ->
         val controller = mediaController
-        if (controller == null || controller.mediaItemCount == 0) {
+        if (TrackFilterLogic.isBlocked(track, blockedIds, blockedKeys)) {
+            playerStatusNote = "\"${track.title}\" is blocked."
+        } else if (controller == null || controller.mediaItemCount == 0) {
             playTrack(track)
         } else {
             val insertIdx = (controller.currentMediaItemIndex + 1).coerceIn(0, controller.mediaItemCount)
@@ -1498,9 +1584,21 @@ fun MusicPremiumScreen(
     }
 
     val playTracksQueue: (List<MusicTrack>, Boolean) -> Unit = { rawTracks, shuffle ->
-        val valid = rawTracks.filter { !it.previewAudioUrl.isNullOrBlank() || it.isFullStream }
+        val allowed = TrackFilterLogic.filterOutBlocked(rawTracks, blockedIds, blockedKeys)
+        val valid = TrackFilterLogic.deduplicateBySongTitle(
+            allowed.filter { !it.previewAudioUrl.isNullOrBlank() || it.isFullStream }
+        )
         if (valid.isNotEmpty()) {
-            val ordered = if (shuffle) valid.shuffled() else valid
+            val ordered = if (shuffle) {
+                valid.shuffled()
+            } else {
+                TrackFilterLogic.buildSameLanguageMoodQueue(
+                    leadTrack = valid.first(),
+                    candidatePool = valid.drop(1),
+                    blockedIds = blockedIds,
+                    blockedKeys = blockedKeys
+                )
+            }
             isShuffleEnabled = shuffle
             mediaController?.shuffleModeEnabled = shuffle
             scope.launch {
@@ -1553,9 +1651,12 @@ fun MusicPremiumScreen(
 
                 // Safely resolve and append any remaining non-direct tracks after controller initialized
                 val deferredRest = ordered.drop(1).filter {
-                    it.previewAudioUrl.isNullOrBlank() || it.previewAudioUrl.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)
+                    !TrackFilterLogic.isBlocked(it, blockedIds, blockedKeys) &&
+                        (it.previewAudioUrl.isNullOrBlank() || it.previewAudioUrl.startsWith(MusicOnlineSearchService.WEBYT_SCHEME))
                 }.take(10)
                 deferredRest.forEach { pending ->
+                    if (activePlayerTrack?.id != firstTrackResolved.id) return@forEach
+                    if (TrackFilterLogic.isBlocked(pending, blockedIds, blockedKeys)) return@forEach
                     val resolved = withTimeoutOrNull(2500L) {
                         val raw = pending.previewAudioUrl.orEmpty()
                         if (raw.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
@@ -1566,7 +1667,9 @@ fun MusicPremiumScreen(
                     }.orEmpty()
                     if (resolved.isNotBlank() && !resolved.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
                         MusicMediaMapper.toMediaItem(pending, resolved)?.let { item ->
-                            mediaController?.addMediaItem(item)
+                            if (activePlayerTrack?.id == firstTrackResolved.id) {
+                                mediaController?.addMediaItem(item)
+                            }
                         }
                     }
                 }
@@ -1592,7 +1695,12 @@ fun MusicPremiumScreen(
                 excludeCanonicalKeys = setOf(seedKey),
                 page = 0
             )
-            val radioQueue = (listOf(seed) + upNext).distinctBy { it.id }
+            val radioQueue = TrackFilterLogic.buildSameLanguageMoodQueue(
+                leadTrack = seed,
+                candidatePool = upNext,
+                blockedIds = blockedIds,
+                blockedKeys = blockedKeys
+            )
             playTracksQueue(radioQueue, false)
         }
     }
@@ -1649,6 +1757,57 @@ fun MusicPremiumScreen(
         AnalyticsTracker.logFavoriteToggle(context, willLike)
         if (willLike) {
             recordTasteSignal(track, TasteSignalType.LIKE, 0L)
+        }
+    }
+
+    val toggleBlockTrack: (MusicTrack) -> Unit = { track ->
+        val currentlyBlocked = TrackFilterLogic.isBlocked(track, blockedIds, blockedKeys)
+        if (currentlyBlocked) {
+            val targetKey = TrackFilterLogic.canonicalTitleArtistKey(track.title, track.artist)
+            val entryId = blockedTracks.firstOrNull { it.id == track.id || it.canonicalKey == targetKey }?.id ?: track.id
+            blockedTracks = blockedTracksStore.unblock(entryId)
+            playerStatusNote = "Unblocked \"${track.title}\""
+        } else {
+            val updated = blockedTracksStore.block(track)
+            blockedTracks = updated
+            val newIds = updated.map { it.id }.toSet()
+            val newKeys = updated.map { it.canonicalKey }.filter { it.isNotBlank() }.toSet()
+            val controller = mediaController
+            if (controller != null) {
+                // Remove blocked song from active queue right away
+                for (i in controller.mediaItemCount - 1 downTo 0) {
+                    val item = controller.getMediaItemAt(i)
+                    val mapped = MusicMediaMapper.fromMediaItem(item)
+                    if (item.mediaId == track.id || (mapped != null && TrackFilterLogic.isBlocked(mapped, newIds, newKeys))) {
+                        if (i != controller.currentMediaItemIndex) {
+                            runCatching { controller.removeMediaItem(i) }
+                        }
+                    }
+                }
+                val isCurrentBlocked = activePlayerTrack?.let {
+                    it.id == track.id || TrackFilterLogic.isBlocked(it, newIds, newKeys)
+                } == true
+                if (isCurrentBlocked) {
+                    val curIdx = controller.currentMediaItemIndex
+                    if (controller.hasNextMediaItem()) {
+                        runCatching {
+                            controller.seekToNextMediaItem()
+                            controller.removeMediaItem(curIdx)
+                            controller.play()
+                        }
+                    } else {
+                        runCatching {
+                            controller.pause()
+                            controller.clearMediaItems()
+                        }
+                        activePlayerTrack = null
+                        isAudioPlaying = false
+                        isAudioBuffering = false
+                        showFullPlayerSheet = false
+                    }
+                }
+            }
+            playerStatusNote = "Blocked \"${track.title}\" — won't play until unblocked"
         }
     }
 
@@ -1840,8 +1999,9 @@ fun MusicPremiumScreen(
             override fun getMediaController(): MediaController? = mediaController
             override fun getFavoriteIds(): Set<String> = favoriteIds
             override fun getFavoriteTracks(): List<MusicTrack> = visibleFavorites
-            override fun getCustomPlaylists(): List<MusicPlaylist> = customPlaylists
-            override fun getCachedMoodTracks(): List<MusicTrack> = moodTracksCache.values.flatten()
+            override fun getCustomPlaylists(): List<MusicPlaylist> = visibleCustomPlaylists
+            override fun getCachedMoodTracks(): List<MusicTrack> =
+                TrackFilterLogic.filterOutBlocked(moodTracksCache.values.flatten(), blockedIds, blockedKeys)
             override fun toggleFavorite(track: MusicTrack): Boolean {
                 val willBeFav = track.id !in favoriteIds
                 toggleFavorite(track)
@@ -2011,11 +2171,11 @@ fun MusicPremiumScreen(
                             }
                         }
 
-                        val sortedPlaylists = remember(customPlaylists, librarySortOrder) {
+                        val sortedPlaylists = remember(visibleCustomPlaylists, librarySortOrder) {
                             when (librarySortOrder) {
-                                LibrarySortOrder.RECENTS -> customPlaylists.sortedByDescending { it.updatedAtMs }
-                                LibrarySortOrder.ALPHABETICAL -> customPlaylists.sortedBy { it.name.lowercase() }
-                                LibrarySortOrder.MOST_SONGS -> customPlaylists.sortedByDescending { it.tracks.size }
+                                LibrarySortOrder.RECENTS -> visibleCustomPlaylists.sortedByDescending { it.updatedAtMs }
+                                LibrarySortOrder.ALPHABETICAL -> visibleCustomPlaylists.sortedBy { it.name.lowercase() }
+                                LibrarySortOrder.MOST_SONGS -> visibleCustomPlaylists.sortedByDescending { it.tracks.size }
                             }
                         }
                         val sortedFavorites = remember(visibleFavorites, librarySortOrder) {
@@ -2246,10 +2406,10 @@ fun MusicPremiumScreen(
                                             }
 
                                             // Jump Back In (146dp Recent Covers)
-                                            if (recentTracks.isNotEmpty()) {
+                                            if (visibleRecentTracks.isNotEmpty()) {
                                                 item {
                                                     SpotifyRecentlyPlayedRow(
-                                                        tracks = recentTracks,
+                                                        tracks = visibleRecentTracks,
                                                         activeTrackId = activePlayerTrack?.id,
                                                         onPlayTrack = playTrack
                                                     )
@@ -2260,7 +2420,7 @@ fun MusicPremiumScreen(
                                             if (homeFilter == HomeFeedFilter.ALL) {
                                                 item {
                                                     TrendingReelsCarousel(
-                                                        tracks = viralReelTracks,
+                                                        tracks = visibleViralReelTracks,
                                                         isLoading = isLoadingViralReels,
                                                         activeTrackId = activePlayerTrack?.id,
                                                         isPlayingNow = isAudioPlaying,
@@ -2457,7 +2617,7 @@ fun MusicPremiumScreen(
                                                     previewArtworks = collageArtworks
                                                 )
                                             }
-                                            if (isLoadingTrending && trendingAdFreeTracks.isEmpty()) {
+                                            if (isLoadingTrending && visibleTrendingTracks.isEmpty()) {
                                                 item {
                                                     Row(
                                                         modifier = Modifier.padding(8.dp),
@@ -2468,7 +2628,7 @@ fun MusicPremiumScreen(
                                                         Text("Loading Trending Songs...", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                                                     }
                                                 }
-                                            } else if (trendingAdFreeTracks.isNotEmpty()) {
+                                            } else if (visibleTrendingTracks.isNotEmpty()) {
                                                 item {
                                                     Text(
                                                         text = "Trending Songs",
@@ -2477,7 +2637,7 @@ fun MusicPremiumScreen(
                                                         color = TextPrimary
                                                     )
                                                 }
-                                                items(trendingAdFreeTracks, key = { "trend_${it.id}" }) { track ->
+                                                items(visibleTrendingTracks, key = { "trend_${it.id}" }) { track ->
                                                     MusicTrackRowCard(
                                                         track = track,
                                                         isActiveTrack = activePlayerTrack?.id == track.id,
@@ -2560,14 +2720,17 @@ fun MusicPremiumScreen(
                                         }
 
                                         is MusicOnlineSearchState.Results -> {
+                                            val displayTracks = TrackFilterLogic.deduplicateBySongTitle(
+                                                TrackFilterLogic.filterOutBlocked(st.tracks, blockedIds, blockedKeys)
+                                            )
                                             item {
                                                 Text(
-                                                    text = "Results (${st.tracks.size})",
+                                                    text = "Results (${displayTracks.size})",
                                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                                     color = VerifiedGreen
                                                 )
                                             }
-                                            items(st.tracks, key = { it.id }) { track ->
+                                            items(displayTracks, key = { it.id }) { track ->
                                                 MusicTrackRowCard(
                                                     track = track,
                                                     isActiveTrack = activePlayerTrack?.id == track.id,
@@ -2596,8 +2759,8 @@ fun MusicPremiumScreen(
                                         SpotifyLibraryHeaderAndPills(
                                             userInitial = userInitial,
                                             selectedFilter = libraryFilter,
-                                            playlistsCount = customPlaylists.size,
-                                            likedCount = favoriteIds.size,
+                                            playlistsCount = visibleCustomPlaylists.size,
+                                            likedCount = visibleFavorites.size,
                                             offlineCount = allOfflineCount,
                                             artistsCount = followedArtists.size,
                                             isGridView = isLibraryGridView,
@@ -2623,7 +2786,7 @@ fun MusicPremiumScreen(
                                                         ) {
                                                             SpotifyLibraryGridCard(
                                                                 title = "Liked Songs",
-                                                                subtitle = "Playlist • ${favoriteIds.size} songs",
+                                                                subtitle = "Playlist • ${visibleFavorites.size} songs",
                                                                 icon = Icons.Rounded.Favorite,
                                                                 gradient = listOf(Color(0xFF450AF5), Color(0xFFC4EFD9)),
                                                                 onClick = { libraryFilter = LibrarySectionFilter.LIKED },
@@ -2672,7 +2835,7 @@ fun MusicPremiumScreen(
                                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                         SpotifyLibraryPinnedTile(
                                                             title = "Liked Songs",
-                                                            subtitle = "Playlist • ${favoriteIds.size} songs",
+                                                            subtitle = "Playlist • ${visibleFavorites.size} songs",
                                                             icon = Icons.Rounded.Favorite,
                                                             gradient = listOf(Color(0xFF450AF5), Color(0xFFC4EFD9)),
                                                             pinned = true,
@@ -3422,6 +3585,8 @@ fun MusicPremiumScreen(
             onOpenWrapped = { showWrappedSheet = true },
             onOpenHistory = { showHistorySheet = true },
             onOpenCarRgb = { MusicRgbStateHolder.setActive(true) },
+            blockedCount = blockedTracks.size,
+            onOpenBlockedSongs = { showBlockedSongsSheet = true },
             onSignInWithGoogle = {
                 NaxoraVoiceService.stop(context)
                 voiceManager.stopWakeWordLoop()
@@ -3441,6 +3606,22 @@ fun MusicPremiumScreen(
                 }
             },
             onDismiss = { showProfileToolsSheet = false }
+        )
+    }
+
+    if (showBlockedSongsSheet) {
+        BlockedSongsSheet(
+            blockedTracks = blockedTracks,
+            onUnblockTrack = { id ->
+                val title = blockedTracks.firstOrNull { it.id == id }?.title.orEmpty()
+                blockedTracks = blockedTracksStore.unblock(id)
+                playerStatusNote = if (title.isNotBlank()) "Unblocked \"$title\"" else "Song unblocked"
+            },
+            onUnblockAll = {
+                blockedTracks = blockedTracksStore.unblockAll()
+                playerStatusNote = "All blocked songs restored"
+            },
+            onDismiss = { showBlockedSongsSheet = false }
         )
     }
 
@@ -3599,7 +3780,7 @@ fun MusicPremiumScreen(
         )
     }
 
-    val activeDetailPlaylist = customPlaylists.firstOrNull { it.id == activeDetailPlaylistId }
+    val activeDetailPlaylist = visibleCustomPlaylists.firstOrNull { it.id == activeDetailPlaylistId }
     if (activeDetailPlaylist != null) {
         PlaylistDetailSheet(
             playlist = activeDetailPlaylist,
@@ -3798,6 +3979,11 @@ fun MusicPremiumScreen(
             onShareSong = {
                 trackForOptionsMenu = null
                 shareTrackExternally(optionTrack)
+            },
+            isBlocked = TrackFilterLogic.isBlocked(optionTrack, blockedIds, blockedKeys),
+            onToggleBlock = {
+                trackForOptionsMenu = null
+                toggleBlockTrack(optionTrack)
             },
             onDismiss = { trackForOptionsMenu = null }
         )

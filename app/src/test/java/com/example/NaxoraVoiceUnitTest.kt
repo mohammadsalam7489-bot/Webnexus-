@@ -6,10 +6,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.music.BlockedTracksStore
 import com.example.data.music.LrcLyricsParser
 import com.example.data.music.MusicAiDjService
 import com.example.data.music.MusicPlaylist
 import com.example.data.music.TasteProfileSummary
+import com.example.data.music.TrackFilterLogic
 import com.example.data.network.MusicOnlineSearchService
 import com.example.model.MusicMood
 import com.example.model.MusicTrack
@@ -537,5 +539,99 @@ class NaxoraVoiceUnitTest {
         assertTrue(WinterFrostIdleMath.computeHouseStageProgress(0.2f) in 0.2f..0.5f)
         assertTrue(WinterFrostIdleMath.shouldAcceptMeltRipple(0.25f))
         assertFalse(WinterFrostIdleMath.shouldAcceptMeltRipple(0f))
+    }
+
+    private fun testTrack(
+        id: String,
+        title: String,
+        artist: String = "Arijit Singh",
+        language: String = "Hindi",
+        mood: MusicMood = MusicMood.ROMANTIC_LOVE
+    ) = MusicTrack(
+        id = id,
+        title = title,
+        artist = artist,
+        album = "Single",
+        mood = mood,
+        language = language,
+        durationLabel = "3:40",
+        durationMillis = 220_000L,
+        bpm = 96,
+        artworkUrl = null,
+        previewAudioUrl = "https://example.com/$id.mp3",
+        externalListenUrl = "",
+        accentHex = 0xFF24E38BL,
+        isOnlineLive = true,
+        isFullStream = true
+    )
+
+    @Test
+    fun canonicalTitleKey_collapsesSameSongVariantsAndRemixes() {
+        val k1 = TrackFilterLogic.canonicalTitleKey("Kesariya (From \"Brahmastra\")")
+        val k2 = TrackFilterLogic.canonicalTitleKey("Kesariya - Lofi Slowed Reverb")
+        val k3 = TrackFilterLogic.canonicalTitleKey("Kesariya (Official Video) ft. Pritam")
+        val k4 = TrackFilterLogic.canonicalTitleKey("Kesariya")
+        assertEquals(k4, k1)
+        assertEquals(k4, k2)
+        assertEquals(k4, k3)
+    }
+
+    @Test
+    fun sameLanguageMoodQueue_deduplicatesAndPrioritizesMatchingLanguageAndMood() {
+        val lead = testTrack("lead", "Kesariya", "Arijit Singh", language = "Hindi", mood = MusicMood.ROMANTIC_LOVE)
+        val duplicateCover = testTrack("dup1", "Kesariya (Acoustic Cover)", "Other Singer", language = "Hindi", mood = MusicMood.ROMANTIC_LOVE)
+        val duplicateRemix = testTrack("dup2", "Kesariya - DJ Remix", "Club DJ", language = "Hindi", mood = MusicMood.PARTY_DJ)
+        val englishPop = testTrack("en1", "Blinding Lights", "The Weeknd", language = "English", mood = MusicMood.PARTY_DJ)
+        val punjabiParty = testTrack("pa1", "Softly", "Karan Aujla", language = "Punjabi", mood = MusicMood.PUNJABI)
+        val hindiSad = testTrack("hi_sad", "Channa Mereya", "Arijit Singh", language = "Hindi", mood = MusicMood.SAD_HEARTBREAK)
+        val hindiRomantic = testTrack("hi_rom", "Tum Hi Ho", "Arijit Singh", language = "Hindi", mood = MusicMood.ROMANTIC_LOVE)
+
+        val queue = TrackFilterLogic.buildSameLanguageMoodQueue(
+            leadTrack = lead,
+            candidatePool = listOf(duplicateCover, englishPop, punjabiParty, duplicateRemix, hindiSad, hindiRomantic)
+        )
+
+        // Lead track stays first and NO duplicate Kesariya variants appear anywhere
+        assertEquals("lead", queue.first().id)
+        assertEquals(1, queue.count { TrackFilterLogic.canonicalTitleKey(it.title) == "kesariya" })
+
+        // Same language + same mood ranks first after lead, then same language, then other languages
+        assertEquals("hi_rom", queue[1].id)
+        assertEquals("hi_sad", queue[2].id)
+    }
+
+    @Test
+    fun blockedTracksStore_blocksByIdAndCanonicalKeyAndRestoresOnUnblock() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = BlockedTracksStore(context)
+        store.unblockAll()
+
+        val blockedSong = testTrack("saavn_123", "Bad Song (Official Video)", "Some Artist", language = "Hindi")
+        val sameSongOtherMirror = testTrack("webyt_999", "Bad Song - Lofi Mix", "Some Artist", language = "Hindi")
+        val allowedSong = testTrack("saavn_456", "Good Song", "Good Artist", language = "Hindi")
+
+        store.block(blockedSong)
+        val ids = store.loadBlockedIds()
+        val keys = store.loadBlockedKeys()
+
+        assertTrue(store.isBlocked(blockedSong))
+        assertTrue(store.isBlocked(sameSongOtherMirror))
+        assertFalse(store.isBlocked(allowedSong))
+
+        val filtered = TrackFilterLogic.filterOutBlocked(
+            listOf(blockedSong, sameSongOtherMirror, allowedSong),
+            ids,
+            keys
+        )
+        assertEquals(listOf("saavn_456"), filtered.map { it.id })
+
+        store.unblock(blockedSong.id)
+        assertFalse(store.isBlocked(blockedSong))
+        assertFalse(store.isBlocked(sameSongOtherMirror))
+        assertEquals(3, TrackFilterLogic.filterOutBlocked(
+            listOf(blockedSong, sameSongOtherMirror, allowedSong),
+            store.loadBlockedIds(),
+            store.loadBlockedKeys()
+        ).size)
     }
 }

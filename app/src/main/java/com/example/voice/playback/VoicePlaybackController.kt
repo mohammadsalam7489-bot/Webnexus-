@@ -10,16 +10,23 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.example.data.music.BlockedTracksStore
 import com.example.data.music.MusicLocalPlaylistStore
 import com.example.data.music.MusicPlaylist
+import com.example.data.music.TrackFilterLogic
 import com.example.data.network.MusicOnlineSearchService
 import com.example.model.MusicTrack
 import com.example.service.MusicMediaMapper
 import com.example.service.MusicPlaybackService
 import com.example.voice.context.NowPlayingSnapshot
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -62,13 +69,22 @@ class VoicePlaybackController(private val context: Context) {
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val playlistStore = MusicLocalPlaylistStore(appContext)
-    private val prefs = appContext.getSharedPreferences("webnexus_music_prefs", Context.MODE_PRIVATE)
+    private val blockedTracksStore = BlockedTracksStore(appContext)
+    private val prefs = appContext.getSharedPreferences(BlockedTracksStore.PREFS_NAME, Context.MODE_PRIVATE)
+    private val prewarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var prewarmJob: Job? = null
 
     @Volatile
     private var bridge: VoicePlaybackBridge? = null
 
     @Volatile
     private var directController: MediaController? = null
+
+    fun getBlockedIds(): Set<String> = blockedTracksStore.loadBlockedIds()
+
+    fun getBlockedKeys(): Set<String> = blockedTracksStore.loadBlockedKeys()
 
     fun attachBridge(playbackBridge: VoicePlaybackBridge) {
         this.bridge = playbackBridge
@@ -291,19 +307,24 @@ class VoicePlaybackController(private val context: Context) {
         rawTracks: List<MusicTrack>,
         shuffle: Boolean = false
     ): PlaybackExecutionResult {
-        if (rawTracks.isEmpty()) {
-            return PlaybackExecutionResult.Failure("No matching playable tracks were found.")
+        prewarmJob?.cancel()
+        prewarmJob = null
+
+        val blockedIds = getBlockedIds()
+        val blockedKeys = getBlockedKeys()
+        val allowed = TrackFilterLogic.filterOutBlocked(rawTracks, blockedIds, blockedKeys)
+        if (allowed.isEmpty()) {
+            return PlaybackExecutionResult.Failure("No matching unblocked tracks were found.")
         }
-        val ordered = if (shuffle) rawTracks.shuffled() else rawTracks
+        val deduplicated = TrackFilterLogic.deduplicateBySongTitle(allowed)
+        val ordered = if (shuffle) deduplicated.shuffled() else deduplicated
         val controller = getOrConnectController()
             ?: return PlaybackExecutionResult.Failure("Playback service is not connected right now.")
 
         var firstPlayableTrack: MusicTrack? = null
         var firstResolvedUrl: String? = null
-        val triedIndices = mutableSetOf<Int>()
 
-        for ((idx, candidate) in ordered.take(4).withIndex()) {
-            triedIndices += idx
+        for (candidate in ordered.take(4)) {
             val resolved = resolveTrackPlayableUrl(candidate)
             if (resolved.isNotBlank() && !resolved.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
                 firstPlayableTrack = candidate.copy(previewAudioUrl = resolved, isFullStream = true)
@@ -316,14 +337,26 @@ class VoicePlaybackController(private val context: Context) {
             "Unable to load an audio stream for \"${ordered.first().title}\"."
         )
 
+        val smartQueue = if (shuffle) {
+            listOf(leadTrack) + ordered.filterNot {
+                it.id == leadTrack.id ||
+                    TrackFilterLogic.canonicalTitleKey(it.title) == TrackFilterLogic.canonicalTitleKey(leadTrack.title)
+            }
+        } else {
+            TrackFilterLogic.buildSameLanguageMoodQueue(
+                leadTrack = leadTrack,
+                candidatePool = ordered,
+                blockedIds = blockedIds,
+                blockedKeys = blockedKeys
+            )
+        }
+
         val mediaItems = buildList {
             MusicMediaMapper.toMediaItem(leadTrack, firstResolvedUrl)?.let { add(it) }
-            ordered.forEachIndexed { idx, track ->
-                if (idx !in triedIndices && track.id != leadTrack.id) {
-                    val raw = track.previewAudioUrl
-                    if (!raw.isNullOrBlank() && !raw.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
-                        MusicMediaMapper.toMediaItem(track)?.let { add(it) }
-                    }
+            smartQueue.drop(1).forEach { track ->
+                val raw = track.previewAudioUrl
+                if (!raw.isNullOrBlank() && !raw.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                    MusicMediaMapper.toMediaItem(track)?.let { add(it) }
                 }
             }
         }
@@ -348,18 +381,32 @@ class VoicePlaybackController(private val context: Context) {
             )
         }
 
-        // Prewarm remaining queue items asynchronously
-        val remainingWebYt = ordered.filter {
-            it.id != leadTrack.id &&
-                (it.previewAudioUrl.isNullOrBlank() || it.previewAudioUrl.startsWith(MusicOnlineSearchService.WEBYT_SCHEME))
+        // Prewarm remaining queue items strictly in the background so Naxora confirms playback immediately!
+        val remainingWebYt = smartQueue.drop(1).filter {
+            it.previewAudioUrl.isNullOrBlank() || it.previewAudioUrl.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)
         }.take(8)
-        for (pending in remainingWebYt) {
-            val resolved = resolveTrackPlayableUrl(pending)
-            if (resolved.isNotBlank() && !resolved.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
-                val item = MusicMediaMapper.toMediaItem(pending.copy(previewAudioUrl = resolved, isFullStream = true), resolved)
-                if (item != null) {
-                    withContext(Dispatchers.Main) {
-                        runCatching { controller.addMediaItem(item) }
+        if (remainingWebYt.isNotEmpty()) {
+            val leadId = leadTrack.id
+            prewarmJob = prewarmScope.launch {
+                for (pending in remainingWebYt) {
+                    if (!isActive) break
+                    if (TrackFilterLogic.isBlocked(pending, getBlockedIds(), getBlockedKeys())) continue
+                    val resolved = resolveTrackPlayableUrl(pending)
+                    if (!isActive) break
+                    if (resolved.isNotBlank() && !resolved.startsWith(MusicOnlineSearchService.WEBYT_SCHEME)) {
+                        val item = MusicMediaMapper.toMediaItem(
+                            pending.copy(previewAudioUrl = resolved, isFullStream = true),
+                            resolved
+                        )
+                        if (item != null) {
+                            withContext(Dispatchers.Main) {
+                                runCatching {
+                                    if (controller.currentMediaItem?.mediaId == leadId) {
+                                        controller.addMediaItem(item)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -419,6 +466,8 @@ class VoicePlaybackController(private val context: Context) {
     }
 
     fun releaseDirectController() {
+        prewarmJob?.cancel()
+        prewarmJob = null
         directController?.release()
         directController = null
     }

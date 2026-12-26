@@ -39,6 +39,8 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -100,6 +102,7 @@ import com.example.ui.components.WinterFrostSheetBox
 import com.example.ui.components.trackFrostTouch
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElectricCyanContainer
+import com.example.ui.theme.ErrorCoral
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.MidnightBorder
 import com.example.ui.theme.MidnightSurface
@@ -823,6 +826,8 @@ fun TrackOptionsBottomSheet(
     onGoToArtist: () -> Unit,
     onViewAlbum: (() -> Unit)?,
     onShareSong: () -> Unit,
+    isBlocked: Boolean = false,
+    onToggleBlock: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -905,6 +910,15 @@ fun TrackOptionsBottomSheet(
                 }
             }
             TrackOptionRow(Icons.Rounded.Share, "Share Song", TextSecondary, onShareSong)
+            if (onToggleBlock != null && !track.isLiveRadio) {
+                HorizontalDivider(color = MidnightBorder.copy(alpha = 0.4f), modifier = Modifier.padding(vertical = 2.dp))
+                TrackOptionRow(
+                    icon = if (isBlocked) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
+                    label = if (isBlocked) "Unblock Song" else "Block Song (Never Play)",
+                    tint = if (isBlocked) VerifiedGreen else ErrorCoral,
+                    onClick = onToggleBlock
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
         }
         }

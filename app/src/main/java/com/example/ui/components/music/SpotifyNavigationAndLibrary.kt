@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -41,7 +42,9 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
@@ -74,8 +77,10 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -1404,6 +1409,8 @@ fun SpotifyProfileToolsSheet(
     onOpenWrapped: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenCarRgb: () -> Unit,
+    blockedCount: Int = 0,
+    onOpenBlockedSongs: () -> Unit = {},
     onSignInWithGoogle: () -> Unit = {},
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
@@ -1483,6 +1490,12 @@ fun SpotifyProfileToolsSheet(
             ProfileToolRow("Naxora Wrapped", Icons.Rounded.Celebration, Color.White) { onDismiss(); onOpenWrapped() }
             ProfileToolRow("Listening History", Icons.Rounded.History, Color.White) { onDismiss(); onOpenHistory() }
             ProfileToolRow("Car RGB Show", Icons.Rounded.GraphicEq, Color.White) { onDismiss(); onOpenCarRgb() }
+            ProfileToolRow(
+                title = if (blockedCount > 0) "Blocked Songs ($blockedCount)" else "Blocked Songs",
+                icon = Icons.Rounded.Block,
+                tint = Color(0xFFFF6B6B),
+                testTag = "profile_blocked_songs_btn"
+            ) { onDismiss(); onOpenBlockedSongs() }
             HorizontalDivider(color = Color(0x18FFFFFF), modifier = Modifier.padding(vertical = 4.dp))
             if (isGuestMode) {
                 ProfileToolRow(
@@ -1532,5 +1545,196 @@ private fun ProfileToolRow(
         Icon(icon, contentDescription = title, tint = tint, modifier = Modifier.size(22.dp))
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f))
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BlockedSongsSheet(
+    blockedTracks: List<com.example.data.music.BlockedTrackEntry>,
+    onUnblockTrack: (String) -> Unit,
+    onUnblockAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFF1F1F1F),
+        contentColor = Color.White
+    ) {
+        WinterFrostSheetBox(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("blocked_songs_sheet"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Block,
+                            contentDescription = "Blocked Songs",
+                            tint = Color(0xFFFF6B6B),
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Blocked Songs",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "Won't play or appear in playlists until unblocked",
+                                fontSize = 12.sp,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                    if (blockedTracks.isNotEmpty()) {
+                        TextButton(
+                            onClick = onUnblockAll,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("unblock_all_songs_btn")
+                        ) {
+                            Text(
+                                text = "Unblock All",
+                                color = VerifiedGreen,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = Color(0x18FFFFFF))
+
+                if (blockedTracks.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = VerifiedGreen.copy(alpha = 0.85f),
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Text(
+                            text = "No blocked songs",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Tap the 3-dot menu on any song to block it.",
+                            fontSize = 12.5.sp,
+                            color = TextSecondary
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(340.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 12.dp)
+                    ) {
+                        items(blockedTracks, key = { "blk_${it.id}" }) { entry ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFF282828),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xFF1B1B1B)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (!entry.artworkUrl.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = entry.artworkUrl,
+                                                contentDescription = entry.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.MusicNote,
+                                                contentDescription = null,
+                                                tint = Color(0xFFFF6B6B)
+                                            )
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = entry.title,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = buildString {
+                                                append(entry.artist.ifBlank { "Unknown Artist" })
+                                                if (entry.language.isNotBlank()) {
+                                                    append(" • ")
+                                                    append(entry.language)
+                                                }
+                                            },
+                                            fontSize = 12.sp,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onUnblockTrack(entry.id) },
+                                        shape = RoundedCornerShape(50.dp),
+                                        border = BorderStroke(1.dp, VerifiedGreen.copy(alpha = 0.7f)),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("unblock_song_${entry.id}")
+                                    ) {
+                                        Text(
+                                            text = "Unblock",
+                                            color = VerifiedGreen,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+        }
     }
 }

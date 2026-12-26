@@ -3,6 +3,7 @@ package com.example.voice.search
 import com.example.data.local.MusicCatalogRepository
 import com.example.data.music.MusicPlaylist
 import com.example.data.music.TasteProfileSummary
+import com.example.data.music.TrackFilterLogic
 import com.example.data.network.MusicOnlineSearchService
 import com.example.data.network.MusicOnlineSearchState
 import com.example.model.MusicMood
@@ -19,7 +20,8 @@ data class VoiceSearchResolution(
 /**
  * Module 5: Music Search and Recommendation Engine.
  * Resolves natural-language intents (song name, singer, album/movie, genre, mood,
- * playlist, favourites, discover new, Free Fire gaming mix) into real playable tracks.
+ * playlist, favourites, discover new, Free Fire gaming mix) into real playable,
+ * non-blocked, title-deduplicated tracks matching the lead song's language & mood.
  */
 object VoiceMusicSearchEngine {
 
@@ -28,12 +30,15 @@ object VoiceMusicSearchEngine {
         customPlaylists: List<MusicPlaylist>,
         favoriteTracks: List<MusicTrack>,
         cachedMoodTracks: List<MusicTrack> = emptyList(),
-        tasteProfile: TasteProfileSummary? = null
+        tasteProfile: TasteProfileSummary? = null,
+        blockedIds: Set<String> = emptySet(),
+        blockedKeys: Set<String> = emptySet()
     ): VoiceSearchResolution {
         return when (decision.intent) {
             NaxoraVoiceIntent.PLAY_FAVORITES -> {
+                val allowed = TrackFilterLogic.filterOutBlocked(favoriteTracks, blockedIds, blockedKeys)
                 VoiceSearchResolution(
-                    tracks = favoriteTracks,
+                    tracks = TrackFilterLogic.deduplicateBySongTitle(allowed),
                     label = "Your Favourites",
                     shuffleByDefault = false
                 )
@@ -43,13 +48,16 @@ object VoiceMusicSearchEngine {
                 val targetName = decision.playlistName.ifBlank { decision.searchQuery }.trim()
                 val matchedPlaylist = findBestPlaylist(targetName, customPlaylists)
                 if (matchedPlaylist != null && matchedPlaylist.tracks.isNotEmpty()) {
+                    val allowed = TrackFilterLogic.filterOutBlocked(matchedPlaylist.tracks, blockedIds, blockedKeys)
                     VoiceSearchResolution(
-                        tracks = matchedPlaylist.tracks,
+                        tracks = allowed,
                         label = matchedPlaylist.name,
                         shuffleByDefault = false
                     )
                 } else if (targetName.isNotBlank()) {
-                    val online = searchOnlineTracks(targetName)
+                    val online = TrackFilterLogic.deduplicateBySongTitle(
+                        TrackFilterLogic.filterOutBlocked(searchOnlineTracks(targetName), blockedIds, blockedKeys)
+                    )
                     VoiceSearchResolution(tracks = online, label = targetName)
                 } else {
                     VoiceSearchResolution(tracks = emptyList(), label = "Playlist")
@@ -67,8 +75,11 @@ object VoiceMusicSearchEngine {
                 } else {
                     FreeFireGamingCatalog.loadReadyFreeFireQueue(12)
                 }
+                val filtered = TrackFilterLogic.deduplicateBySongTitle(
+                    TrackFilterLogic.filterOutBlocked(ready, blockedIds, blockedKeys)
+                )
                 VoiceSearchResolution(
-                    tracks = ready,
+                    tracks = filtered,
                     label = "Free Fire Gaming Mix",
                     shuffleByDefault = true
                 )
@@ -90,7 +101,13 @@ object VoiceMusicSearchEngine {
                     emptyList()
                 }
                 val trending = MusicOnlineSearchService.fetchTrendingAdFreeTracks()
-                val combined = (personalArtistTracks + moodTracks + trending).distinctBy { it.id }.shuffled()
+                val combined = TrackFilterLogic.deduplicateBySongTitle(
+                    TrackFilterLogic.filterOutBlocked(
+                        (personalArtistTracks + moodTracks + trending).distinctBy { it.id },
+                        blockedIds,
+                        blockedKeys
+                    )
+                ).shuffled()
                 VoiceSearchResolution(
                     tracks = combined,
                     label = if (topArtist.isNotBlank()) "$topArtist & Personalized Mix" else "Fresh Discoveries",
@@ -114,8 +131,14 @@ object VoiceMusicSearchEngine {
                 } else {
                     emptyList()
                 }
-                val combined = (online + moodFeed + cachedMoodTracks.filter { it.mood == decision.mood })
-                    .distinctBy { it.id }
+                val combined = TrackFilterLogic.deduplicateBySongTitle(
+                    TrackFilterLogic.filterOutBlocked(
+                        (online + moodFeed + cachedMoodTracks.filter { it.mood == decision.mood })
+                            .distinctBy { it.id },
+                        blockedIds,
+                        blockedKeys
+                    )
+                )
                 VoiceSearchResolution(
                     tracks = combined,
                     label = rawQ.ifBlank { decision.mood.label }
@@ -139,8 +162,54 @@ object VoiceMusicSearchEngine {
                 } else {
                     emptyList()
                 }
+                val allowedDistinct = TrackFilterLogic.deduplicateBySongTitle(
+                    TrackFilterLogic.filterOutBlocked(
+                        (primaryHits + fallbackHits).distinctBy { it.id },
+                        blockedIds,
+                        blockedKeys
+                    )
+                )
+                val finalQueue = if (allowedDistinct.isEmpty()) {
+                    emptyList()
+                } else {
+                    val leadTrack = allowedDistinct.first()
+                    val candidatePool = mutableListOf<MusicTrack>()
+                    candidatePool.addAll(allowedDistinct.drop(1))
+                    candidatePool.addAll(cachedMoodTracks)
+
+                    // If searching by song name produced fewer than 6 unique titles, enrich
+                    // with same-language & same-mood songs instead of repeating the same song name.
+                    if (allowedDistinct.size < 6) {
+                        val leadLang = TrackFilterLogic.detectLanguageBucket(leadTrack)
+                        val detectedMood = decision.mood.takeIf { it != MusicMood.ALL }
+                            ?: leadTrack.mood.takeIf { it != MusicMood.ALL }
+                            ?: MusicCatalogRepository.detectGroupFromTrackOrQuery(
+                                trackTitle = leadTrack.title,
+                                trackArtist = leadTrack.artist,
+                                trackLanguage = leadTrack.language,
+                                trackMood = leadTrack.mood,
+                                queryHint = rawQ
+                            )
+                        val langMoodQuery = listOf(leadLang, detectedMood.label.takeIf { detectedMood != MusicMood.ALL }.orEmpty(), "hits")
+                            .filter { it.isNotBlank() }
+                            .joinToString(" ")
+                        val enrichment = if (leadLang.isNotBlank()) {
+                            searchOnlineTracks(langMoodQuery)
+                        } else {
+                            MusicOnlineSearchService.fetchLiveMoodFeed(detectedMood, page = 0)
+                        }
+                        candidatePool.addAll(enrichment)
+                    }
+
+                    TrackFilterLogic.buildSameLanguageMoodQueue(
+                        leadTrack = leadTrack,
+                        candidatePool = candidatePool,
+                        blockedIds = blockedIds,
+                        blockedKeys = blockedKeys
+                    )
+                }
                 VoiceSearchResolution(
-                    tracks = (primaryHits + fallbackHits).distinctBy { it.id },
+                    tracks = finalQueue,
                     label = rawQ.ifBlank { decision.artistName.ifBlank { "Music" } }
                 )
             }

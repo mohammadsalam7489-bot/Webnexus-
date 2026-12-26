@@ -588,7 +588,9 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
                     customPlaylists = playbackController.getAvailablePlaylists(),
                     favoriteTracks = playbackController.getFavoriteTracks(),
                     cachedMoodTracks = playbackController.getCachedMoodTracks(),
-                    tasteProfile = _uiState.value.conversationState.tasteProfile
+                    tasteProfile = _uiState.value.conversationState.tasteProfile,
+                    blockedIds = playbackController.getBlockedIds(),
+                    blockedKeys = playbackController.getBlockedKeys()
                 )
                 if (resolution.tracks.isEmpty()) {
                     finalReply = NaxoraPersonalityPhrases.playbackFailedPrompt(
@@ -609,11 +611,11 @@ class NaxoraVoiceAssistantManager private constructor(context: Context) {
                                 detectedLanguageTag = langTag,
                                 clearPendingClarification = true
                             )
-                            // Only now—after verified playback start—confirm playback!
-                            finalReply = if (finalReply.isNotBlank()) {
+                            // Short crisp confirmation immediately after playback starts so music un-ducks quickly
+                            finalReply = if (finalReply.isNotBlank() && finalReply.length <= 48) {
                                 finalReply
                             } else {
-                                "Playing ${exec.track.title} by ${exec.track.artist}."
+                                "Playing ${exec.track.title}."
                             }
                             statusBadge = if (decision.intent == NaxoraVoiceIntent.PLAY_FREE_FIRE_MODE) {
                                 "Energy Mix"
