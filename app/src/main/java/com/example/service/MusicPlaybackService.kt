@@ -173,14 +173,17 @@ class MusicPlaybackService : MediaSessionService() {
                 val videoId = candidateUri.removePrefix(MusicOnlineSearchService.WEBYT_SCHEME)
                 val resolved = MusicOnlineSearchService.resolveWebYtStreamUrlBlocking(videoId)
                 if (!resolved.isNullOrBlank() && (resolved.startsWith("https://") || resolved.startsWith("http://"))) {
-                    dataSpec.withUri(Uri.parse(resolved))
+                    dataSpec.withUri(Uri.parse(MusicOnlineSearchService.normalizeSaavnStreamUrl(resolved)))
                 } else {
                     throw java.io.IOException("Stream mirror busy for webyt://$videoId")
                 }
-            } else if (candidateUri != rawUri && (candidateUri.startsWith("https://") || candidateUri.startsWith("http://"))) {
-                dataSpec.withUri(Uri.parse(candidateUri))
             } else {
-                dataSpec
+                val normalized = MusicOnlineSearchService.normalizeSaavnStreamUrl(candidateUri)
+                if (normalized != rawUri && (normalized.startsWith("https://") || normalized.startsWith("http://"))) {
+                    dataSpec.withUri(Uri.parse(normalized))
+                } else {
+                    dataSpec
+                }
             }
         }
 

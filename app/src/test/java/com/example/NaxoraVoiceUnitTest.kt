@@ -843,4 +843,60 @@ class NaxoraVoiceUnitTest {
         assertTrue(movieQueries.any { it.equals("Shararat Shashwat Sachdev", ignoreCase = true) })
         assertTrue(movieQueries.any { it.equals("Shararat", ignoreCase = true) })
     }
+
+    @Test
+    fun directJioSaavn_decryptsAndParsesPlayable320kbpsTrack() {
+        val sampleEnc = "ID2ieOjCrwfgWvL5sXl4B1ImC5QfbsDy+6XJTDVgBbvpa+c5FBH77Q9qxNNThW6A1KmsAyTZm08fySaaCB9ZZhw7tS9a8Gtq"
+        val decrypted = MusicOnlineSearchService.decryptJioSaavnMediaUrl(sampleEnc, has320kbps = true)
+        assertNotNull(decrypted)
+        assertEquals(
+            "https://aac.saavncdn.com/475/e41aa39fdc4b484d5dd3c976a59c72fb_320.mp4",
+            decrypted!!.first
+        )
+        assertEquals("320kbps", decrypted.second)
+
+        val normalized = MusicOnlineSearchService.normalizeSaavnStreamUrl(
+            "https://web.saavncdn.com/475/e41aa39fdc4b484d5dd3c976a59c72fb_320.mp4?Expires=123&Signature=abc"
+        )
+        assertEquals(
+            "https://aac.saavncdn.com/475/e41aa39fdc4b484d5dd3c976a59c72fb_320.mp4",
+            normalized
+        )
+
+        val directJson = """
+            {
+              "results": [
+                {
+                  "id": "KPUyEuLS",
+                  "title": "Shararat",
+                  "subtitle": "Jasmine Sandlas, Shashwat Sachdev - Dhurandhar",
+                  "type": "song",
+                  "language": "hindi",
+                  "year": "2025",
+                  "image": "https://c.saavncdn.com/475/Dhurandhar-Hindi-2025-150x150.jpg",
+                  "more_info": {
+                    "album": "Dhurandhar",
+                    "duration": "224",
+                    "320kbps": "true",
+                    "encrypted_media_url": "$sampleEnc",
+                    "artistMap": {
+                      "primary_artists": [
+                        {"name": "Jasmine Sandlas"},
+                        {"name": "Shashwat Sachdev"}
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = MusicOnlineSearchService.parseDirectJioSaavnJson(directJson)
+        assertEquals(1, parsed.size)
+        assertEquals("saavn_KPUyEuLS", parsed[0].id)
+        assertEquals("Shararat", parsed[0].title)
+        assertEquals("Jasmine Sandlas, Shashwat Sachdev", parsed[0].artist)
+        assertEquals("https://aac.saavncdn.com/475/e41aa39fdc4b484d5dd3c976a59c72fb_320.mp4", parsed[0].previewAudioUrl)
+        assertEquals("https://c.saavncdn.com/475/Dhurandhar-Hindi-2025-500x500.jpg", parsed[0].artworkUrl)
+        assertTrue(parsed[0].isFullStream)
+    }
 }

@@ -57,11 +57,14 @@ object MusicOnlineSearchService {
 
     private val SAAVN_HOSTS = listOf(
         "https://saavn.sumit.co",
-        "https://saavn.dev",
         "https://jiosaavn-api-privatecvc2.vercel.app",
         "https://jiosaavn-api.vercel.app",
         "https://jiosaavn-api-2-harshithashok.vercel.app"
     )
+    private const val DIRECT_JIOSAAVN_API = "https://www.jiosaavn.com/api.php"
+    private const val JIOSAAVN_DES_KEY = "38346591"
+    private const val BROWSER_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
     private val PIPED_HOSTS = listOf(
         "https://pipedapi.kavin.rocks",
@@ -698,6 +701,12 @@ object MusicOnlineSearchService {
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
         if (encoded.isBlank()) return emptyList()
 
+        // Fast, zero-middleman primary engine: JioSaavn official web catalog + local DES decrypt -> aac.saavncdn.com
+        val directHits = runCatching { searchDirectJioSaavnSongs(query, limit) }.getOrDefault(emptyList())
+        if (directHits.isNotEmpty()) {
+            return directHits
+        }
+
         val privateBase = BuildConfig.NAXORA_RESOLVER_URL.trim().removeSuffix("/")
         val prioritizedHosts = buildList {
             if (privateBase.startsWith("https://")) add(privateBase)
@@ -723,7 +732,7 @@ object MusicOnlineSearchService {
                             .build()
                         val parsed = client.newCall(req).execute().use { resp ->
                             if (!resp.isSuccessful) {
-                                if (resp.code == 403 || resp.code == 429 || resp.code >= 500) {
+                                if (resp.code == 402 || resp.code == 403 || resp.code == 404 || resp.code == 429 || resp.code >= 500) {
                                     markHostFailure(host)
                                 }
                                 return@use emptyList()
@@ -747,6 +756,142 @@ object MusicOnlineSearchService {
         return raceFirstNonEmpty(tasks, timeoutMs = 3400L)
     }
 
+    internal fun normalizeSaavnStreamUrl(rawUrl: String): String {
+        val clean = rawUrl.trim().replace("http://", "https://")
+        return if (clean.contains("web.saavncdn.com/", ignoreCase = true)) {
+            clean.substringBefore("?")
+                .replace("https://web.saavncdn.com/", "https://aac.saavncdn.com/", ignoreCase = true)
+        } else {
+            clean
+        }
+    }
+
+    internal fun decryptJioSaavnMediaUrl(encryptedUrl: String, has320kbps: Boolean): Pair<String, String>? {
+        val cleanEnc = encryptedUrl.trim()
+        if (cleanEnc.isEmpty()) return null
+        return runCatching {
+            val cipherBytes = android.util.Base64.decode(cleanEnc, android.util.Base64.DEFAULT)
+            val keySpec = javax.crypto.spec.SecretKeySpec(JIOSAAVN_DES_KEY.toByteArray(Charsets.UTF_8), "DES")
+            val cipher = javax.crypto.Cipher.getInstance("DES/ECB/PKCS5Padding")
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, keySpec)
+            val decrypted = String(cipher.doFinal(cipherBytes), Charsets.UTF_8).trim()
+            if (!decrypted.startsWith("http", ignoreCase = true)) return null
+            val normalized = normalizeSaavnStreamUrl(decrypted)
+            val upgraded = when {
+                has320kbps && normalized.contains("_96.mp4", ignoreCase = true) ->
+                    normalized.replace("_96.mp4", "_320.mp4", ignoreCase = true) to "320kbps"
+                normalized.contains("_96.mp4", ignoreCase = true) ->
+                    normalized.replace("_96.mp4", "_160.mp4", ignoreCase = true) to "160kbps"
+                normalized.contains("_320.mp4", ignoreCase = true) -> normalized to "320kbps"
+                normalized.contains("_160.mp4", ignoreCase = true) -> normalized to "160kbps"
+                else -> normalized to "HD"
+            }
+            upgraded.takeIf { it.first.startsWith("https://", ignoreCase = true) }
+        }.getOrNull()
+    }
+
+    private fun searchDirectJioSaavnSongs(query: String, limit: Int = 20): List<MusicTrack> {
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        if (encoded.isBlank()) return emptyList()
+        val url = "$DIRECT_JIOSAAVN_API?__call=search.getResults&q=$encoded&_format=json&_marker=0&api_version=4&ctx=web6dot0&n=$limit&p=1"
+        return try {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", BROWSER_USER_AGENT)
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return emptyList()
+                parseDirectJioSaavnJson(body)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun parseDirectJioSaavnJson(rawJson: String): List<MusicTrack> {
+        return try {
+            val root = SimpleJson.parse(rawJson) as? Map<String, Any?> ?: return emptyList()
+            val results = (root["results"] as? List<Any?>) ?: return emptyList()
+            val seenIds = mutableSetOf<String>()
+
+            results.mapNotNull { entry ->
+                val obj = entry as? Map<String, Any?> ?: return@mapNotNull null
+                val type = (obj["type"] as? String)?.trim().orEmpty()
+                if (type.isNotEmpty() && !type.equals("song", ignoreCase = true)) return@mapNotNull null
+
+                val rawId = obj["id"]?.toString()?.trim().orEmpty()
+                val title = decodeHtmlEntities((obj["title"] as? String).orEmpty()).trim()
+                if (rawId.isBlank() || title.isBlank()) return@mapNotNull null
+
+                val id = "saavn_$rawId"
+                if (!seenIds.add(id)) return@mapNotNull null
+
+                val moreInfo = obj["more_info"] as? Map<String, Any?> ?: return@mapNotNull null
+                val encUrl = (moreInfo["encrypted_media_url"] as? String).orEmpty()
+                val has320 = moreInfo["320kbps"]?.toString().equals("true", ignoreCase = true)
+                val streamChoice = decryptJioSaavnMediaUrl(encUrl, has320) ?: return@mapNotNull null
+
+                val album = decodeHtmlEntities((moreInfo["album"] as? String).orEmpty())
+                    .trim()
+                    .ifBlank { "Single Release" }
+                val artistMap = moreInfo["artistMap"] as? Map<String, Any?>
+                val primaryNames = (artistMap?.get("primary_artists") as? List<Any?>).orEmpty()
+                    .mapNotNull { item ->
+                        val m = item as? Map<String, Any?>
+                        decodeHtmlEntities((m?.get("name") as? String).orEmpty()).trim().takeIf { it.isNotEmpty() }
+                    }
+                    .distinct()
+                val fallbackArtist = decodeHtmlEntities(
+                    (obj["subtitle"] as? String).orEmpty().substringBefore(" - ")
+                ).trim()
+                val artist = primaryNames.joinToString(", ").ifBlank { fallbackArtist }.ifBlank { "Indian Artist" }
+
+                val language = (obj["language"] as? String)?.trim()?.replaceFirstChar {
+                    if (it.isLowerCase()) it.titlecase() else it.toString()
+                }.orEmpty().ifBlank { "Indian Music" }
+
+                val durationSec = (moreInfo["duration"]?.toString()?.toLongOrNull() ?: 210L).coerceAtLeast(15L)
+                val durationLabel = "%d:%02d".format(durationSec / 60L, durationSec % 60L)
+                val rawImg = (obj["image"] as? String)?.trim()?.replace("http://", "https://").orEmpty()
+                val artworkUrl = rawImg
+                    .replace("-150x150.", "-500x500.")
+                    .replace("-50x50.", "-500x500.")
+                    .takeIf { it.startsWith("https://", ignoreCase = true) }
+                val year = (obj["year"]?.toString())?.trim()
+                    ?.take(4)
+                    ?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+                    ?: "2026"
+
+                val mood = inferMoodFromGenre("$language $album", title, artist)
+                MusicTrack(
+                    id = id,
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    mood = mood,
+                    language = language,
+                    durationLabel = durationLabel,
+                    durationMillis = durationSec * 1000L,
+                    bpm = MusicCatalogRepository.estimateBpmForMood(mood, title),
+                    artworkUrl = artworkUrl,
+                    previewAudioUrl = streamChoice.first,
+                    externalListenUrl = MusicCatalogRepository.buildYoutubeMusicSearchUrl(title, artist),
+                    accentHex = accentForMood(mood),
+                    isOnlineLive = true,
+                    isFullStream = true,
+                    sourceBadge = "Full • ${streamChoice.second}",
+                    releaseYear = year
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     private fun searchItunesSongs(query: String, country: String = "IN", limit: Int = 15): List<MusicTrack> {
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
         if (encoded.isBlank()) return emptyList()
@@ -767,6 +912,8 @@ object MusicOnlineSearchService {
     }
 
     private fun searchSaavnSongs(query: String, limit: Int = 20): List<MusicTrack> {
+        val direct = searchDirectJioSaavnSongs(query, limit)
+        if (direct.isNotEmpty()) return direct
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
         if (encoded.isBlank()) return emptyList()
 
@@ -904,9 +1051,10 @@ object MusicOnlineSearchService {
         val mapped = downloads.mapNotNull { entry ->
             val obj = entry as? Map<String, Any?> ?: return@mapNotNull null
             val quality = (obj["quality"] as? String)?.trim().orEmpty().ifBlank { "HD" }
-            val url = ((obj["url"] as? String) ?: (obj["link"] as? String))?.trim()
-                ?.replace("http://", "https://")
-                ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+            val rawUrl = ((obj["url"] as? String) ?: (obj["link"] as? String))?.trim()
+                ?: return@mapNotNull null
+            val url = normalizeSaavnStreamUrl(rawUrl)
+                .takeIf { it.startsWith("https://", ignoreCase = true) }
                 ?: return@mapNotNull null
             quality to url
         }
@@ -1561,7 +1709,9 @@ object MusicOnlineSearchService {
      * so ExoPlayer starts buffering immediately without wasted preflight round-trips.
      */
     suspend fun resolveFinalStreamUrl(rawUrl: String, isLiveRadio: Boolean = false): String = withContext(Dispatchers.IO) {
-        if (isLiveRadio || !rawUrl.startsWith(WEBYT_SCHEME)) return@withContext rawUrl
+        if (isLiveRadio || !rawUrl.startsWith(WEBYT_SCHEME)) {
+            return@withContext if (!isLiveRadio) normalizeSaavnStreamUrl(rawUrl) else rawUrl
+        }
         val videoId = rawUrl.removePrefix(WEBYT_SCHEME)
         val cached = resolvedYtStreamCache[videoId]
         val now = System.currentTimeMillis()
