@@ -1113,6 +1113,14 @@ fun MusicPremiumScreen(
 
                         override fun onIsPlayingChanged(isPlaying: Boolean) {
                             isAudioPlaying = isPlaying
+                            if (isPlaying && playerStatusNote?.let {
+                                    it.contains("busy", ignoreCase = true) ||
+                                        it.contains("Switching", ignoreCase = true) ||
+                                        it.contains("unavailable", ignoreCase = true)
+                                } == true
+                            ) {
+                                playerStatusNote = null
+                            }
                             activePlayerTrack?.let { cur ->
                                 cloudVm?.syncHostPlayback(cur, isPlaying, controller.currentPosition)
                             }
@@ -1124,6 +1132,13 @@ fun MusicPremiumScreen(
                                 val dur = controller.duration.takeIf { it > 0L }
                                 if (dur != null && activePlayerTrack?.isLiveRadio != true) {
                                     totalDurationMs = dur
+                                }
+                                if (playerStatusNote?.let {
+                                        it.contains("busy", ignoreCase = true) ||
+                                            it.contains("Switching", ignoreCase = true)
+                                    } == true
+                                ) {
+                                    playerStatusNote = null
                                 }
                             } else if (playbackState == Player.STATE_IDLE && controller.mediaItemCount == 0) {
                                 isAudioPlaying = false
@@ -1190,6 +1205,50 @@ fun MusicPremiumScreen(
                 }
             }
             delay(if (showLyricsSheet) 80L else 300L)
+        }
+    }
+
+    // Buffering watchdog: if an online track stays stuck spinning > 10s, recover automatically via another mirror
+    LaunchedEffect(activePlayerTrack?.id, isAudioBuffering, isAudioPlaying) {
+        val stuckTrack = activePlayerTrack ?: return@LaunchedEffect
+        val rawUrl = stuckTrack.previewAudioUrl.orEmpty()
+        val isLocal = rawUrl.startsWith("content://") || rawUrl.startsWith("file://")
+        if (isAudioBuffering && !isAudioPlaying && !isLocal && !stuckTrack.isLiveRadio) {
+            delay(10_000L)
+            if (activePlayerTrack?.id == stuckTrack.id && isAudioBuffering && !isAudioPlaying) {
+                playerStatusNote = "Switching to a faster mirror…"
+                MusicOnlineSearchService.invalidateCachedStream(rawUrl)
+                val backupUrl = withTimeoutOrNull(5_000L) {
+                    MusicOnlineSearchService.findFirstPlayableFullStream(
+                        title = stuckTrack.title,
+                        artist = stuckTrack.artist,
+                        excludeUrl = rawUrl
+                    )
+                }
+                if (activePlayerTrack?.id != stuckTrack.id) return@LaunchedEffect
+                val controller = mediaController
+                if (!backupUrl.isNullOrBlank() && controller != null) {
+                    val idx = controller.currentMediaItemIndex
+                    val refreshed = MusicMediaMapper.toMediaItem(
+                        stuckTrack.copy(previewAudioUrl = backupUrl, isFullStream = true),
+                        backupUrl
+                    )
+                    if (refreshed != null && idx in 0 until controller.mediaItemCount) {
+                        controller.replaceMediaItem(idx, refreshed)
+                        controller.seekTo(idx, 0L)
+                        controller.prepare()
+                        controller.play()
+                    }
+                } else if (controller != null && controller.hasNextMediaItem()) {
+                    playerStatusNote = "Mirror slow — playing next song"
+                    controller.seekToNextMediaItem()
+                    controller.prepare()
+                    controller.play()
+                } else {
+                    isAudioBuffering = false
+                    playerStatusNote = "Stream busy right now. Try Next or another song."
+                }
+            }
         }
     }
 
@@ -1361,9 +1420,21 @@ fun MusicPremiumScreen(
         val launchWithUrl: (String) -> Unit = { resolvedUrl ->
             if (activePlayerTrack?.id == targetId) {
                 if (resolvedUrl.isBlank()) {
-                    isAudioBuffering = false
-                    isAudioPlaying = false
-                    playerStatusNote = "Stream busy right now. Try Next or another song."
+                    val fallbackTrack = (poolSnapshot + trendingAdFreeTracks + viralReelTracks).firstOrNull { cand ->
+                        val u = cand.previewAudioUrl.orEmpty()
+                        cand.id != targetId &&
+                            !cand.isLiveRadio &&
+                            u.startsWith("https://") &&
+                            !TrackFilterLogic.isBlocked(cand, blockedIds, blockedKeys)
+                    }
+                    if (fallbackTrack != null && !fallbackTrack.previewAudioUrl.isNullOrBlank()) {
+                        playerStatusNote = "Mirror busy — playing ${fallbackTrack.title}"
+                        playTrack(fallbackTrack)
+                    } else {
+                        isAudioBuffering = false
+                        isAudioPlaying = false
+                        playerStatusNote = "Stream busy right now. Try Next or another song."
+                    }
                 } else {
                     val updatedTrack = track.copy(previewAudioUrl = resolvedUrl)
                     val cachedGroupPool = if (autoGroupRadioEnabled && detectedGroup != null) {

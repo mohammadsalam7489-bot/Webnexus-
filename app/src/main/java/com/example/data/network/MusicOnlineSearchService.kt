@@ -722,7 +722,12 @@ object MusicOnlineSearchService {
                             .header("User-Agent", "NaxoraMusic/1.0")
                             .build()
                         val parsed = client.newCall(req).execute().use { resp ->
-                            if (!resp.isSuccessful) return@use emptyList()
+                            if (!resp.isSuccessful) {
+                                if (resp.code == 403 || resp.code == 429 || resp.code >= 500) {
+                                    markHostFailure(host)
+                                }
+                                return@use emptyList()
+                            }
                             val body = resp.body?.string().orEmpty()
                             if (body.isBlank()) return@use emptyList()
                             parseSaavnSongsJson(body)
@@ -918,7 +923,7 @@ object MusicOnlineSearchService {
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
         if (encoded.isBlank()) return emptyList()
 
-        val pipedTasks = PIPED_HOSTS.map { host ->
+        val pipedTasks = orderedHealthyHosts(PIPED_HOSTS).map { host ->
             suspend {
                 val urls = listOf(
                     "$host/search?q=$encoded&filter=music_songs",
@@ -932,23 +937,30 @@ object MusicOnlineSearchService {
                             .header("User-Agent", "NaxoraMusic/1.0")
                             .build()
                         val parsed = client.newCall(req).execute().use { resp ->
-                            if (!resp.isSuccessful) return@use emptyList()
+                            if (!resp.isSuccessful) {
+                                if (resp.code == 403 || resp.code == 429 || resp.code >= 500) {
+                                    markHostFailure(host)
+                                }
+                                return@use emptyList()
+                            }
                             val body = resp.body?.string().orEmpty()
                             if (body.isBlank()) return@use emptyList()
                             parsePipedSearchJson(body).take(limit)
                         }
                         if (parsed.isNotEmpty()) {
+                            markHostSuccess(host)
                             found = parsed
                             break
                         }
                     } catch (_: Exception) {
+                        markHostFailure(host)
                     }
                 }
                 found
             }
         }
 
-        val invTasks = INVIDIOUS_HOSTS.map { host ->
+        val invTasks = orderedHealthyHosts(INVIDIOUS_HOSTS).map { host ->
             suspend {
                 try {
                     val req = Request.Builder()
@@ -956,12 +968,20 @@ object MusicOnlineSearchService {
                         .header("User-Agent", "NaxoraMusic/1.0")
                         .build()
                     client.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) return@use emptyList()
+                        if (!resp.isSuccessful) {
+                            if (resp.code == 403 || resp.code == 429 || resp.code >= 500) {
+                                markHostFailure(host)
+                            }
+                            return@use emptyList()
+                        }
                         val body = resp.body?.string().orEmpty()
                         if (body.isBlank()) return@use emptyList()
-                        parseInvidiousSearchJson(body).take(limit)
+                        parseInvidiousSearchJson(body).take(limit).also {
+                            if (it.isNotEmpty()) markHostSuccess(host)
+                        }
                     }
                 } catch (_: Exception) {
+                    markHostFailure(host)
                     emptyList()
                 }
             }
@@ -1148,6 +1168,19 @@ object MusicOnlineSearchService {
      * via Piped `/streams/{id}` and Invidious `/api/v1/videos/{id}` mirrors.
      * Used by both `resolveFinalStreamUrl` and [com.example.service.MusicPlaybackService].
      */
+    private val fastBlockingClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .connectTimeout(1800L, TimeUnit.MILLISECONDS)
+            .readTimeout(2200L, TimeUnit.MILLISECONDS)
+            .callTimeout(2800L, TimeUnit.MILLISECONDS)
+            .build()
+    }
+
+    /**
+     * Resolves a `webyt://{videoId}` URI synchronously on the calling background/IO thread
+     * via healthy Piped `/streams/{id}` and Invidious `/api/v1/videos/{id}` mirrors.
+     * Strictly bounded so ExoPlayer's loader thread never stalls indefinitely on dead mirrors.
+     */
     fun resolveWebYtStreamUrlBlocking(videoId: String): String? {
         val cleanId = videoId.trim()
         if (cleanId.isBlank()) return null
@@ -1157,13 +1190,14 @@ object MusicOnlineSearchService {
             if (now - ts < YT_CACHE_TTL_MS) return cachedUrl
         }
 
-        for (host in PIPED_HOSTS) {
+        val privateBase = BuildConfig.NAXORA_RESOLVER_URL.trim().removeSuffix("/")
+        if (privateBase.startsWith("https://")) {
             try {
                 val req = Request.Builder()
-                    .url("$host/streams/$cleanId")
+                    .url("$privateBase/yt/streams/$cleanId")
                     .header("User-Agent", "NaxoraMusic/1.0")
                     .build()
-                val streamUrl = client.newCall(req).execute().use { resp ->
+                val streamUrl = fastBlockingClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use null
                     val body = resp.body?.string().orEmpty()
                     if (body.isBlank()) return@use null
@@ -1174,28 +1208,65 @@ object MusicOnlineSearchService {
                     return streamUrl
                 }
             } catch (_: Exception) {
-                // Try next Piped host
             }
         }
 
-        for (host in INVIDIOUS_HOSTS) {
+        val deadlineMs = now + 5_500L
+        for (host in orderedHealthyHosts(PIPED_HOSTS).take(2)) {
+            if (System.currentTimeMillis() >= deadlineMs) break
+            if ((hostCooldownUntilMs[host] ?: 0L) > System.currentTimeMillis()) continue
+            try {
+                val req = Request.Builder()
+                    .url("$host/streams/$cleanId")
+                    .header("User-Agent", "NaxoraMusic/1.0")
+                    .build()
+                val streamUrl = fastBlockingClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        if (resp.code == 403 || resp.code == 429 || resp.code >= 500) {
+                            markHostFailure(host)
+                        }
+                        return@use null
+                    }
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isBlank()) return@use null
+                    parsePipedAudioStreamsJson(body)
+                }
+                if (!streamUrl.isNullOrBlank()) {
+                    markHostSuccess(host)
+                    resolvedYtStreamCache[cleanId] = streamUrl to now
+                    return streamUrl
+                }
+            } catch (_: Exception) {
+                markHostFailure(host)
+            }
+        }
+
+        for (host in orderedHealthyHosts(INVIDIOUS_HOSTS).take(2)) {
+            if (System.currentTimeMillis() >= deadlineMs) break
+            if ((hostCooldownUntilMs[host] ?: 0L) > System.currentTimeMillis()) continue
             try {
                 val req = Request.Builder()
                     .url("$host/api/v1/videos/$cleanId")
                     .header("User-Agent", "NaxoraMusic/1.0")
                     .build()
-                val streamUrl = client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use null
+                val streamUrl = fastBlockingClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        if (resp.code == 403 || resp.code == 429 || resp.code >= 500) {
+                            markHostFailure(host)
+                        }
+                        return@use null
+                    }
                     val body = resp.body?.string().orEmpty()
                     if (body.isBlank()) return@use null
                     parseInvidiousAudioStreamsJson(body)
                 }
                 if (!streamUrl.isNullOrBlank()) {
+                    markHostSuccess(host)
                     resolvedYtStreamCache[cleanId] = streamUrl to now
                     return streamUrl
                 }
             } catch (_: Exception) {
-                // Try next Invidious host
+                markHostFailure(host)
             }
         }
 
@@ -1424,21 +1495,60 @@ object MusicOnlineSearchService {
         )
     }
 
-    suspend fun findFirstPlayableFullStream(title: String, artist: String): String? = withContext(Dispatchers.IO) {
-        val cleaned = cleanMusicQuery("$title $artist")
-        if (cleaned.length < 2) return@withContext null
+    internal fun buildFallbackStreamQueries(title: String, artist: String): List<String> {
+        val bracketNoiseRegex = Regex(
+            "\\s*[\\(\\[]\\s*(?:from\\s+[^\\)\\]]+|official[^\\)\\]]*|full[^\\)\\]]*|lyric[^\\)\\]]*|yt\\s*music[^\\)\\]]*|trending\\s*version[^\\)\\]]*)\\s*[\\)\\]]",
+            RegexOption.IGNORE_CASE
+        )
+        val wordNoiseRegex = Regex(
+            "\\b(?:official\\s*(?:music\\s*)?(?:video|audio)|full\\s*(?:song|video|audio)|lyric(?:al|\\s*video)|yt\\s*music(?:\\s*full\\s*audio)?|4k|hd|trending\\s*version)\\b",
+            RegexOption.IGNORE_CASE
+        )
+        val rawTitle = title.substringBefore("|").substringBefore("—")
+            .replace(bracketNoiseRegex, " ")
+            .replace(wordNoiseRegex, " ")
+        val cleanTitle = cleanMusicQuery(rawTitle)
+        val cleanArtist = cleanMusicQuery(
+            artist.substringBefore("•").substringBefore("|").substringBefore(",")
+                .replace(bracketNoiseRegex, " ")
+                .replace(wordNoiseRegex, " ")
+        )
+        val full = cleanMusicQuery("$cleanTitle $cleanArtist")
+        val simplified = simplifyMusicSearchQuery(cleanTitle)
+        return listOf(full, cleanTitle, simplified)
+            .map { it.trim() }
+            .filter { it.length >= 2 }
+            .distinctBy { it.lowercase() }
+    }
 
-        val saavnHit = searchSaavnSongsConcurrently(cleaned, limit = 6)
-            .filter(::isOriginalFullVocalSong)
-            .firstOrNull { !it.previewAudioUrl.isNullOrBlank() }?.previewAudioUrl
-        if (!saavnHit.isNullOrBlank()) return@withContext saavnHit
+    suspend fun findFirstPlayableFullStream(
+        title: String,
+        artist: String,
+        excludeUrl: String? = null
+    ): String? = withContext(Dispatchers.IO) {
+        val blockedUrl = excludeUrl?.trim()?.takeIf { it.isNotEmpty() }
+        val queries = buildFallbackStreamQueries(title, artist)
+        if (queries.isEmpty()) return@withContext null
 
-        val ytHit = searchYoutubeAudioTracksConcurrently(cleaned, limit = 4)
+        for (q in queries) {
+            val saavnHit = searchSaavnSongsConcurrently(q, limit = 8)
+                .filter(::isOriginalFullVocalSong)
+                .firstOrNull { cand ->
+                    val url = cand.previewAudioUrl?.trim().orEmpty()
+                    url.startsWith("https://") && (blockedUrl == null || url != blockedUrl)
+                }?.previewAudioUrl
+            if (!saavnHit.isNullOrBlank()) return@withContext saavnHit
+        }
+
+        val ytQuery = queries.first()
+        val ytHit = searchYoutubeAudioTracksConcurrently(ytQuery, limit = 4)
             .filter(::isOriginalFullVocalSong)
             .firstOrNull { !it.previewAudioUrl.isNullOrBlank() }?.previewAudioUrl
         if (!ytHit.isNullOrBlank()) {
             val resolvedYt = resolveFinalStreamUrl(ytHit, false)
-            if (resolvedYt.startsWith("https://") || resolvedYt.startsWith("http://")) {
+            if ((resolvedYt.startsWith("https://") || resolvedYt.startsWith("http://")) &&
+                (blockedUrl == null || resolvedYt != blockedUrl)
+            ) {
                 return@withContext resolvedYt
             }
         }
@@ -1488,8 +1598,12 @@ object MusicOnlineSearchService {
                         .header("User-Agent", "NaxoraMusic/1.0")
                         .build()
                     val url = client.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) null
-                        else parsePipedAudioStreamsJson(resp.body?.string().orEmpty())
+                        if (!resp.isSuccessful) {
+                            if (resp.code == 403 || resp.code == 429 || resp.code >= 500) {
+                                markHostFailure(host)
+                            }
+                            null
+                        } else parsePipedAudioStreamsJson(resp.body?.string().orEmpty())
                     }
                     if (!url.isNullOrBlank()) {
                         markHostSuccess(host)
@@ -1508,8 +1622,12 @@ object MusicOnlineSearchService {
                         .header("User-Agent", "NaxoraMusic/1.0")
                         .build()
                     val url = client.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) null
-                        else parseInvidiousAudioStreamsJson(resp.body?.string().orEmpty())
+                        if (!resp.isSuccessful) {
+                            if (resp.code == 403 || resp.code == 429 || resp.code >= 500) {
+                                markHostFailure(host)
+                            }
+                            null
+                        } else parseInvidiousAudioStreamsJson(resp.body?.string().orEmpty())
                     }
                     if (!url.isNullOrBlank()) {
                         markHostSuccess(host)

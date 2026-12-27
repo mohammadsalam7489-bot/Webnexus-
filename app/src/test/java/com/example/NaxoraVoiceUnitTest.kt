@@ -824,4 +824,23 @@ class NaxoraVoiceUnitTest {
         assertEquals("https://img.example.com/teri_ore.jpg", singleAssigned["m1"])
         assertNull(singleAssigned["m2"])
     }
+
+    @Test
+    fun buildFallbackStreamQueries_stripsYoutubeAndMovieNoiseForRecovery() {
+        val ytQueries = MusicOnlineSearchService.buildFallbackStreamQueries(
+            title = "Dilwa Le Ja Rumaal Mein | Full Song (Official Video)",
+            artist = "Pawan Singh • YT Music Full Audio"
+        )
+        assertTrue(ytQueries.any { it.equals("Dilwa Le Ja Rumaal Mein Pawan Singh", ignoreCase = true) })
+        assertTrue(ytQueries.any { it.equals("Dilwa Le Ja Rumaal Mein", ignoreCase = true) })
+        assertFalse(ytQueries.any { it.contains("YT Music", ignoreCase = true) })
+        assertFalse(ytQueries.any { it.contains("Official Video", ignoreCase = true) })
+
+        val movieQueries = MusicOnlineSearchService.buildFallbackStreamQueries(
+            title = "Shararat (From \"Dhurandhar\")",
+            artist = "Shashwat Sachdev, Madhubanti Bagchi"
+        )
+        assertTrue(movieQueries.any { it.equals("Shararat Shashwat Sachdev", ignoreCase = true) })
+        assertTrue(movieQueries.any { it.equals("Shararat", ignoreCase = true) })
+    }
 }

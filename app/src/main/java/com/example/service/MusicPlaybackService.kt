@@ -95,6 +95,7 @@ class MusicPlaybackService : MediaSessionService() {
     private var crossfadeDurationMs: Long = 0L
     private var crossfadeOutgoingMediaId: String? = null
     private val retriedStreamRecoveryIds = mutableSetOf<String>()
+    private var consecutiveErrorSkips: Int = 0
 
     private val musicAudioAttributes = AudioAttributes.Builder()
         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -119,8 +120,8 @@ class MusicPlaybackService : MediaSessionService() {
             .setUserAgent("NaxoraMusic/1.0")
             .setAllowCrossProtocolRedirects(true)
             .setKeepPostFor302Redirects(true)
-            .setConnectTimeoutMs(12_000)
-            .setReadTimeoutMs(20_000)
+            .setConnectTimeoutMs(7_000)
+            .setReadTimeoutMs(12_000)
 
         val directDataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
         val cachedHttpFactory = streamCache?.let { cache ->
@@ -174,7 +175,7 @@ class MusicPlaybackService : MediaSessionService() {
                 if (!resolved.isNullOrBlank() && (resolved.startsWith("https://") || resolved.startsWith("http://"))) {
                     dataSpec.withUri(Uri.parse(resolved))
                 } else {
-                    dataSpec
+                    throw java.io.IOException("Stream mirror busy for webyt://$videoId")
                 }
             } else if (candidateUri != rawUri && (candidateUri.startsWith("https://") || candidateUri.startsWith("http://"))) {
                 dataSpec.withUri(Uri.parse(candidateUri))
@@ -443,6 +444,10 @@ class MusicPlaybackService : MediaSessionService() {
                         target.audioSessionId
                     )
                 }
+                if (playbackState == Player.STATE_READY && target === activeDeck) {
+                    consecutiveErrorSkips = 0
+                    target.currentMediaItem?.mediaId?.let { retriedStreamRecoveryIds.remove(it) }
+                }
                 if (playbackState == Player.STATE_ENDED && target === activeDeck) {
                     if (crossfadeActive) {
                         completeCrossfadeHandover(MusicAudioFxController.djDuckFactor.value)
@@ -461,6 +466,7 @@ class MusicPlaybackService : MediaSessionService() {
                 val track = MusicMediaMapper.fromMediaItem(failedItem)
                 val failedIdx = target.currentMediaItemIndex
                 val resumePos = target.currentPosition.coerceAtLeast(0L)
+                if (retriedStreamRecoveryIds.size > 50) retriedStreamRecoveryIds.clear()
 
                 if (track != null && !track.isLiveRadio &&
                     track.previewAudioUrl?.startsWith("content://") != true &&
@@ -469,17 +475,26 @@ class MusicPlaybackService : MediaSessionService() {
                     serviceScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                         MusicOnlineSearchService.invalidateCachedStream(track.previewAudioUrl)
                         val replacementUrl = runCatching {
-                            MusicOnlineSearchService.findFirstPlayableFullStream(track.title, track.artist)
+                            MusicOnlineSearchService.findFirstPlayableFullStream(
+                                title = track.title,
+                                artist = track.artist,
+                                excludeUrl = track.previewAudioUrl
+                            )
                         }.getOrNull()
 
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
                             if (target === activeDeck && target.currentMediaItem?.mediaId == failedId) {
                                 if (!replacementUrl.isNullOrBlank()) {
+                                    MusicOnlineSearchService.registerStreamUpgrade(
+                                        track.previewAudioUrl.orEmpty(),
+                                        replacementUrl
+                                    )
                                     val refreshedItem = MusicMediaMapper.toMediaItem(
                                         track.copy(previewAudioUrl = replacementUrl, isFullStream = true),
                                         replacementUrl
                                     )
                                     if (refreshedItem != null && failedIdx in 0 until target.mediaItemCount) {
+                                        consecutiveErrorSkips = 0
                                         target.replaceMediaItem(failedIdx, refreshedItem)
                                         target.seekTo(failedIdx, resumePos)
                                         target.prepare()
@@ -487,7 +502,8 @@ class MusicPlaybackService : MediaSessionService() {
                                         return@withContext
                                     }
                                 }
-                                if (target.hasNextMediaItem()) {
+                                if (target.hasNextMediaItem() && consecutiveErrorSkips < 3) {
+                                    consecutiveErrorSkips++
                                     target.seekToNextMediaItem()
                                     target.prepare()
                                     target.play()
@@ -495,7 +511,8 @@ class MusicPlaybackService : MediaSessionService() {
                             }
                         }
                     }
-                } else if (target.hasNextMediaItem()) {
+                } else if (target.hasNextMediaItem() && consecutiveErrorSkips < 3) {
+                    consecutiveErrorSkips++
                     target.seekToNextMediaItem()
                     target.prepare()
                     target.play()
